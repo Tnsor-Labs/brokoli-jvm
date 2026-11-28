@@ -111,7 +111,7 @@ class ConditionRefTest {
 
     @Test
     void refusesABranchFromAConditionWithABlankExpressionAndAcceptsOneWithSpacesAround() {
-        for (String blank : List.of("", " \t\n", " ", "\u0085", " ", "　")) {
+        for (String blank : List.of("", " \t\n", "\u00a0", "\u0085", "\u2007", "\u3000")) {
             Pipeline p = Pipeline.builder("Guarded").build();
             ConditionRef gate = p.conditionNode("Any Rows", p.sourceFile("Read", SourceFile.options().path("/in.csv")),
                     Condition.options().expression(blank));

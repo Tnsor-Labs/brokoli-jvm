@@ -40,6 +40,7 @@ class PythonReferenceTest {
                 Arguments.of("dataset_schema", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::datasetSchema),
                 Arguments.of("dataset_schema_join", EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaJoin),
+                Arguments.of("wait_contract", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::waitContract),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -205,6 +206,30 @@ class PythonReferenceTest {
         DatasetRef left = p.sourceApi("Left", SourceApi.options().url("https://example.test/left").schema(rows));
         DatasetRef right = p.sourceApi("Right", SourceApi.options().url("https://example.test/right").schema(rows));
         p.join("Merge", left, right, Join.options().on("id").rightAlias("right_row"));
+        return p;
+    }
+
+    private static Pipeline waitContract() {
+        Pipeline p = Pipeline.builder("Wait and contract").pipelineId("wait-contract").build();
+        DatasetRef ready = p.wait("Export landed", Wait.fileExists("/data/exports/*.csv")
+                .pollInterval(Duration.ofSeconds(300))
+                .timeout("4h")
+                .offset(Duration.ofMillis(500))
+                .nodeKey("export-landed"));
+        DatasetRef source = ready.then(p.sourceFile("Read export", SourceFile.options()
+                .path("/data/exports/orders.csv")));
+        DatasetRef passed = p.wait("Upstream done", source, Wait.pipeline("nightly"));
+        p.contractGate("Orders contract", passed, ContractGate.options().contract(Map.of(
+                "ir_version", "1.0",
+                "contract", Map.of("id", "orders", "version", "1"),
+                "input", Map.of("kind", "record-stream"),
+                "rules", List.of(Map.of(
+                        "id", "email-valid",
+                        "kind", "record",
+                        "path", "$.email",
+                        "predicate", Map.of("op", "format", "format", "email"),
+                        "on_breach", Map.of("severity", "error", "action", "quarantine")))))
+                .retries(1));
         return p;
     }
 

@@ -45,6 +45,8 @@ public final class Pipeline {
     private static final String CONDITIONAL_ROUTING_IR_VERSION = "2.1";
     private static final String TASK_INTERFACE_IR_VERSION = "2.2";
     private static final int MIN_UNION_INPUTS = 2;
+    private static final List<String> CONTRACT_KEYS = List.of(IrFields.IR_VERSION, IrFields.CONTRACT,
+            IrFields.INPUT, IrFields.RULES);
     private static final String SEPARATOR = "_";
     private static final List<String> HOOK_EVENTS = List.of(IrFields.ON_START, IrFields.ON_SUCCESS,
             IrFields.ON_FAILURE);
@@ -517,6 +519,67 @@ public final class Pipeline {
     }
 
     /**
+     * Adds a {@code wait} node with no input yet, which parks the run until its condition holds;
+     * {@link NodeRef#then(NodeRef)} gives it one.
+     *
+     * @param name the node's name, such as {@code "Export landed"}
+     * @param options the condition, its durations and the node key
+     * @return the node, whose output is its input's, passed through
+     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef wait(String name, Wait options) {
+        return wait(name, List.of(), options);
+    }
+
+    /**
+     * Adds a {@code wait} node that parks the run until its condition holds, then passes another node's output
+     * through.
+     *
+     * @param name the node's name, such as {@code "Upstream done"}
+     * @param input the node whose output it passes through
+     * @param options the condition, its durations and the node key
+     * @return the node, whose output is its input's, passed through
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
+     *         node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef wait(String name, NodeRef input, Wait options) {
+        return wait(name, List.of(input), options);
+    }
+
+    /**
+     * Adds a {@code contract_gate} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one.
+     *
+     * @param name the node's name, such as {@code "Orders contract"}
+     * @param options the contract and the node's options
+     * @return the node, whose output is the records the contract clears
+     * @throws PipelineException if the contract has no {@code ir_version}, {@code contract}, {@code input} or
+     *         {@code rules}, holds a value with no JSON form, or the node key is the id of another node of the
+     *         pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef contractGate(String name, ContractGate options) {
+        return contractGate(name, List.of(), options);
+    }
+
+    /**
+     * Adds a {@code contract_gate} node that enforces its contract on another node's output.
+     *
+     * @param name the node's name, such as {@code "Orders contract"}
+     * @param input the node whose output the contract is enforced on
+     * @param options the contract and the node's options
+     * @return the node, whose output is the records the contract clears
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, the
+     *         contract has no {@code ir_version}, {@code contract}, {@code input} or {@code rules}, holds a value with
+     *         no JSON form, or the node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef contractGate(String name, NodeRef input, ContractGate options) {
+        return contractGate(name, List.of(input), options);
+    }
+
+    /**
      * Adds a {@code task} node that runs a {@code @Task} method, named by the task's display name. The first call
      * packages the pipeline's task project into one task-bundle/v2 archive per task, as
      * {@code brokoli-maven-plugin} does; the node references its task's archive by digest, carries the task's
@@ -718,6 +781,34 @@ public final class Pipeline {
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.EXPRESSION, options.expression());
         return new ConditionRef(add(IrFields.CONDITION, name, config, null, inputs, options.node()), this);
+    }
+
+    private DatasetRef wait(String name, List<NodeRef> inputs, Wait options) {
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.CONDITION, options.condition().irValue());
+        options.path().ifPresent(path -> config.put(IrFields.PATH, path));
+        options.url().ifPresent(url -> config.put(IrFields.URL, url));
+        options.expectStatus().ifPresent(status -> config.put(IrFields.EXPECT_STATUS, status));
+        options.offset().ifPresent(offset -> config.put(IrFields.OFFSET, offset));
+        options.pipelineId().ifPresent(id -> config.put(IrFields.PIPELINE_ID, id));
+        options.pollInterval().ifPresent(interval -> config.put(IrFields.POLL_INTERVAL, interval));
+        options.timeout().ifPresent(timeout -> config.put(IrFields.TIMEOUT, timeout));
+        return new DatasetRef(add(IrFields.WAIT, name, config, null, inputs, options.node()), this);
+    }
+
+    private DatasetRef contractGate(String name, List<NodeRef> inputs, ContractGate options) {
+        Objects.requireNonNull(name, "name");
+        String path = IrFields.CONTRACT_GATE + " " + name + ": " + IrFields.CONTRACT;
+        JsonNode contract = JsonValues.of(path, options.contract());
+        List<String> missing = CONTRACT_KEYS.stream().filter(key -> !contract.has(key)).toList();
+        if (!missing.isEmpty()) {
+            throw new PipelineException(path + " is missing " + String.join(", ", missing) + "; an actually-fine"
+                    + " contract has ir_version, contract, input and rules");
+        }
+        ObjectNode config = JSON.objectNode();
+        config.set(IrFields.CONTRACT, contract);
+        options.node().writeRetriesAndTimeout(config);
+        return new DatasetRef(add(IrFields.CONTRACT_GATE, name, config, null, inputs, options.node()), this);
     }
 
     private Optional<DatasetSchema> joinSchema(String name, NodeRef left, NodeRef right, Join options) {

@@ -104,6 +104,10 @@ final class IrFields {
     static final String REQUIRED = "required";
     static final String ADDITIONAL_FIELDS = "additional_fields";
     static final String EXPRESSION = "expression";
+    static final String EXPECT_STATUS = "expect_status";
+    static final String OFFSET = "offset";
+    static final String POLL_INTERVAL = "poll_interval";
+    static final String INPUT = "input";
 
     static final String SOURCE_FILE = "source_file";
     static final String SOURCE_API = "source_api";
@@ -119,6 +123,8 @@ final class IrFields {
     static final String BASH = "bash";
     static final String TASK = "task";
     static final String UNION = "union";
+    static final String WAIT = "wait";
+    static final String CONTRACT_GATE = "contract_gate";
 
     private IrFields() {
     }

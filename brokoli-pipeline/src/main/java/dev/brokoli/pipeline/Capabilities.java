@@ -33,8 +33,8 @@ final class Capabilities {
             entry("aggregate", DATASET_COMPUTE),
             entry("filter", DATASET_COMPUTE),
             entry(IrFields.BASH, COMPUTE_ONLY),
-            entry("contract_gate", COMPUTE_ONLY),
-            entry("wait", DATASET_COMPUTE));
+            entry(IrFields.CONTRACT_GATE, COMPUTE_ONLY),
+            entry(IrFields.WAIT, DATASET_COMPUTE));
 
     private Capabilities() {
     }
