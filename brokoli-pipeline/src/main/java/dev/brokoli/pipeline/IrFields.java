@@ -37,6 +37,7 @@ final class IrFields {
 
     static final String FROM = "from";
     static final String TO = "to";
+    static final String CONDITION = "condition";
 
     static final String PATH = "path";
     static final String FORMAT = "format";
@@ -102,6 +103,7 @@ final class IrFields {
     static final String FIELDS = "fields";
     static final String REQUIRED = "required";
     static final String ADDITIONAL_FIELDS = "additional_fields";
+    static final String EXPRESSION = "expression";
 
     static final String SOURCE_FILE = "source_file";
     static final String SOURCE_API = "source_api";
@@ -116,6 +118,7 @@ final class IrFields {
     static final String SINK_FILE = "sink_file";
     static final String BASH = "bash";
     static final String TASK = "task";
+    static final String UNION = "union";
 
     private IrFields() {
     }

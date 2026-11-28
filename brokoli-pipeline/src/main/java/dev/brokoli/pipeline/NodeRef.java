@@ -30,7 +30,10 @@ public class NodeRef {
      * @param target the node to draw the edge to
      * @param <T> the kind of node
      * @return the target, so edges can be drawn in a chain: {@code read.then(clean).then(write)}
-     * @throws PipelineException if the target belongs to another pipeline
+     * @throws PipelineException if the target belongs to another pipeline, this node is a condition that routes
+     *         branches, which only {@link ConditionRef#when(NodeRef)} and {@link ConditionRef#otherwise(NodeRef)} draw
+     *         edges from, the target is a condition that routes branches and already has an input, or the edge would
+     *         put one condition that routes branches upstream or downstream of another condition
      */
     public <T extends NodeRef> T then(T target) {
         pipeline.edge(this, target);

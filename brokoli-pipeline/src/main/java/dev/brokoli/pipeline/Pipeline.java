@@ -42,7 +42,9 @@ import java.util.TreeMap;
 public final class Pipeline {
 
     private static final String IR_VERSION = "2.0";
+    private static final String CONDITIONAL_ROUTING_IR_VERSION = "2.1";
     private static final String TASK_INTERFACE_IR_VERSION = "2.2";
+    private static final int MIN_UNION_INPUTS = 2;
     private static final String SEPARATOR = "_";
     private static final List<String> HOOK_EVENTS = List.of(IrFields.ON_START, IrFields.ON_SUCCESS,
             IrFields.ON_FAILURE);
@@ -69,6 +71,7 @@ public final class Pipeline {
     private final Map<String, JsonNode> parameters = new LinkedHashMap<>();
     private final Map<String, TaskBundle> bundles = new LinkedHashMap<>();
     private final Map<String, DatasetSchema> schemas = new HashMap<>();
+    private final Map<String, String> conditions = new HashMap<>();
     private List<TaskBundle> packaged;
 
     private Pipeline(Builder builder) {
@@ -142,8 +145,9 @@ public final class Pipeline {
      * @param input the node whose output it reads
      * @param options the node's rules and options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, a rule has a value with no JSON form, a
-     *         {@code rename} rule has no mapping, or the node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, a rule
+     *         has a value with no JSON form, a {@code rename} rule has no mapping, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef transform(String name, NodeRef input, Transform options) {
@@ -170,8 +174,8 @@ public final class Pipeline {
      * @param input the node whose output it writes
      * @param options the file to write, its format and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkFile(String name, NodeRef input, SinkFile options) {
@@ -198,8 +202,8 @@ public final class Pipeline {
      * @param input the node it runs after
      * @param options the command, its environment and limits, and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef bash(String name, NodeRef input, Bash options) {
@@ -239,10 +243,11 @@ public final class Pipeline {
      * @param right the node whose output is the right side
      * @param options the key columns, the join type, the collision policy and the node's options
      * @return the node
-     * @throws PipelineException if an input belongs to another pipeline, the node key is the id of another node of
-     *         the pipeline, or both inputs declare a schema and a key is not a column of its side's schema, the
-     *         keys' declared types differ with neither being {@code unknown}, the error collision policy meets a
-     *         right column the left input has too, or a right column's name in the output is already taken
+     * @throws PipelineException if an input belongs to another pipeline or is a condition that routes branches, the
+     *         node key is the id of another node of the pipeline, or both inputs declare a schema and a key is not a
+     *         column of its side's schema, the keys' declared types differ with neither being {@code unknown}, the
+     *         error collision policy meets a right column the left input has too, or a right column's name in the
+     *         output is already taken
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef join(String name, NodeRef left, NodeRef right, Join options) {
@@ -284,8 +289,8 @@ public final class Pipeline {
      * @param input the node whose output it checks
      * @param options the node's rules and options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, a rule has a value with no JSON form, or
-     *         the node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, a rule
+     *         has a value with no JSON form, or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef qualityCheck(String name, NodeRef input, QualityCheck options) {
@@ -312,8 +317,8 @@ public final class Pipeline {
      * @param input the node whose output it writes
      * @param options the table, how it is written, the database and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkDb(String name, NodeRef input, SinkDb options) {
@@ -370,8 +375,8 @@ public final class Pipeline {
      * @param input the node whose output it sends
      * @param options the endpoint, how the rows are sent and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkApi(String name, NodeRef input, SinkApi options) {
@@ -398,8 +403,8 @@ public final class Pipeline {
      * @param input the node whose output the script reads
      * @param options the script, its runtime and limits, and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef code(String name, NodeRef input, Code options) {
@@ -426,12 +431,89 @@ public final class Pipeline {
      * @param input the node it runs after, whose row count the message can name
      * @param options where the message goes, the message and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef notify(String name, NodeRef input, Notify options) {
         return notify(name, List.of(input), options);
+    }
+
+    /**
+     * Adds a {@code condition} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one, and
+     * {@link ConditionRef#when(NodeRef)} and {@link ConditionRef#otherwise(NodeRef)} draw its branches.
+     *
+     * @param name the node's name, such as {@code "Any Rows"}
+     * @param options the expression and the node key
+     * @return the node
+     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public ConditionRef conditionNode(String name, Condition options) {
+        return conditionNode(name, List.of(), options);
+    }
+
+    /**
+     * Adds a {@code condition} node that routes another node's output; {@link ConditionRef#when(NodeRef)} and
+     * {@link ConditionRef#otherwise(NodeRef)} draw its branches.
+     *
+     * @param name the node's name, such as {@code "Any Rows"}
+     * @param input the node whose output it routes
+     * @param options the expression and the node key
+     * @return the node
+     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, a
+     *         condition that routes branches is upstream of the input, or the node key is the id of another node of the
+     *         pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public ConditionRef conditionNode(String name, NodeRef input, Condition options) {
+        return conditionNode(name, List.of(input), options);
+    }
+
+    /**
+     * Adds a {@code union} node that appends the rows of two or more nodes' outputs into one dataset, with an edge
+     * from each input in order.
+     *
+     * @param name the node's name, such as {@code "Merge"}
+     * @param first the first input
+     * @param second the second input
+     * @param more the other inputs, if any
+     * @return the node
+     * @throws PipelineException if an input belongs to another pipeline or is a condition that routes branches, or the
+     *         inputs are fewer than two different nodes, which core refuses
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef union(String name, NodeRef first, NodeRef second, NodeRef... more) {
+        return union(name, Union.options(), first, second, more);
+    }
+
+    /**
+     * Adds a {@code union} node with a node key that appends the rows of two or more nodes' outputs into one
+     * dataset, with an edge from each input in order.
+     *
+     * @param name the node's name, such as {@code "Merge"}
+     * @param options the node key
+     * @param first the first input
+     * @param second the second input
+     * @param more the other inputs, if any
+     * @return the node
+     * @throws PipelineException if an input belongs to another pipeline or is a condition that routes branches, the
+     *         inputs are fewer than two different nodes, which core refuses, or the node key is the id of another node
+     *         of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef union(String name, Union options, NodeRef first, NodeRef second, NodeRef... more) {
+        Objects.requireNonNull(name, "name");
+        List<NodeRef> inputs = new ArrayList<>(List.of(first, second));
+        inputs.addAll(List.of(more));
+        inputs.forEach(this::requireOwn);
+        if (inputs.stream().map(NodeRef::nodeId).distinct().count() < MIN_UNION_INPUTS) {
+            throw new PipelineException("union " + name + " reads only " + first.nodeId() + "; core runs a union of"
+                    + " at least two different inputs");
+        }
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.MODE, IrFields.UNION);
+        return new DatasetRef(add(IrFields.UNION, name, config, null, inputs, options.node()), this);
     }
 
     /**
@@ -445,9 +527,9 @@ public final class Pipeline {
      * @param method the method's name, such as {@code "dailyRollup"}
      * @param inputs the nodes whose output the task reads, if any
      * @return the node
-     * @throws PipelineException if the pipeline has no task project, the project has no such task, an input belongs
-     *         to another pipeline, or the task declares a parameter that another task of the pipeline declares
-     *         differently
+     * @throws PipelineException if the pipeline has no task project, the project has no such task, an input belongs to
+     *         another pipeline or is a condition that routes branches, or the task declares a parameter that another
+     *         task of the pipeline declares differently
      * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
      *         a cap core applies on upload
      * @throws NullPointerException if a value is {@code null}
@@ -523,7 +605,15 @@ public final class Pipeline {
         Objects.requireNonNull(to, "target");
         requireOwn(from);
         requireOwn(to);
-        addEdge(from.nodeId(), to.nodeId());
+        connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
+    }
+
+    void branch(ConditionRef gate, NodeRef target, boolean selected) {
+        Objects.requireNonNull(target, "target");
+        requireOwn(gate);
+        requireOwn(target);
+        ConditionalRouting.requireBranchTarget(gate.nodeId(), target.nodeId(), conditions, edges);
+        connect(conditions, List.of(new Edge(gate.nodeId(), target.nodeId(), Optional.of(selected))));
     }
 
     private DatasetRef transform(String name, List<NodeRef> inputs, Transform options) {
@@ -624,6 +714,12 @@ public final class Pipeline {
         return new NodeRef(add(IrFields.NOTIFY, name, config, null, inputs, options.node()), this);
     }
 
+    private ConditionRef conditionNode(String name, List<NodeRef> inputs, Condition options) {
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.EXPRESSION, options.expression());
+        return new ConditionRef(add(IrFields.CONDITION, name, config, null, inputs, options.node()), this);
+    }
+
     private Optional<DatasetSchema> joinSchema(String name, NodeRef left, NodeRef right, Join options) {
         DatasetSchema leftSchema = schemas.get(left.nodeId());
         DatasetSchema rightSchema = schemas.get(right.nodeId());
@@ -653,9 +749,18 @@ public final class Pipeline {
             List<NodeRef> inputs, NodeOptions options) {
         Objects.requireNonNull(nodeName, "name");
         inputs.forEach(this::requireOwn);
-        String id = options.nodeKey().map(this::requireFreeKey).orElseGet(() -> allocateId(nodeName));
+        String id = options.nodeKey().map(this::requireFreeKey)
+                .orElseGet(() -> NodeIds.base(nodeName) + SEPARATOR + nextCounter(nodeName));
+        Map<String, String> routing = new HashMap<>(conditions);
+        if (type.equals(IrFields.CONDITION)) {
+            routing.put(id, config.path(IrFields.EXPRESSION).stringValue());
+        }
+        connect(routing, inputs.stream().map(input -> Edge.plain(input.nodeId(), id)).toList());
+        if (options.nodeKey().isEmpty()) {
+            counters.put(NodeIds.base(nodeName), nextCounter(nodeName));
+        }
+        conditions.putAll(routing);
         nodes.put(id, new Node(id, type, nodeName, config, Capabilities.of(type), nodeInterface));
-        inputs.forEach(input -> addEdge(input.nodeId(), id));
         return id;
     }
 
@@ -667,23 +772,29 @@ public final class Pipeline {
         return nodeKey;
     }
 
-    private void addEdge(String from, String to) {
-        Edge edge = new Edge(from, to);
-        if (!edges.contains(edge)) {
-            edges.add(edge);
+    private void connect(Map<String, String> routing, List<Edge> added) {
+        List<Edge> drawn = new ArrayList<>(edges);
+        for (Edge edge : added) {
+            Optional<Edge> existing = drawn.stream().filter(edge::joins).findFirst();
+            if (existing.isEmpty()) {
+                drawn.add(edge);
+            } else if (!existing.get().condition().equals(edge.condition())) {
+                throw new PipelineException("the edge " + edge.from() + " -> " + edge.to() + " cannot belong to"
+                        + " more than one branch");
+            }
         }
+        ConditionalRouting.requireValid(routing, drawn);
+        edges.clear();
+        edges.addAll(drawn);
     }
 
-    private String allocateId(String nodeName) {
+    private int nextCounter(String nodeName) {
         String base = NodeIds.base(nodeName);
         int counter = counters.getOrDefault(base, 0);
-        String candidate;
         do {
             counter++;
-            candidate = base + SEPARATOR + counter;
-        } while (nodes.containsKey(candidate));
-        counters.put(base, counter);
-        return candidate;
+        } while (nodes.containsKey(base + SEPARATOR + counter));
+        return counter;
     }
 
     private void requireOwn(NodeRef node) {
@@ -721,7 +832,7 @@ public final class Pipeline {
         ir.put(IrFields.DESCRIPTION, description);
         ir.put(IrFields.SCHEDULE, schedule);
         ir.put(IrFields.ENABLED, true);
-        ir.put(IrFields.IR_VERSION, usesTaskInterfaces() ? TASK_INTERFACE_IR_VERSION : IR_VERSION);
+        ir.put(IrFields.IR_VERSION, irVersion());
         ArrayNode nodeList = ir.putArray(IrFields.NODES);
         nodes.values().forEach(node -> nodeList.add(node.toJson()));
         ArrayNode edgeList = ir.putArray(IrFields.EDGES);
@@ -752,6 +863,14 @@ public final class Pipeline {
             parameters.forEach((parameter, declaration) -> parameterMap.set(parameter, declaration.deepCopy()));
         }
         return ir;
+    }
+
+    private String irVersion() {
+        if (usesTaskInterfaces()) {
+            return TASK_INTERFACE_IR_VERSION;
+        }
+        return edges.stream().anyMatch(edge -> edge.condition().isPresent()) ? CONDITIONAL_ROUTING_IR_VERSION
+                : IR_VERSION;
     }
 
     private boolean usesTaskInterfaces() {
@@ -1046,16 +1165,6 @@ public final class Pipeline {
                 node.set(IrFields.INTERFACE, nodeInterface.deepCopy());
             }
             return node;
-        }
-    }
-
-    private record Edge(String from, String to) {
-
-        ObjectNode toJson() {
-            ObjectNode edge = JSON.objectNode();
-            edge.put(IrFields.FROM, from);
-            edge.put(IrFields.TO, to);
-            return edge;
         }
     }
 }
