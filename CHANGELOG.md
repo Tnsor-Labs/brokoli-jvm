@@ -46,6 +46,19 @@ Every entry names its owner.
 
 ### Added
 
+- **Conditional routing and union** -- @DarzVadckawy. `conditionNode`
+  adds a `condition` node, whose `when` and `otherwise` draw the branches
+  its input's rows go down when its expression holds and when it does not,
+  written as `"condition": true` and `false` edges at IR 2.1. `union`
+  appends the rows of two or more nodes' outputs. A union of one input
+  does not compile, and one of the same input twice is refused, as core
+  refuses both. The routing rules the
+  Python SDK checks are checked on the call that breaks one, with the
+  node ids in the message: a condition that routes branches has exactly
+  one input, a non-blank expression and only branch edges, no condition is
+  upstream or downstream of it, and a branch target is not a condition
+  and has no other input. The `branch` pipeline of `python-reference/`
+  renders byte for byte as the Python SDK renders it.
 - **Dataset schemas** -- @DarzVadckawy. `sourceApi`, `sourceDb` and
   `sourceFile` take a `schema`, the columns of the rows they read, made
   from `DatasetSchema`, `Column`, `DataType` and `RecordField` and written

@@ -151,7 +151,19 @@ p.join("Enrich", left, right, Join.options().on("id"));
 
 Each column type has its factory, such as `DataType.enumOf("new", "paid")`, `DataType.array(DataType.string())` or `DataType.record(RecordField.of("city", DataType.string()))`, and takes no null value unless `nullable()` says so. A union has none, because core refuses it in a dataset schema. A schema may have other columns unless `closed()` says it has none, and a join's schema is closed when both inputs' are. The join is refused while the pipeline is built when a key is not a column of its side's schema, when the keys' types differ and neither is `unknown`, or when its collision policy cannot name a right column.
 
-So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `transform`, `join`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
+A `union` appends the rows of two or more nodes' outputs. A `conditionNode` routes its input's rows down the branch `when` draws while its expression holds, and down the one `otherwise` draws when it does not:
+
+```java
+DatasetRef merged = p.union("Merge", a, b);
+ConditionRef gate = p.conditionNode("Any Rows", merged, Condition.options().expression("row_count > 0"));
+DatasetRef shaped = gate.when(p.transform("Shape", Transform.options().rules(rules)));
+shaped.then(p.sinkFile("Load", SinkFile.options().path("/data/out.csv")));
+gate.otherwise(p.notify("Nothing", Notify.webhook("https://hooks.example/x")));
+```
+
+`when` and `otherwise` return their target, so a branch is chained from its first node, as above; a target that already has an input is refused, because `gate.when(shaped.then(sink))` would route the branch to the sink. A condition that routes branches keeps exactly one input and draws no edge with `then`, and another condition upstream or downstream of it is refused, as in the Python SDK. Its expression is checked only for being blank, and core refuses one outside its condition language when the pipeline is deployed.
+
+So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `transform`, `join`, `union`, `conditionNode`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 
 ## How it fits with the rest of Brokoli
 

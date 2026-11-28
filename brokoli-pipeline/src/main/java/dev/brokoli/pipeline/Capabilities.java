@@ -26,7 +26,7 @@ final class Capabilities {
             entry(IrFields.SINK_DB, SINK_ONLY),
             entry(IrFields.SINK_FILE, SINK_ONLY),
             entry(IrFields.SINK_API, SINK_ONLY),
-            entry("union", DATASET_COMPUTE),
+            entry(IrFields.UNION, DATASET_COMPUTE),
             entry("dataset_map", DATASET_COMPUTE),
             entry("dataset_filter", DATASET_COMPUTE),
             entry("project", DATASET_COMPUTE),

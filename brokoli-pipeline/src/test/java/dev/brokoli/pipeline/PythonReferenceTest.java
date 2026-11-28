@@ -36,6 +36,7 @@ class PythonReferenceTest {
                 Arguments.of("join_collision_alias", EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::joinCollisionAlias),
                 Arguments.of("io_options", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::ioOptions),
+                Arguments.of("branch", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::branch),
                 Arguments.of("dataset_schema", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::datasetSchema),
                 Arguments.of("dataset_schema_join", EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaJoin),
@@ -172,6 +173,19 @@ class PythonReferenceTest {
         p.notify("Tell", db, Notify.webhook("https://hooks.example.com/notify")
                 .retries(2)
                 .retryDelay(Duration.ofMillis(1000)));
+        return p;
+    }
+
+    private static Pipeline branch() {
+        Pipeline p = Pipeline.builder("Guarded Load").pipelineId("guarded-load").build();
+        DatasetRef a = p.sourceFile("Read A", SourceFile.options().path("/data/a.csv").format("csv"));
+        DatasetRef b = p.sourceFile("Read B", SourceFile.options().path("/data/b.csv").format("csv"));
+        DatasetRef merged = p.union("Merge", a, b);
+        ConditionRef gate = p.conditionNode("Any Rows", merged, Condition.options().expression("row_count > 0"));
+        DatasetRef shaped = gate.when(p.transform("Shape", Transform.options().rules(List.of(
+                Map.of("type", "rename", "mapping", Map.of("x", "y"))))));
+        shaped.then(p.sinkFile("Load", SinkFile.options().path("/data/out.csv").format("csv")));
+        gate.otherwise(p.notify("Nothing", Notify.webhook("https://hooks.example/x")));
         return p;
     }
 
