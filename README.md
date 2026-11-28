@@ -163,7 +163,19 @@ gate.otherwise(p.notify("Nothing", Notify.webhook("https://hooks.example/x")));
 
 `when` and `otherwise` return their target, so a branch is chained from its first node, as above; a target that already has an input is refused, because `gate.when(shaped.then(sink))` would route the branch to the sink. A condition that routes branches keeps exactly one input and draws no edge with `then`, and another condition upstream or downstream of it is refused, as in the Python SDK. Its expression is checked only for being blank, and core refuses one outside its condition language when the pipeline is deployed.
 
-So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `transform`, `join`, `union`, `conditionNode`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
+A `wait` parks the run, holding no run slot, until its condition holds, and a `contractGate` enforces an actually-fine contract, given as its IR:
+
+```java
+DatasetRef ready = p.wait("Export landed", Wait.fileExists("/data/exports/*.csv")
+        .pollInterval(Duration.ofMinutes(5))
+        .timeout("4h"));
+DatasetRef orders = ready.then(p.sourceFile("Read export", SourceFile.options().path("/data/exports/orders.csv")));
+p.contractGate("Orders contract", orders, ContractGate.options().contract(contract));
+```
+
+Each condition has its factory, `Wait.fileExists`, `Wait.http`, `Wait.intervalElapsed` or `Wait.pipeline`, which takes what the server needs for it; only `Wait.http` takes an expected status. A wait's durations take a `Duration`, written as the Python SDK writes a number of seconds (`"300s"`, `"500ms"`), or a Go duration such as `"4h"`, written as given.
+
+So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 
 ## How it fits with the rest of Brokoli
 

@@ -46,6 +46,20 @@ Every entry names its owner.
 
 ### Added
 
+- **Wait and contract gate nodes** -- @DarzVadckawy. `wait` parks the
+  run until a file exists, a URL returns a status, the data interval
+  ends or another pipeline's latest run succeeded, made with
+  `Wait.fileExists`, `Wait.http`, `Wait.intervalElapsed` and
+  `Wait.pipeline`, each with the field the server needs for it. Its poll
+  interval, timeout and offset take a `Duration`, written as the Python
+  SDK writes a number of seconds, or a Go duration such as `"4h"`,
+  written as given. A duration that is not Go's syntax, and a poll
+  interval or timeout that is not positive, are refused while the
+  pipeline is built, where core refuses them when the node runs.
+  `contractGate` enforces an actually-fine contract given as a map, and
+  refuses one without `ir_version`, `contract`, `input` or `rules`. The
+  `wait_contract` pipeline of `python-reference/` renders byte for byte
+  as the Python SDK renders it.
 - **Conditional routing and union** -- @DarzVadckawy. `conditionNode`
   adds a `condition` node, whose `when` and `otherwise` draw the branches
   its input's rows go down when its expression holds and when it does not,
