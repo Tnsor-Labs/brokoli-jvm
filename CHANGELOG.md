@@ -11,6 +11,13 @@ Every entry names its owner.
 
 ### Fixed
 
+- **One exception type for a refused migrate** -- @DarzVadckawy.
+  For a partitioned copy that is not an upsert on the partition column
+  into an existing table, `migrate` throws a `PipelineException`, as it
+  does for a refused edge, a node key in use or a value with no JSON form.
+  Before, that refusal alone was an `IllegalArgumentException`, so one
+  call could throw two types for the pipelines core refuses.
+
 - **Bundles over core's caps** -- @DarzVadckawy. `brokoli:bundle` and
   `Pipeline.task` refuse a bundle that core would refuse on upload: more
   than 10000 tar entries, directories included, more than 64 MiB of

@@ -601,10 +601,9 @@ public final class Pipeline {
      * @param options the source, the query, the target table, how it is written, the partition and the node's
      *        options
      * @return the node
-     * @throws IllegalArgumentException if the options have a partition and are not an upsert whose key columns hold
-     *         the partition column, or create the table, which the server refuses because a retried range could
-     *         duplicate rows
-     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws PipelineException if the options have a partition and are not an upsert whose key columns hold the
+     *         partition column, or create the table, which the server refuses because a retried range could
+     *         duplicate rows, or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef migrate(String name, Migrate options) {
@@ -893,16 +892,16 @@ public final class Pipeline {
 
     private static void requirePartitionedUpsert(String name, Migrate options, MigratePartition partition) {
         if (options.mode() != WriteMode.UPSERT) {
-            throw new IllegalArgumentException("migrate " + name + ": a partitioned copy must be an upsert, so a"
+            throw new PipelineException("migrate " + name + ": a partitioned copy must be an upsert, so a"
                     + " retried range cannot duplicate rows, but the mode is " + options.mode().irValue()
                     + "; give the key columns with upsert(\"" + partition.column() + "\")");
         }
         if (options.keyColumns().stream().noneMatch(partition.column()::equalsIgnoreCase)) {
-            throw new IllegalArgumentException("migrate " + name + ": the partition column " + partition.column()
+            throw new PipelineException("migrate " + name + ": the partition column " + partition.column()
                     + " must be one of the key columns " + options.keyColumns());
         }
         if (options.createTable().orElse(false)) {
-            throw new IllegalArgumentException("migrate " + name + ": a partitioned copy writes into a table that"
+            throw new PipelineException("migrate " + name + ": a partitioned copy writes into a table that"
                     + " already exists, so it cannot create the table");
         }
     }
