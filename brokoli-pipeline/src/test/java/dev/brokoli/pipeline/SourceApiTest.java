@@ -65,6 +65,23 @@ class SourceApiTest {
     }
 
     @Test
+    void writesThePaginationAndItsExecutionAfterThePoolAsThePythonSdkDoes() {
+        Pipeline p = Pipeline.builder("Items").build();
+
+        p.sourceApi("Fetch", SourceApi.options()
+                .pagination(Pagination.cursor("meta.next", "cursor")
+                        .execution(PageExecution.options().requestsPerSecond(2.5)))
+                .pool("api")
+                .url("/items"));
+
+        assertThat(config(p).toString()).isEqualTo("""
+                {"url":"/items","method":"GET","response":"dataset","pool":"api",\
+                "pagination":{"strategy":"cursor","cursor_path":"meta.next","cursor_param":"cursor"},\
+                "execution":{"requests_per_second":2.5},"_schema_hint":"api_response"}""");
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
     void writesAGetForADatasetWithOnlyTheUrlAsADatasetSource() {
         Pipeline p = Pipeline.builder("Items").build();
 

@@ -128,7 +128,7 @@ An HTTP source, a script, an HTTP sink and a Slack message:
 ```java
 DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
         .url("https://api.example.com/items")
-        .headers(Map.of("X-Api-Key", "${secret.items_key}"))
+        .headers(Map.of("X-Api-Key", Interpolation.secret("items_key")))
         .records("data.items"));
 NodeRef shaped = p.code("Shape", items, Code.python("output_data = {'columns': columns, 'rows': rows}"));
 p.sinkApi("Push", shaped, SinkApi.options().url("/ingest").connId("sink_api").batchSize(250));
@@ -174,6 +174,20 @@ p.contractGate("Orders contract", orders, ContractGate.options().contract(contra
 ```
 
 Each condition has its factory, `Wait.fileExists`, `Wait.http`, `Wait.intervalElapsed` or `Wait.pipeline`, which takes what the server needs for it; only `Wait.http` takes an expected status. A wait's durations take a `Duration`, written as the Python SDK writes a number of seconds (`"300s"`, `"500ms"`), or a Go duration such as `"4h"`, written as given.
+
+A `sourceApi` reads an endpoint page by page with a `pagination`, and `Interpolation` writes the values the server resolves when the node runs:
+
+```java
+DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
+        .url("https://api.example.com/items")
+        .headers(Map.of("X-Api-Key", Interpolation.secret("items_key")))
+        .params(Map.of("since", Interpolation.param("since")))
+        .records("data.items")
+        .pagination(Pagination.offset(100)
+                .execution(PageExecution.options().maxConcurrency(4).pageMaxRetries(3))));
+```
+
+Each strategy has its factory, `Pagination.offset`, `cursor`, `numbered`, `nextLink` or `linkHeader`, which takes what the server needs for it, and a field of another strategy is refused. Its `execution` sets how many requests run at once, how many go out in a second, how often the node saves where it is and how a page is retried; the server reads it only while it pages. `Interpolation.secret`, `param`, `variable` and `env` write `${secret.items_key}` and the like as a `String`, which goes in any text a node takes, whole or inside a larger value, so the IR holds the reference and never the value.
 
 So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 
