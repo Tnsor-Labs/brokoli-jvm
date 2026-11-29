@@ -15,10 +15,11 @@ import java.util.Optional;
  * @param connId the connection the query runs on, if set
  * @param uri the database's URI, in place of a connection, if set
  * @param schema the columns of the rows the query returns, if declared
+ * @param map the collection the node runs once per item of, if set
  * @param node the options every node has
  */
 public record SourceDb(String query, Optional<String> connId, Optional<String> uri, Optional<DatasetSchema> schema,
-        NodeOptions node) implements WithPool<SourceDb> {
+        Optional<NodeMap> map, NodeOptions node) implements WithPool<SourceDb> {
 
     /**
      * Creates the options.
@@ -27,6 +28,7 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
      * @param connId the connection, if set
      * @param uri the database's URI, if set
      * @param schema the columns of the rows, if declared
+     * @param map the collection the node runs once per item of, if set
      * @param node the options every node has
      * @throws NullPointerException if a value is {@code null}
      */
@@ -35,16 +37,18 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
         Objects.requireNonNull(connId, "connId");
         Objects.requireNonNull(uri, "uri");
         Objects.requireNonNull(schema, "schema");
+        Objects.requireNonNull(map, "map");
         Objects.requireNonNull(node, "node");
     }
 
     /**
-     * The default options: no query, connection, URI or schema, and {@link NodeOptions#defaults()}.
+     * The default options: no query, connection, URI, schema or map, and {@link NodeOptions#defaults()}.
      *
      * @return the default options
      */
     public static SourceDb options() {
-        return new SourceDb("", Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults());
+        return new SourceDb("", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                NodeOptions.defaults());
     }
 
     /**
@@ -54,7 +58,7 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
      * @return the new options
      */
     public SourceDb query(String query) {
-        return new SourceDb(query, connId, uri, schema, node);
+        return new SourceDb(query, connId, uri, schema, map, node);
     }
 
     /**
@@ -64,7 +68,7 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
      * @return the new options
      */
     public SourceDb connId(String connId) {
-        return new SourceDb(query, Optional.of(Objects.requireNonNull(connId, "connId")), uri, schema, node);
+        return new SourceDb(query, Optional.of(Objects.requireNonNull(connId, "connId")), uri, schema, map, node);
     }
 
     /**
@@ -74,7 +78,7 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
      * @return the new options
      */
     public SourceDb uri(String uri) {
-        return new SourceDb(query, connId, Optional.of(Objects.requireNonNull(uri, "uri")), schema, node);
+        return new SourceDb(query, connId, Optional.of(Objects.requireNonNull(uri, "uri")), schema, map, node);
     }
 
     /**
@@ -85,7 +89,18 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
      * @return the new options
      */
     public SourceDb schema(DatasetSchema schema) {
-        return new SourceDb(query, connId, uri, Optional.of(Objects.requireNonNull(schema, "schema")), node);
+        return new SourceDb(query, connId, uri, Optional.of(Objects.requireNonNull(schema, "schema")), map, node);
+    }
+
+    /**
+     * These options with the collection the node runs once per item of, instead of once over its whole input, as
+     * {@link NodeMap} says.
+     *
+     * @param map the collection and how its items run, such as {@code NodeMap.over(customers).key("id")}
+     * @return the new options
+     */
+    public SourceDb map(NodeMap map) {
+        return new SourceDb(query, connId, uri, schema, Optional.of(Objects.requireNonNull(map, "map")), node);
     }
 
     /**
@@ -96,6 +111,6 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
      */
     @Override
     public SourceDb node(NodeOptions node) {
-        return new SourceDb(query, connId, uri, schema, node);
+        return new SourceDb(query, connId, uri, schema, map, node);
     }
 }

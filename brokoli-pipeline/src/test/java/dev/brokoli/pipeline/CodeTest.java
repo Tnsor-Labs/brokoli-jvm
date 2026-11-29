@@ -74,7 +74,7 @@ class CodeTest {
                 .hasMessage("the Node executable /usr/bin/node only runs a TypeScript script, but the script is"
                         + " python");
         assertThatThrownBy(() -> new Code(CodeLanguage.TYPESCRIPT, SCRIPT, Optional.of("/usr/bin/python3"),
-                Optional.empty(), OptionalInt.empty(), Optional.empty(), NodeOptions.defaults()))
+                Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

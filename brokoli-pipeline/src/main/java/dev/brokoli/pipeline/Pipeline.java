@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -36,7 +37,8 @@ import java.util.TreeMap;
  * }</pre>
  *
  * <p>An edge the server refuses is refused when it is drawn: one out of a sink, a notify or a migrate, and one into
- * a node that reads no other node's output: a source, a dbt or a migrate.
+ * a node that reads no other node's output: a source, a dbt or a migrate, unless the node runs once per item of
+ * the node the edge comes from, as {@link NodeMap} says.
  *
  * <p>The same pipeline gives the same IR, rendering and digest as the Python SDK does: a node's id is made from
  * its name, {@link #render()} is the canonical rendering of core's {@code ir-canonicalization.md}, and
@@ -218,15 +220,21 @@ public final class Pipeline {
     }
 
     /**
-     * Adds a {@code source_db} node, which reads the rows a query returns.
+     * Adds a {@code source_db} node, which reads the rows a query returns. With a map, it runs the query once per
+     * item, and the query reads the item's columns as {@code ${item.id}}.
      *
      * @param name the node's name, such as {@code "Orders"}
-     * @param options the query, the database it runs on and the node's options
+     * @param options the query, the database it runs on, the map and the node's options
      * @return the node
-     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws PipelineException if the query has an {@code ${item...}} reference and the options have no map, which
+     *         the server refuses, a map's collection belongs to another pipeline, is a condition that routes
+     *         branches, or is a sink, a notify or a migrate, which the server refuses an edge from, or the node key
+     *         is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef sourceDb(String name, SourceDb options) {
+        Objects.requireNonNull(name, "name");
+        MapRules.requireQueryMapped(name, options.query(), options.map());
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.QUERY, options.query());
         options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
@@ -235,7 +243,8 @@ public final class Pipeline {
         options.node().writeRetriesAndTimeout(config);
         options.node().writePool(config);
         config.put(IrFields.SCHEMA_HINT, IrFields.QUERY_RESULT);
-        return dataset(add(IrFields.SOURCE_DB, name, config, null, List.of(), options.node()), options.schema());
+        List<NodeRef> collections = MapRules.withCollections(List.of(), config, options.map());
+        return dataset(add(IrFields.SOURCE_DB, name, config, null, collections, options.node()), options.schema());
     }
 
     /**
@@ -338,9 +347,15 @@ public final class Pipeline {
      * Adds a {@code source_api} node, which reads the records an HTTP endpoint returns.
      *
      * @param name the node's name, such as {@code "Fetch"}
-     * @param options the request, where the records are in the body, the pagination and the node's options
+     * @param options the request, where the records are in the body, the pagination, the map and the node's
+     *        options; with a map, the request is made once per item, and reads the item's columns as
+     *        {@code ${item.id}}
      * @return the node
-     * @throws PipelineException if the body has a value with no JSON form, or the node key is the id of another
+     * @throws PipelineException if the body has a value with no JSON form, the request has an {@code ${item...}}
+     *         reference and the options have no map, the options have a map and the pagination checkpoints, or
+     *         paces its requests while the map runs more than one item at once, which the server refuses,
+     *         a map's collection belongs to another pipeline, is a condition that routes branches, or is a sink, a
+     *         notify or a migrate, which the server refuses an edge from, or the node key is the id of another
      *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
@@ -362,7 +377,10 @@ public final class Pipeline {
         options.node().writePool(config);
         options.pagination().ifPresent(pagination -> writePagination(config, pagination));
         config.put(IrFields.SCHEMA_HINT, IrFields.API_RESPONSE);
-        return dataset(add(IrFields.SOURCE_API, name, config, null, List.of(), options.node()), options.schema());
+        MapRules.requireRequestMapped(name, config, options.map());
+        MapRules.requireMappableExecution(name, options.map(), options.pagination());
+        List<NodeRef> collections = MapRules.withCollections(List.of(), config, options.map());
+        return dataset(add(IrFields.SOURCE_API, name, config, null, collections, options.node()), options.schema());
     }
 
     /**
@@ -398,9 +416,11 @@ public final class Pipeline {
      * Adds a {@code code} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one.
      *
      * @param name the node's name, such as {@code "Enrich"}
-     * @param options the script, its runtime and limits, and the node's options
+     * @param options the script, its runtime and limits, the map and the node's options
      * @return the node
-     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws PipelineException if a map's collection belongs to another pipeline, is a condition that routes
+     *         branches, or is a sink, a notify or a migrate, which the server refuses an edge from, or the node key
+     *         is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef code(String name, Code options) {
@@ -412,11 +432,11 @@ public final class Pipeline {
      *
      * @param name the node's name, such as {@code "Enrich"}
      * @param input the node whose output the script reads
-     * @param options the script, its runtime and limits, and the node's options
+     * @param options the script, its runtime and limits, the map and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
-     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input or a map's collection belongs to another pipeline, is a condition that
+     *         routes branches, or is a sink, a notify or a migrate, which the server refuses an edge from, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef code(String name, NodeRef input, Code options) {
@@ -675,6 +695,33 @@ public final class Pipeline {
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef task(Class<?> taskClass, String method, NodeRef... inputs) {
+        return task(taskClass, method, Optional.empty(), inputs);
+    }
+
+    /**
+     * Adds a {@code task} node that runs a {@code @Task} method once per item of a collection, instead of once over
+     * its whole input, as {@link NodeMap} says, and is otherwise the node {@link #task(Class, String, NodeRef...)}
+     * adds. Each run's input holds one item.
+     *
+     * @param taskClass the class that declares the method
+     * @param method the method's name, such as {@code "scoreCustomer"}
+     * @param map the collection the task runs once per item of, such as {@code NodeMap.over(customers)}
+     * @param inputs the other nodes the task runs after, if any
+     * @return the node
+     * @throws PipelineException if the pipeline has no task project, the project has no such task, the task declares
+     *         no input port or outputs an artifact, which the server refuses for a task that runs once per item, an
+     *         input or a collection belongs to another pipeline, is a condition that routes branches, or is a sink, a
+     *         notify or a migrate, which the server refuses an edge from, or the task declares a parameter that
+     *         another task of the pipeline declares differently
+     * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
+     *         a cap core applies on upload
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public NodeRef task(Class<?> taskClass, String method, NodeMap map, NodeRef... inputs) {
+        return task(taskClass, method, Optional.of(Objects.requireNonNull(map, "map")), inputs);
+    }
+
+    private NodeRef task(Class<?> taskClass, String method, Optional<NodeMap> map, NodeRef... inputs) {
         Objects.requireNonNull(taskClass, "taskClass");
         Objects.requireNonNull(method, "method");
         List<NodeRef> from = List.of(inputs);
@@ -686,14 +733,15 @@ public final class Pipeline {
         Map<String, JsonNode> declared = new LinkedHashMap<>();
         bundle.parameters().ifPresent(found -> found.properties().forEach(p -> declared.put(p.getKey(), p.getValue())));
         declared.forEach((parameter, declaration) -> requireSameDeclaration(bundle, parameter, declaration));
+        MapRules.requireMappableTask(bundle, map);
         String digest = bundle.digest();
         ObjectNode reference = JSON.objectNode();
         reference.put(IrFields.DIGEST, digest);
         reference.put(IrFields.FORMAT, TaskBundle.FORMAT);
         ObjectNode config = JSON.objectNode();
         config.set(IrFields.TASK_BUNDLE, reference);
-        String id = add(IrFields.TASK, bundle.name(), config, bundle.nodeInterface().orElse(null), from,
-                NodeOptions.defaults());
+        String id = add(IrFields.TASK, bundle.name(), config, bundle.nodeInterface().orElse(null),
+                MapRules.withCollections(from, config, map), NodeOptions.defaults());
         parameters.putAll(declared);
         bundles.putIfAbsent(digest, bundle);
         return new NodeRef(id, this);
@@ -745,7 +793,7 @@ public final class Pipeline {
         Objects.requireNonNull(to, "target");
         requireOwn(from);
         requireOwn(to);
-        EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to));
+        EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to), mappedOver(to));
         connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
     }
 
@@ -753,7 +801,8 @@ public final class Pipeline {
         Objects.requireNonNull(target, "target");
         requireOwn(gate);
         requireOwn(target);
-        EdgeRules.requireAllowed(gate.nodeId(), typeOf(gate), target.nodeId(), typeOf(target));
+        EdgeRules.requireAllowed(gate.nodeId(), typeOf(gate), target.nodeId(), typeOf(target),
+                mappedOver(target));
         ConditionalRouting.requireBranchTarget(gate.nodeId(), target.nodeId(), conditions, edges);
         connect(conditions, List.of(new Edge(gate.nodeId(), target.nodeId(), Optional.of(selected))));
     }
@@ -843,7 +892,8 @@ public final class Pipeline {
         options.maxMemoryMb().ifPresent(megabytes -> config.put(IrFields.MAX_MEMORY_MB, megabytes));
         options.maxCpuTime().ifPresent(cpuTime -> config.put(IrFields.MAX_CPU_SECONDS, cpuTime.toSeconds()));
         options.node().writePool(config);
-        return new NodeRef(add(IrFields.CODE, name, config, null, inputs, options.node()), this);
+        List<NodeRef> from = MapRules.withCollections(inputs, config, options.map());
+        return new NodeRef(add(IrFields.CODE, name, config, null, from, options.node()), this);
     }
 
     private NodeRef notify(String name, List<NodeRef> inputs, Notify options) {
@@ -955,7 +1005,8 @@ public final class Pipeline {
         inputs.forEach(this::requireOwn);
         String id = options.nodeKey().map(this::requireFreeKey)
                 .orElseGet(() -> NodeIds.base(nodeName) + SEPARATOR + nextCounter(nodeName));
-        inputs.forEach(input -> EdgeRules.requireAllowed(input.nodeId(), typeOf(input), id, type));
+        Set<String> mappedOver = MapRules.over(config);
+        inputs.forEach(input -> EdgeRules.requireAllowed(input.nodeId(), typeOf(input), id, type, mappedOver));
         Map<String, String> routing = new HashMap<>(conditions);
         if (type.equals(IrFields.CONDITION)) {
             routing.put(id, config.path(IrFields.EXPRESSION).stringValue());
@@ -1004,6 +1055,10 @@ public final class Pipeline {
 
     private String typeOf(NodeRef node) {
         return nodes.get(node.nodeId()).type();
+    }
+
+    private Set<String> mappedOver(NodeRef node) {
+        return MapRules.over(nodes.get(node.nodeId()).config());
     }
 
     private void requireOwn(NodeRef node) {

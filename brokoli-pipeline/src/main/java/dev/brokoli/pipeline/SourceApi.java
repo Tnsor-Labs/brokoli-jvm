@@ -31,11 +31,13 @@ import java.util.Optional;
  * @param sourceType the fetcher the server reads the endpoint with, {@code "rest"} on the server unless set
  * @param schema the columns of the records, if declared
  * @param pagination how the node reads the endpoint page by page, if set
+ * @param map the collection the node runs once per item of, if set
  * @param node the options every node has
  */
 public record SourceApi(String url, String method, Map<String, String> headers, Map<String, String> params,
         Optional<Object> body, Optional<String> connId, Optional<String> records, Optional<String> sourceType,
-        Optional<DatasetSchema> schema, Optional<Pagination> pagination, NodeOptions node)
+        Optional<DatasetSchema> schema, Optional<Pagination> pagination, Optional<NodeMap> map,
+        NodeOptions node)
         implements WithPool<SourceApi> {
 
     private static final String GET = "GET";
@@ -53,6 +55,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      * @param sourceType the fetcher, if set
      * @param schema the columns of the records, if declared
      * @param pagination the pagination, if set
+     * @param map the collection the node runs once per item of, if set
      * @param node the options every node has
      * @throws NullPointerException if a value, or a name or value in the headers or the query parameters, is
      *         {@code null}
@@ -68,18 +71,19 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
         Objects.requireNonNull(sourceType, "sourceType");
         Objects.requireNonNull(schema, "schema");
         Objects.requireNonNull(pagination, "pagination");
+        Objects.requireNonNull(map, "map");
         Objects.requireNonNull(node, "node");
     }
 
     /**
      * The default options: no URL, {@code GET}, no headers, query parameters, body, connection, records path,
-     * fetcher, schema or pagination, and {@link NodeOptions#defaults()}.
+     * fetcher, schema, pagination or map, and {@link NodeOptions#defaults()}.
      *
      * @return the default options
      */
     public static SourceApi options() {
         return new SourceApi("", GET, Map.of(), Map.of(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -90,7 +94,8 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      * @return the new options
      */
     public SourceApi url(String url) {
-        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, node);
+        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, map,
+                node);
     }
 
     /**
@@ -100,7 +105,8 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      * @return the new options
      */
     public SourceApi method(String method) {
-        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, node);
+        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, map,
+                node);
     }
 
     /**
@@ -110,7 +116,8 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      * @return the new options
      */
     public SourceApi headers(Map<String, String> headers) {
-        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, node);
+        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, map,
+                node);
     }
 
     /**
@@ -120,7 +127,8 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      * @return the new options
      */
     public SourceApi params(Map<String, String> params) {
-        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, node);
+        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, map,
+                node);
     }
 
     /**
@@ -131,7 +139,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      */
     public SourceApi body(Object body) {
         return new SourceApi(url, method, headers, params, Optional.of(Objects.requireNonNull(body, "body")), connId,
-                records, sourceType, schema, pagination, node);
+                records, sourceType, schema, pagination, map, node);
     }
 
     /**
@@ -142,7 +150,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      */
     public SourceApi connId(String connId) {
         return new SourceApi(url, method, headers, params, body, Optional.of(Objects.requireNonNull(connId,
-                "connId")), records, sourceType, schema, pagination, node);
+                "connId")), records, sourceType, schema, pagination, map, node);
     }
 
     /**
@@ -153,7 +161,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      */
     public SourceApi records(String records) {
         return new SourceApi(url, method, headers, params, body, connId, Optional.of(Objects.requireNonNull(records,
-                "records")), sourceType, schema, pagination, node);
+                "records")), sourceType, schema, pagination, map, node);
     }
 
     /**
@@ -164,7 +172,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      */
     public SourceApi sourceType(String sourceType) {
         return new SourceApi(url, method, headers, params, body, connId, records,
-                Optional.of(Objects.requireNonNull(sourceType, "sourceType")), schema, pagination, node);
+                Optional.of(Objects.requireNonNull(sourceType, "sourceType")), schema, pagination, map, node);
     }
 
     /**
@@ -176,7 +184,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      */
     public SourceApi schema(DatasetSchema schema) {
         return new SourceApi(url, method, headers, params, body, connId, records, sourceType,
-                Optional.of(Objects.requireNonNull(schema, "schema")), pagination, node);
+                Optional.of(Objects.requireNonNull(schema, "schema")), pagination, map, node);
     }
 
     /**
@@ -189,7 +197,19 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      */
     public SourceApi pagination(Pagination pagination) {
         return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema,
-                Optional.of(Objects.requireNonNull(pagination, "pagination")), node);
+                Optional.of(Objects.requireNonNull(pagination, "pagination")), map, node);
+    }
+
+    /**
+     * These options with the collection the node runs once per item of, instead of once over its whole input, as
+     * {@link NodeMap} says.
+     *
+     * @param map the collection and how its items run, such as {@code NodeMap.over(customers).key("id")}
+     * @return the new options
+     */
+    public SourceApi map(NodeMap map) {
+        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination,
+                Optional.of(Objects.requireNonNull(map, "map")), node);
     }
 
     /**
@@ -200,6 +220,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      */
     @Override
     public SourceApi node(NodeOptions node) {
-        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, node);
+        return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination, map,
+                node);
     }
 }

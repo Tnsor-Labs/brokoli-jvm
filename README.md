@@ -206,7 +206,19 @@ models.then(p.notify("Done", Notify.webhook("https://hooks.example.com/dbt")));
 
 A partition splits the copy into ranges of one column that run in parallel, made with `MigratePartition.numeric` or `MigratePartition.date`; a date boundary is RFC 3339 text, written as given, or an `OffsetDateTime` or an `Instant`, written as the Python SDK writes a `datetime`. A partitioned copy must be an upsert whose key columns hold the partition column, into a table that already exists. A `dbt`'s `vars` given as a map are written as the Python SDK writes them, as compact JSON with sorted keys and only ASCII characters.
 
-An edge the server refuses is refused on the line that draws it: one out of a sink, a `notify` or a `migrate`, and one into a source, a `dbt` or a `migrate`, which read no other node's output. So a `migrate` stands alone, and a `wait` goes after the node that reads, as in the example above, not before it.
+A `code`, `sourceDb`, `sourceApi` or `task` node can run once per item of a collection, the rows of another node's output, instead of once over its whole input:
+
+```java
+DatasetRef customers = p.sourceDb("Customers", SourceDb.options()
+        .query("SELECT id, region FROM customers").connId("shop"));
+DatasetRef orders = p.sourceDb("Orders", SourceDb.options()
+        .query("SELECT * FROM orders WHERE customer_id = ${item.id}").connId("shop")
+        .map(NodeMap.over(customers).key("id").maxParallel(8).onItemFailure(OnItemFailure.CONTINUE)));
+```
+
+Each item runs as its own instance, and a query or a request reads the item's columns as `${item.id}`. `NodeMap.zip("customer", customers).and("region", regions)` gives one item per position, that position's row of each collection. The node gets an edge from each collection, in the order they are given. What the server refuses for a mapped node is refused while the pipeline is built: an `${item...}` reference in a node that runs once, a mapped `sourceApi` whose pagination checkpoints or paces its requests while more than one item runs at once, and a mapped `task` with no input port or with an artifact output.
+
+An edge the server refuses is refused on the line that draws it: one out of a sink, a `notify` or a `migrate`, and one into a source, a `dbt` or a `migrate`, which read no other node's output, unless the node runs once per item of the node the edge comes from. So a `migrate` stands alone, and a `wait` goes after the node that reads, as in the example above, not before it.
 
 So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 

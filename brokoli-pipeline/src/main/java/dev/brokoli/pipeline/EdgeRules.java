@@ -10,12 +10,12 @@ final class EdgeRules {
     private EdgeRules() {
     }
 
-    static void requireAllowed(String from, String fromType, String to, String toType) {
+    static void requireAllowed(String from, String fromType, String to, String toType, Set<String> mappedOver) {
         if (NO_OUTGOING_EDGES.contains(fromType)) {
             throw new PipelineException("the server refuses the edge " + from + " -> " + to + ": node " + from
                     + " (type " + fromType + ") cannot have outgoing edges");
         }
-        if (Capabilities.isSource(toType)) {
+        if (Capabilities.isSource(toType) && !mappedOver.contains(from)) {
             throw new PipelineException("the server refuses the edge " + from + " -> " + to + ": node " + to
                     + " (type " + toType + ") cannot receive incoming edges");
         }

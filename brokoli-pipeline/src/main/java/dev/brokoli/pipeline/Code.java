@@ -25,10 +25,12 @@ import java.util.OptionalInt;
  * @param nodePath the Node executable that runs a TypeScript script, if set
  * @param maxMemoryMb the most memory the script may use, in megabytes, if set
  * @param maxCpuTime the most CPU time the script may use, written in seconds, if set
+ * @param map the collection the node runs once per item of, if set
  * @param node the options every node has
  */
 public record Code(CodeLanguage language, String script, Optional<String> pythonPath, Optional<String> nodePath,
-        OptionalInt maxMemoryMb, Optional<Duration> maxCpuTime, NodeOptions node) implements WithPool<Code> {
+        OptionalInt maxMemoryMb, Optional<Duration> maxCpuTime, Optional<NodeMap> map,
+        NodeOptions node) implements WithPool<Code> {
 
     /**
      * Creates the options.
@@ -39,6 +41,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      * @param nodePath the Node executable, if set
      * @param maxMemoryMb the memory limit in megabytes, if set
      * @param maxCpuTime the CPU time limit, if set
+     * @param map the collection the node runs once per item of, if set
      * @param node the options every node has
      * @throws IllegalArgumentException if a TypeScript script has a Python interpreter, a Python script has a Node
      *         executable, the memory limit is not positive, or the CPU time limit is negative or not a whole number
@@ -52,6 +55,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
         Objects.requireNonNull(nodePath, "nodePath");
         Objects.requireNonNull(maxMemoryMb, "maxMemoryMb");
         Objects.requireNonNull(maxCpuTime, "maxCpuTime");
+        Objects.requireNonNull(map, "map");
         Objects.requireNonNull(node, "node");
         if (language != CodeLanguage.PYTHON && pythonPath.isPresent()) {
             throw new IllegalArgumentException("the Python interpreter " + pythonPath.get() + " only runs a Python"
@@ -74,7 +78,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      */
     public static Code python(String script) {
         return new Code(CodeLanguage.PYTHON, script, Optional.empty(), Optional.empty(), OptionalInt.empty(),
-                Optional.empty(), NodeOptions.defaults());
+                Optional.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -86,7 +90,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      */
     public static Code typescript(String script) {
         return new Code(CodeLanguage.TYPESCRIPT, script, Optional.empty(), Optional.empty(), OptionalInt.empty(),
-                Optional.empty(), NodeOptions.defaults());
+                Optional.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -98,7 +102,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      */
     public Code pythonPath(String pythonPath) {
         return new Code(language, script, Optional.of(Objects.requireNonNull(pythonPath, "pythonPath")), nodePath,
-                maxMemoryMb, maxCpuTime, node);
+                maxMemoryMb, maxCpuTime, map, node);
     }
 
     /**
@@ -110,7 +114,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      */
     public Code nodePath(String nodePath) {
         return new Code(language, script, pythonPath, Optional.of(Objects.requireNonNull(nodePath, "nodePath")),
-                maxMemoryMb, maxCpuTime, node);
+                maxMemoryMb, maxCpuTime, map, node);
     }
 
     /**
@@ -121,7 +125,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      * @throws IllegalArgumentException if the limit is not positive
      */
     public Code maxMemoryMb(int maxMemoryMb) {
-        return new Code(language, script, pythonPath, nodePath, OptionalInt.of(maxMemoryMb), maxCpuTime, node);
+        return new Code(language, script, pythonPath, nodePath, OptionalInt.of(maxMemoryMb), maxCpuTime, map, node);
     }
 
     /**
@@ -133,7 +137,19 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      */
     public Code maxCpuTime(Duration maxCpuTime) {
         return new Code(language, script, pythonPath, nodePath, maxMemoryMb,
-                Optional.of(Objects.requireNonNull(maxCpuTime, "maxCpuTime")), node);
+                Optional.of(Objects.requireNonNull(maxCpuTime, "maxCpuTime")), map, node);
+    }
+
+    /**
+     * These options with the collection the node runs once per item of, instead of once over its whole input, as
+     * {@link NodeMap} says.
+     *
+     * @param map the collection and how its items run, such as {@code NodeMap.over(customers).key("id")}
+     * @return the new options
+     */
+    public Code map(NodeMap map) {
+        return new Code(language, script, pythonPath, nodePath, maxMemoryMb, maxCpuTime,
+                Optional.of(Objects.requireNonNull(map, "map")), node);
     }
 
     /**
@@ -144,6 +160,6 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      */
     @Override
     public Code node(NodeOptions node) {
-        return new Code(language, script, pythonPath, nodePath, maxMemoryMb, maxCpuTime, node);
+        return new Code(language, script, pythonPath, nodePath, maxMemoryMb, maxCpuTime, map, node);
     }
 }

@@ -42,6 +42,7 @@ class PythonReferenceTest {
                 Arguments.of("dataset_schema_join", EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaJoin),
                 Arguments.of("api", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::api),
+                Arguments.of("node_map", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::nodeMap),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -248,6 +249,27 @@ class PythonReferenceTest {
                 .retries(3)
                 .pagination(Pagination.offset(100).execution(PageExecution.options().pageMaxRetries(3))));
         items.then(p.sinkApi("Push", SinkApi.options().url("https://sink.example.com/ingest").method("POST")));
+        return p;
+    }
+
+    private static Pipeline nodeMap() {
+        Pipeline p = Pipeline.builder("Node map").pipelineId("node-map").build();
+        DatasetRef customers = p.sourceDb("Customers", SourceDb.options()
+                .query("SELECT id, region FROM customers")
+                .connId("shop"));
+        DatasetRef regions = p.sourceDb("Regions", SourceDb.options()
+                .query("SELECT region FROM regions")
+                .connId("shop"));
+        p.sourceDb("Orders", SourceDb.options()
+                .query("SELECT * FROM orders WHERE customer_id = ${item.id}")
+                .connId("shop")
+                .map(NodeMap.over(customers).key("id").maxItems(500).maxParallel(8)
+                        .onItemFailure(OnItemFailure.CONTINUE)));
+        p.sourceApi("Profile", SourceApi.options()
+                .url("https://api.example.com/customers/${item.id}")
+                .map(NodeMap.over(customers)));
+        p.code("Pair", customers, Code.python("output_data = {'columns': columns, 'rows': rows}")
+                .map(NodeMap.zip("customer", customers).and("region", regions).onItemFailure(OnItemFailure.SKIP)));
         return p;
     }
 
