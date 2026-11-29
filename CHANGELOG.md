@@ -53,6 +53,18 @@ Every entry names its owner.
 
 ### Added
 
+- **Nodes that run once per item** -- @DarzVadckawy. A `code`,
+  `sourceDb`, `sourceApi` or `task` node with a `NodeMap` runs once per
+  row of another node's output, or of zipped collections, and its query
+  or request reads the item's columns as `${item.id}`. The node gets an
+  edge from each collection, and that edge into a mapped source is taken
+  as core takes it. A map core cannot read, an `${item...}` reference in
+  a node that runs once, a mapped `sourceApi` that checkpoints or paces
+  several items at once, and a mapped `task` with no input port or an
+  artifact output are refused while the pipeline is built. The
+  `node_map` pipeline of `python-reference/` renders byte for byte as the
+  Python SDK renders it.
+
 - **migrate and dbt nodes, and the edges the server refuses** --
   @DarzVadckawy. `migrate` copies the rows a query returns from one
   database into a table of another, and its `partition`, made with

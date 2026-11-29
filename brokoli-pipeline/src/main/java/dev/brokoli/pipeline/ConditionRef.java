@@ -29,10 +29,10 @@ public final class ConditionRef extends NodeRef {
      * @param <T> the kind of node
      * @return the target
      * @throws PipelineException if the target belongs to another pipeline, is a condition, already has an input,
-     *         is already on the other branch, or is a source, a dbt or a migrate, which the server refuses an edge
-     *         into; or the condition does not have exactly one input, has a blank
-     *         expression, has an edge drawn with {@link #then(NodeRef)}, or another condition is upstream or
-     *         downstream of it
+     *         is already on the other branch, or is a source, a dbt or a migrate that does not run once per item of
+     *         the condition, which the server refuses an edge into; or the condition does not have exactly one
+     *         input, has a blank expression, has an edge drawn with {@link #then(NodeRef)}, or another condition
+     *         is upstream or downstream of it
      * @throws NullPointerException if the target is {@code null}
      */
     public <T extends NodeRef> T when(T target) {
@@ -47,10 +47,10 @@ public final class ConditionRef extends NodeRef {
      * @param <T> the kind of node
      * @return the target
      * @throws PipelineException if the target belongs to another pipeline, is a condition, already has an input,
-     *         is already on the other branch, or is a source, a dbt or a migrate, which the server refuses an edge
-     *         into; or the condition does not have exactly one input, has a blank
-     *         expression, has an edge drawn with {@link #then(NodeRef)}, or another condition is upstream or
-     *         downstream of it
+     *         is already on the other branch, or is a source, a dbt or a migrate that does not run once per item of
+     *         the condition, which the server refuses an edge into; or the condition does not have exactly one
+     *         input, has a blank expression, has an edge drawn with {@link #then(NodeRef)}, or another condition
+     *         is upstream or downstream of it
      * @throws NullPointerException if the target is {@code null}
      */
     public <T extends NodeRef> T otherwise(T target) {
