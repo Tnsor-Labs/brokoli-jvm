@@ -32,8 +32,10 @@ public class NodeRef {
      * @return the target, so edges can be drawn in a chain: {@code read.then(clean).then(write)}
      * @throws PipelineException if the target belongs to another pipeline, this node is a condition that routes
      *         branches, which only {@link ConditionRef#when(NodeRef)} and {@link ConditionRef#otherwise(NodeRef)} draw
-     *         edges from, the target is a condition that routes branches and already has an input, or the edge would
-     *         put one condition that routes branches upstream or downstream of another condition
+     *         edges from, the target is a condition that routes branches and already has an input, the edge would
+     *         put one condition that routes branches upstream or downstream of another condition, or the server
+     *         refuses the edge: this node is a sink, a notify or a migrate, or the target is a source, a dbt or a
+     *         migrate
      */
     public <T extends NodeRef> T then(T target) {
         pipeline.edge(this, target);

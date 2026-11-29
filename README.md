@@ -166,11 +166,11 @@ gate.otherwise(p.notify("Nothing", Notify.webhook("https://hooks.example/x")));
 A `wait` parks the run, holding no run slot, until its condition holds, and a `contractGate` enforces an actually-fine contract, given as its IR:
 
 ```java
-DatasetRef ready = p.wait("Export landed", Wait.fileExists("/data/exports/*.csv")
+DatasetRef orders = p.sourceFile("Read export", SourceFile.options().path("/data/exports/orders.csv"));
+DatasetRef ready = p.wait("Upstream done", orders, Wait.pipeline("nightly")
         .pollInterval(Duration.ofMinutes(5))
         .timeout("4h"));
-DatasetRef orders = ready.then(p.sourceFile("Read export", SourceFile.options().path("/data/exports/orders.csv")));
-p.contractGate("Orders contract", orders, ContractGate.options().contract(contract));
+p.contractGate("Orders contract", ready, ContractGate.options().contract(contract));
 ```
 
 Each condition has its factory, `Wait.fileExists`, `Wait.http`, `Wait.intervalElapsed` or `Wait.pipeline`, which takes what the server needs for it; only `Wait.http` takes an expected status. A wait's durations take a `Duration`, written as the Python SDK writes a number of seconds (`"300s"`, `"500ms"`), or a Go duration such as `"4h"`, written as given.
@@ -189,7 +189,26 @@ DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
 
 Each strategy has its factory, `Pagination.offset`, `cursor`, `numbered`, `nextLink` or `linkHeader`, which takes what the server needs for it, and a field of another strategy is refused. Its `execution` sets how many requests run at once, how many go out in a second, how often the node saves where it is and how a page is retried; the server reads it only while it pages. `Interpolation.secret`, `param`, `variable` and `env` write `${secret.items_key}` and the like as a `String`, which goes in any text a node takes, whole or inside a larger value, so the IR holds the reference and never the value.
 
-So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
+A `migrate` copies the rows a query returns from one database into a table of another, and a `dbt` runs a dbt command:
+
+```java
+p.migrate("Copy events", Migrate.options()
+        .sourceConnId("oltp").targetConnId("dwh")
+        .query("SELECT * FROM events").table("events")
+        .upsert("id", "updated_at")
+        .partition(MigratePartition.date("updated_at", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z")
+                .maxParallel(2)));
+DatasetRef models = p.dbt("Models", Dbt.options()
+        .command(DbtCommand.BUILD).select("marts").connId("dwh")
+        .vars(Map.of("run_date", "2026-10-14")));
+models.then(p.notify("Done", Notify.webhook("https://hooks.example.com/dbt")));
+```
+
+A partition splits the copy into ranges of one column that run in parallel, made with `MigratePartition.numeric` or `MigratePartition.date`; a date boundary is RFC 3339 text, written as given, or an `OffsetDateTime` or an `Instant`, written as the Python SDK writes a `datetime`. A partitioned copy must be an upsert whose key columns hold the partition column, into a table that already exists. A `dbt`'s `vars` given as a map are written as the Python SDK writes them, as compact JSON with sorted keys and only ASCII characters.
+
+An edge the server refuses is refused on the line that draws it: one out of a sink, a `notify` or a `migrate`, and one into a source, a `dbt` or a `migrate`, which read no other node's output. So a `migrate` stands alone, and a `wait` goes after the node that reads, as in the example above, not before it.
+
+So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 
 ## How it fits with the rest of Brokoli
 

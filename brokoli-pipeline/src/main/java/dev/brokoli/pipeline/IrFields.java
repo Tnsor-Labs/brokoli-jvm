@@ -125,6 +125,8 @@ final class IrFields {
     static final String UNION = "union";
     static final String WAIT = "wait";
     static final String CONTRACT_GATE = "contract_gate";
+    static final String MIGRATE = "migrate";
+    static final String DBT = "dbt";
     static final String PAGINATION = "pagination";
     static final String EXECUTION = "execution";
     static final String STRATEGY = "strategy";
@@ -146,6 +148,25 @@ final class IrFields {
     static final String CHECKPOINT_EVERY = "checkpoint_every";
     static final String PAGE_MAX_RETRIES = "page_max_retries";
     static final String PAGE_RETRY_BACKOFF = "page_retry_backoff";
+    static final String SOURCE_URI = "source_uri";
+    static final String DEST_URI = "dest_uri";
+    static final String SOURCE_QUERY = "source_query";
+    static final String DEST_TABLE = "dest_table";
+    static final String SOURCE_CONN_ID = "source_conn_id";
+    static final String DEST_CONN_ID = "dest_conn_id";
+    static final String DIALECT = "dialect";
+    static final String CHUNK_SIZE = "chunk_size";
+    static final String PARTITION = "partition";
+    static final String COLUMN = "column";
+    static final String BOUNDARIES = "boundaries";
+    static final String MAX_PARALLEL = "max_parallel";
+    static final String PROJECT_DIR = "project_dir";
+    static final String TARGET = "target";
+    static final String SELECT = "select";
+    static final String PROFILES_DIR = "profiles_dir";
+    static final String VARS = "vars";
+    static final String TARGET_SCHEMA = "target_schema";
+    static final String OUTPUT_MODEL = "output_model";
 
     private IrFields() {
     }
