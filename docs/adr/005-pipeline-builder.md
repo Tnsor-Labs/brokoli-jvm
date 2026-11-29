@@ -54,7 +54,7 @@ The research behind the API also covered AWS CDK and Pulumi Java, which type eac
 - The builder refuses edges the Python SDK still draws, such as `ready >> source_file(...)`, which its `wait` docs show. Core refuses the `wait_contract` and `migrate_dbt_options` fixtures for those edges, so the builder is checked against local cases with the same nodes and no refused edge. This is raised in the PR for core and for both SDKs.
 - A `dbt`'s `vars` given as a map are written as Python writes them, and the TypeScript SDK writes them with `JSON.stringify`, so a decimal, such as `3.0`, or a character outside ASCII gives a different digest in the two SDKs. This is raised in the PR for the TypeScript SDK.
 - `DbtCommand.LS` is a command core runs and the Python SDK's `validate` refuses, and the Python SDK's `debug` and `clean`, which core refuses when the node runs, are not offered.
-- A partitioned copy that is not an upsert on the partition column is refused by `migrate`, not when its options are built, so the options can be set in any order.
+- A partitioned copy that is not an upsert on the partition column is refused by `migrate`, not when its options are built, so the options can be set in any order. It throws a `PipelineException`, as the refusals of a `union` of one input, a `contract_gate` contract with missing keys and a catch-up with no schedule do, while an option record refuses a value with an `IllegalArgumentException`.
 
 ### Deferred
 

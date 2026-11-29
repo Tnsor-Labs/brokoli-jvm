@@ -101,15 +101,15 @@ class MigrateTest {
         String before = p.toJson();
 
         assertThatThrownBy(() -> p.migrate("Copy", Migrate.options().partition(byId)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(PipelineException.class)
                 .hasMessage("migrate Copy: a partitioned copy must be an upsert, so a retried range cannot duplicate"
                         + " rows, but the mode is append; give the key columns with upsert(\"id\")");
         assertThatThrownBy(() -> p.migrate("Copy", Migrate.options().upsert("order_id", "line").partition(byId)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(PipelineException.class)
                 .hasMessage("migrate Copy: the partition column id must be one of the key columns [order_id, line]");
         assertThatThrownBy(() -> p.migrate("Copy", Migrate.options().upsert("id").createTable(true)
                 .partition(byId)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(PipelineException.class)
                 .hasMessage("migrate Copy: a partitioned copy writes into a table that already exists, so it cannot"
                         + " create the table");
         assertThat(p.toJson()).isEqualTo(before);
