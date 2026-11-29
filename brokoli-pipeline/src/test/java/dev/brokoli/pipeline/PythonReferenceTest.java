@@ -13,6 +13,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -40,7 +41,6 @@ class PythonReferenceTest {
                 Arguments.of("dataset_schema", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::datasetSchema),
                 Arguments.of("dataset_schema_join", EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaJoin),
-                Arguments.of("wait_contract", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::waitContract),
                 Arguments.of("api", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::api),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
@@ -48,7 +48,11 @@ class PythonReferenceTest {
                 Arguments.of("node_key_between_ids", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::nodeKeyBetweenIds),
                 Arguments.of("api_code_notify_options", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::apiCodeNotifyOptions));
+                        (Supplier<Pipeline>) PythonReferenceTest::apiCodeNotifyOptions),
+                Arguments.of("wait_contract_source_first", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::waitContractSourceFirst),
+                Arguments.of("migrate_dbt_options_standalone", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::migrateDbtOptionsStandalone));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -210,16 +214,15 @@ class PythonReferenceTest {
         return p;
     }
 
-    private static Pipeline waitContract() {
+    private static Pipeline waitContractSourceFirst() {
         Pipeline p = Pipeline.builder("Wait and contract").pipelineId("wait-contract").build();
-        DatasetRef ready = p.wait("Export landed", Wait.fileExists("/data/exports/*.csv")
+        DatasetRef source = p.sourceFile("Read export", SourceFile.options().path("/data/exports/orders.csv"));
+        DatasetRef ready = p.wait("Export landed", source, Wait.fileExists("/data/exports/*.csv")
                 .pollInterval(Duration.ofSeconds(300))
                 .timeout("4h")
                 .offset(Duration.ofMillis(500))
                 .nodeKey("export-landed"));
-        DatasetRef source = ready.then(p.sourceFile("Read export", SourceFile.options()
-                .path("/data/exports/orders.csv")));
-        DatasetRef passed = p.wait("Upstream done", source, Wait.pipeline("nightly"));
+        DatasetRef passed = p.wait("Upstream done", ready, Wait.pipeline("nightly"));
         p.contractGate("Orders contract", passed, ContractGate.options().contract(Map.of(
                 "ir_version", "1.0",
                 "contract", Map.of("id", "orders", "version", "1"),
@@ -319,6 +322,58 @@ class PythonReferenceTest {
         first.then(p.sinkFile("Write", SinkFile.options().path("/data/a-out.csv").format("csv")));
         keyed.then(p.sinkFile("Write", SinkFile.options().path("/data/b-out.csv").format("csv")));
         last.then(p.sinkFile("Write", SinkFile.options().path("/data/c-out.csv").format("csv")));
+        return p;
+    }
+
+    private static Pipeline migrateDbtOptionsStandalone() {
+        Pipeline p = Pipeline.builder("Migrate and dbt").pipelineId("migrate-dbt").build();
+        p.migrate("Copy events", Migrate.options()
+                .sourceConnId("oltp")
+                .targetConnId("dwh")
+                .query("SELECT * FROM events")
+                .table("events")
+                .upsert("id", "updated_at")
+                .dialect("postgres")
+                .chunkSize(1000)
+                .createTable(false)
+                .retries(2)
+                .retryDelay(Duration.ofMillis(5000))
+                .timeout(Duration.ofSeconds(900))
+                .pool("dwh")
+                .partition(MigratePartition.date("updated_at", "2026-01-01T00:00:00+00:00", "2026-02-01T00:00:00Z",
+                        "2026-03-01T00:00:00.000+02:00").maxParallel(2)));
+        p.migrate("Copy orders", Migrate.options()
+                .sourceUri("postgres://oltp:5432/shop")
+                .targetUri("postgres://dwh:5432/shop")
+                .query("SELECT * FROM orders")
+                .table("orders")
+                .upsert("ID")
+                .partition(MigratePartition.numeric("id", 0, 1_000_000, 2.5e6)));
+        Map<String, Object> nested = new LinkedHashMap<>();
+        nested.put("b", 2);
+        nested.put("a", Arrays.asList(1, "x", null));
+        Map<String, Object> vars = new LinkedHashMap<>();
+        vars.put("run_date", "2026-10-14");
+        vars.put("full_refresh", true);
+        vars.put("nested", nested);
+        vars.put("rate", 0.5);
+        vars.put("whole", 3.0);
+        vars.put("big", 1e16);
+        vars.put("small", 1e-05);
+        vars.put("city", "Maputo caf\u00e9");
+        DatasetRef models = p.dbt("Models", Dbt.options()
+                .command(DbtCommand.BUILD)
+                .projectDir("/app/dbt")
+                .target("prod")
+                .select("marts")
+                .profilesDir("/app/profiles")
+                .vars(vars)
+                .connId("dwh")
+                .targetSchema("analytics")
+                .outputModel("orders")
+                .retries(1)
+                .pool("dwh"));
+        p.notify("Done", models, Notify.webhook("https://hooks.example.com/dbt"));
         return p;
     }
 

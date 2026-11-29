@@ -46,6 +46,20 @@ Every entry names its owner.
 
 ### Added
 
+- **migrate and dbt nodes, and the edges the server refuses** --
+  @DarzVadckawy. `migrate` copies the rows a query returns from one
+  database into a table of another, and its `partition`, made with
+  `MigratePartition.numeric` or `MigratePartition.date`, splits the copy
+  into ranges core runs in parallel; a partition core refuses, or a
+  partitioned copy that is not an upsert on the partition column into an
+  existing table, is refused while the pipeline is built. `dbt` runs one
+  of the commands core runs, and its `vars` given as a map are written as
+  the Python SDK writes them. An edge out of a sink, a `notify` or a
+  `migrate`, or into a source, a `dbt` or a `migrate`, is refused on the
+  line that draws it, as core refuses it on deploy. The
+  `migrate_dbt_options_standalone` and `wait_contract_source_first`
+  pipelines of `python-reference/local/` render byte for byte as the
+  Python SDK renders them.
 - **Paginated HTTP sources and references** -- @DarzVadckawy.
   `SourceApi.pagination` reads an endpoint page by page, made with
   `Pagination.offset`, `cursor`, `numbered`, `nextLink` or `linkHeader`,
@@ -67,9 +81,7 @@ Every entry names its owner.
   interval or timeout that is not positive, are refused while the
   pipeline is built, where core refuses them when the node runs.
   `contractGate` enforces an actually-fine contract given as a map, and
-  refuses one without `ir_version`, `contract`, `input` or `rules`. The
-  `wait_contract` pipeline of `python-reference/` renders byte for byte
-  as the Python SDK renders it.
+  refuses one without `ir_version`, `contract`, `input` or `rules`.
 - **Conditional routing and union** -- @DarzVadckawy. `conditionNode`
   adds a `condition` node, whose `when` and `otherwise` draw the branches
   its input's rows go down when its expression holds and when it does not,

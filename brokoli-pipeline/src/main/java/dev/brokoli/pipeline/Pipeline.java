@@ -35,6 +35,9 @@ import java.util.TreeMap;
  * String digest = p.digest();
  * }</pre>
  *
+ * <p>An edge the server refuses is refused when it is drawn: one out of a sink, a notify or a migrate, and one into
+ * a node that reads no other node's output: a source, a dbt or a migrate.
+ *
  * <p>The same pipeline gives the same IR, rendering and digest as the Python SDK does: a node's id is made from
  * its name, {@link #render()} is the canonical rendering of core's {@code ir-canonicalization.md}, and
  * {@link #digest()} its {@code sha256:} digest. A pipeline is not safe to build from several threads at once.
@@ -147,9 +150,9 @@ public final class Pipeline {
      * @param input the node whose output it reads
      * @param options the node's rules and options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, a rule
-     *         has a value with no JSON form, a {@code rename} rule has no mapping, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, a rule has a value with no JSON form,
+     *         a {@code rename} rule has no mapping, or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef transform(String name, NodeRef input, Transform options) {
@@ -176,8 +179,9 @@ public final class Pipeline {
      * @param input the node whose output it writes
      * @param options the file to write, its format and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
-     *         node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkFile(String name, NodeRef input, SinkFile options) {
@@ -204,8 +208,9 @@ public final class Pipeline {
      * @param input the node it runs after
      * @param options the command, its environment and limits, and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
-     *         node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef bash(String name, NodeRef input, Bash options) {
@@ -245,11 +250,11 @@ public final class Pipeline {
      * @param right the node whose output is the right side
      * @param options the key columns, the join type, the collision policy and the node's options
      * @return the node
-     * @throws PipelineException if an input belongs to another pipeline or is a condition that routes branches, the
-     *         node key is the id of another node of the pipeline, or both inputs declare a schema and a key is not a
-     *         column of its side's schema, the keys' declared types differ with neither being {@code unknown}, the
-     *         error collision policy meets a right column the left input has too, or a right column's name in the
-     *         output is already taken
+     * @throws PipelineException if an input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, the node key is the id of another
+     *         node of the pipeline, or both inputs declare a schema and a key is not a column of its side's schema, the
+     *         keys' declared types differ with neither being {@code unknown}, the error collision policy meets a right
+     *         column the left input has too, or a right column's name in the output is already taken
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef join(String name, NodeRef left, NodeRef right, Join options) {
@@ -291,8 +296,9 @@ public final class Pipeline {
      * @param input the node whose output it checks
      * @param options the node's rules and options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, a rule
-     *         has a value with no JSON form, or the node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, a rule has a value with no JSON form,
+     *         or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef qualityCheck(String name, NodeRef input, QualityCheck options) {
@@ -319,8 +325,9 @@ public final class Pipeline {
      * @param input the node whose output it writes
      * @param options the table, how it is written, the database and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
-     *         node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkDb(String name, NodeRef input, SinkDb options) {
@@ -378,8 +385,9 @@ public final class Pipeline {
      * @param input the node whose output it sends
      * @param options the endpoint, how the rows are sent and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
-     *         node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkApi(String name, NodeRef input, SinkApi options) {
@@ -406,8 +414,9 @@ public final class Pipeline {
      * @param input the node whose output the script reads
      * @param options the script, its runtime and limits, and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
-     *         node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef code(String name, NodeRef input, Code options) {
@@ -434,8 +443,9 @@ public final class Pipeline {
      * @param input the node it runs after, whose row count the message can name
      * @param options where the message goes, the message and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
-     *         node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef notify(String name, NodeRef input, Notify options) {
@@ -464,9 +474,9 @@ public final class Pipeline {
      * @param input the node whose output it routes
      * @param options the expression and the node key
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, a
-     *         condition that routes branches is upstream of the input, or the node key is the id of another node of the
-     *         pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, a condition that routes branches is
+     *         upstream of the input, or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public ConditionRef conditionNode(String name, NodeRef input, Condition options) {
@@ -482,8 +492,9 @@ public final class Pipeline {
      * @param second the second input
      * @param more the other inputs, if any
      * @return the node
-     * @throws PipelineException if an input belongs to another pipeline or is a condition that routes branches, or the
-     *         inputs are fewer than two different nodes, which core refuses
+     * @throws PipelineException if an input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the inputs are fewer than two
+     *         different nodes, which core refuses
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef union(String name, NodeRef first, NodeRef second, NodeRef... more) {
@@ -500,9 +511,9 @@ public final class Pipeline {
      * @param second the second input
      * @param more the other inputs, if any
      * @return the node
-     * @throws PipelineException if an input belongs to another pipeline or is a condition that routes branches, the
-     *         inputs are fewer than two different nodes, which core refuses, or the node key is the id of another node
-     *         of the pipeline
+     * @throws PipelineException if an input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, the inputs are fewer than two
+     *         different nodes, which core refuses, or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef union(String name, Union options, NodeRef first, NodeRef second, NodeRef... more) {
@@ -541,8 +552,9 @@ public final class Pipeline {
      * @param input the node whose output it passes through
      * @param options the condition, its durations and the node key
      * @return the node, whose output is its input's, passed through
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, or the
-     *         node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
+     *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef wait(String name, NodeRef input, Wait options) {
@@ -571,13 +583,77 @@ public final class Pipeline {
      * @param input the node whose output the contract is enforced on
      * @param options the contract and the node's options
      * @return the node, whose output is the records the contract clears
-     * @throws PipelineException if the input belongs to another pipeline or is a condition that routes branches, the
-     *         contract has no {@code ir_version}, {@code contract}, {@code input} or {@code rules}, holds a value with
-     *         no JSON form, or the node key is the id of another node of the pipeline
+     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     *         sink, a notify or a migrate, which the server refuses an edge from, the contract has no {@code
+     *         ir_version}, {@code contract}, {@code input} or {@code rules}, holds a value with no JSON form, or the
+     *         node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef contractGate(String name, NodeRef input, ContractGate options) {
         return contractGate(name, List.of(input), options);
+    }
+
+    /**
+     * Adds a {@code migrate} node, which copies the rows a query returns from one database into a table of another.
+     * The server refuses an edge to or from a {@code migrate}, so the node stands alone.
+     *
+     * @param name the node's name, such as {@code "Copy events"}
+     * @param options the source, the query, the target table, how it is written, the partition and the node's
+     *        options
+     * @return the node
+     * @throws IllegalArgumentException if the options have a partition and are not an upsert whose key columns hold
+     *         the partition column, or create the table, which the server refuses because a retried range could
+     *         duplicate rows
+     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef migrate(String name, Migrate options) {
+        Objects.requireNonNull(name, "name");
+        options.partition().ifPresent(partition -> requirePartitionedUpsert(name, options, partition));
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.SOURCE_URI, options.sourceUri());
+        config.put(IrFields.DEST_URI, options.targetUri());
+        config.put(IrFields.SOURCE_QUERY, options.query());
+        config.put(IrFields.DEST_TABLE, options.table());
+        config.put(IrFields.MODE, options.mode().irValue());
+        options.sourceConnId().ifPresent(connId -> config.put(IrFields.SOURCE_CONN_ID, connId));
+        options.targetConnId().ifPresent(connId -> config.put(IrFields.DEST_CONN_ID, connId));
+        if (!options.keyColumns().isEmpty()) {
+            options.keyColumns().forEach(config.putArray(IrFields.KEY_COLUMNS)::add);
+        }
+        options.dialect().ifPresent(dialect -> config.put(IrFields.DIALECT, dialect));
+        options.chunkSize().ifPresent(size -> config.put(IrFields.CHUNK_SIZE, size));
+        options.createTable().ifPresent(createTable -> config.put(IrFields.CREATE_TABLE, createTable));
+        options.node().writeRetriesAndTimeout(config);
+        options.partition().ifPresent(partition -> config.set(IrFields.PARTITION, partitionJson(partition)));
+        options.node().writePool(config);
+        return new DatasetRef(add(IrFields.MIGRATE, name, config, null, List.of(), options.node()), this);
+    }
+
+    /**
+     * Adds a {@code dbt} node, which runs a dbt command on a dbt project. The server refuses an edge into a
+     * {@code dbt}, so the node reads no other node's output; {@link NodeRef#then(NodeRef)} draws an edge from it.
+     *
+     * @param name the node's name, such as {@code "Models"}
+     * @param options the command, the project, the selection, the variables, the profile and the node's options
+     * @return the node
+     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef dbt(String name, Dbt options) {
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.COMMAND, options.command().irValue());
+        options.projectDir().ifPresent(projectDir -> config.put(IrFields.PROJECT_DIR, projectDir));
+        options.target().ifPresent(target -> config.put(IrFields.TARGET, target));
+        options.select().ifPresent(select -> config.put(IrFields.SELECT, select));
+        options.profilesDir().ifPresent(profilesDir -> config.put(IrFields.PROFILES_DIR, profilesDir));
+        options.vars().ifPresent(vars -> config.put(IrFields.VARS, vars));
+        options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
+        options.targetSchema().ifPresent(schema -> config.put(IrFields.TARGET_SCHEMA, schema));
+        options.outputModel().ifPresent(model -> config.put(IrFields.OUTPUT_MODEL, model));
+        options.node().writeRetriesAndTimeout(config);
+        options.node().writePool(config);
+        return new DatasetRef(add(IrFields.DBT, name, config, null, List.of(), options.node()), this);
     }
 
     /**
@@ -592,8 +668,9 @@ public final class Pipeline {
      * @param inputs the nodes whose output the task reads, if any
      * @return the node
      * @throws PipelineException if the pipeline has no task project, the project has no such task, an input belongs to
-     *         another pipeline or is a condition that routes branches, or the task declares a parameter that another
-     *         task of the pipeline declares differently
+     *         another pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the
+     *         server refuses an edge from, or the task declares a parameter that another task of the pipeline declares
+     *         differently
      * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
      *         a cap core applies on upload
      * @throws NullPointerException if a value is {@code null}
@@ -669,6 +746,7 @@ public final class Pipeline {
         Objects.requireNonNull(to, "target");
         requireOwn(from);
         requireOwn(to);
+        EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to));
         connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
     }
 
@@ -676,6 +754,7 @@ public final class Pipeline {
         Objects.requireNonNull(target, "target");
         requireOwn(gate);
         requireOwn(target);
+        EdgeRules.requireAllowed(gate.nodeId(), typeOf(gate), target.nodeId(), typeOf(target));
         ConditionalRouting.requireBranchTarget(gate.nodeId(), target.nodeId(), conditions, edges);
         connect(conditions, List.of(new Edge(gate.nodeId(), target.nodeId(), Optional.of(selected))));
     }
@@ -812,6 +891,40 @@ public final class Pipeline {
         return new DatasetRef(add(IrFields.CONTRACT_GATE, name, config, null, inputs, options.node()), this);
     }
 
+    private static void requirePartitionedUpsert(String name, Migrate options, MigratePartition partition) {
+        if (options.mode() != WriteMode.UPSERT) {
+            throw new IllegalArgumentException("migrate " + name + ": a partitioned copy must be an upsert, so a"
+                    + " retried range cannot duplicate rows, but the mode is " + options.mode().irValue()
+                    + "; give the key columns with upsert(\"" + partition.column() + "\")");
+        }
+        if (options.keyColumns().stream().noneMatch(partition.column()::equalsIgnoreCase)) {
+            throw new IllegalArgumentException("migrate " + name + ": the partition column " + partition.column()
+                    + " must be one of the key columns " + options.keyColumns());
+        }
+        if (options.createTable().orElse(false)) {
+            throw new IllegalArgumentException("migrate " + name + ": a partitioned copy writes into a table that"
+                    + " already exists, so it cannot create the table");
+        }
+    }
+
+    private static ObjectNode partitionJson(MigratePartition partition) {
+        ObjectNode json = JSON.objectNode();
+        json.put(IrFields.COLUMN, partition.column());
+        json.put(IrFields.STRATEGY, partition.strategy().irValue());
+        ArrayNode boundaries = json.putArray(IrFields.BOUNDARIES);
+        for (Object boundary : partition.boundaries()) {
+            if (boundary instanceof Long whole) {
+                boundaries.add(whole);
+            } else if (boundary instanceof Double number) {
+                boundaries.add(number);
+            } else {
+                boundaries.add((String) boundary);
+            }
+        }
+        partition.maxParallel().ifPresent(parallel -> json.put(IrFields.MAX_PARALLEL, parallel));
+        return json;
+    }
+
     private Optional<DatasetSchema> joinSchema(String name, NodeRef left, NodeRef right, Join options) {
         DatasetSchema leftSchema = schemas.get(left.nodeId());
         DatasetSchema rightSchema = schemas.get(right.nodeId());
@@ -843,6 +956,7 @@ public final class Pipeline {
         inputs.forEach(this::requireOwn);
         String id = options.nodeKey().map(this::requireFreeKey)
                 .orElseGet(() -> NodeIds.base(nodeName) + SEPARATOR + nextCounter(nodeName));
+        inputs.forEach(input -> EdgeRules.requireAllowed(input.nodeId(), typeOf(input), id, type));
         Map<String, String> routing = new HashMap<>(conditions);
         if (type.equals(IrFields.CONDITION)) {
             routing.put(id, config.path(IrFields.EXPRESSION).stringValue());
@@ -887,6 +1001,10 @@ public final class Pipeline {
             counter++;
         } while (nodes.containsKey(base + SEPARATOR + counter));
         return counter;
+    }
+
+    private String typeOf(NodeRef node) {
+        return nodes.get(node.nodeId()).type();
     }
 
     private void requireOwn(NodeRef node) {

@@ -21,8 +21,8 @@ final class Capabilities {
             entry(IrFields.SOURCE_FILE, DATASET_SOURCE),
             entry(IrFields.SOURCE_API, DATASET_SOURCE),
             entry(IrFields.SOURCE_DB, DATASET_SOURCE),
-            entry("dbt", DATASET_SOURCE),
-            entry("migrate", DATASET_SOURCE),
+            entry(IrFields.DBT, DATASET_SOURCE),
+            entry(IrFields.MIGRATE, DATASET_SOURCE),
             entry(IrFields.SINK_DB, SINK_ONLY),
             entry(IrFields.SINK_FILE, SINK_ONLY),
             entry(IrFields.SINK_API, SINK_ONLY),
@@ -41,5 +41,9 @@ final class Capabilities {
 
     static List<String> of(String nodeType) {
         return BY_NODE_TYPE.getOrDefault(nodeType, COMPUTE_ONLY);
+    }
+
+    static boolean isSource(String nodeType) {
+        return of(nodeType).contains(SOURCE);
     }
 }
