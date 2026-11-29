@@ -41,6 +41,7 @@ class PythonReferenceTest {
                 Arguments.of("dataset_schema_join", EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaJoin),
                 Arguments.of("wait_contract", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::waitContract),
+                Arguments.of("api", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::api),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -230,6 +231,20 @@ class PythonReferenceTest {
                         "predicate", Map.of("op", "format", "format", "email"),
                         "on_breach", Map.of("severity", "error", "action", "quarantine")))))
                 .retries(1));
+        return p;
+    }
+
+    private static Pipeline api() {
+        Pipeline p = Pipeline.builder("Item Sync").pipelineId("item-sync").build();
+        DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
+                .url("https://api.example.com/items")
+                .headers(Map.of("X-Api-Key", Interpolation.secret("items_key")))
+                .params(Map.of("since", Interpolation.param("since"), "status", "active"))
+                .records("data.items")
+                .timeout(Duration.ofSeconds(30))
+                .retries(3)
+                .pagination(Pagination.offset(100).execution(PageExecution.options().pageMaxRetries(3))));
+        items.then(p.sinkApi("Push", SinkApi.options().url("https://sink.example.com/ingest").method("POST")));
         return p;
     }
 

@@ -46,6 +46,16 @@ Every entry names its owner.
 
 ### Added
 
+- **Paginated HTTP sources and references** -- @DarzVadckawy.
+  `SourceApi.pagination` reads an endpoint page by page, made with
+  `Pagination.offset`, `cursor`, `numbered`, `nextLink` or `linkHeader`,
+  each with the fields the server needs for it, and a field of another
+  strategy is refused. A pagination's `execution` sets how many requests
+  run at once, how many go out in a second, how often the node saves
+  where it is and how a page is retried. `Interpolation.secret`, `param`,
+  `variable` and `env` write `${secret.name}` and the like as a `String`,
+  with the name checked as the Python SDK checks it. The `api` pipeline of
+  `python-reference/` renders byte for byte as the Python SDK renders it.
 - **Wait and contract gate nodes** -- @DarzVadckawy. `wait` parks the
   run until a file exists, a URL returns a status, the data interval
   ends or another pipeline's latest run succeeded, made with

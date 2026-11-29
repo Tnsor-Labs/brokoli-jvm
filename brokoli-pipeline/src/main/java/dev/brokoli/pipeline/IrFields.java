@@ -125,6 +125,27 @@ final class IrFields {
     static final String UNION = "union";
     static final String WAIT = "wait";
     static final String CONTRACT_GATE = "contract_gate";
+    static final String PAGINATION = "pagination";
+    static final String EXECUTION = "execution";
+    static final String STRATEGY = "strategy";
+    static final String PAGE_SIZE = "page_size";
+    static final String MAX_RECORDS = "max_records";
+    static final String OFFSET_PARAM = "offset_param";
+    static final String LIMIT_PARAM = "limit_param";
+    static final String END_FLAG = "end_flag";
+    static final String CURSOR_PATH = "cursor_path";
+    static final String CURSOR_PARAM = "cursor_param";
+    static final String PAGE_PARAM = "page_param";
+    static final String START = "start";
+    static final String TOTAL_PAGES_PATH = "total_pages_path";
+    static final String NEXT_PATH = "next_path";
+    static final String REL = "rel";
+    static final String MAX_CONCURRENCY = "max_concurrency";
+    static final String REQUESTS_PER_SECOND = "requests_per_second";
+    static final String RETRY_SCOPE = "retry_scope";
+    static final String CHECKPOINT_EVERY = "checkpoint_every";
+    static final String PAGE_MAX_RETRIES = "page_max_retries";
+    static final String PAGE_RETRY_BACKOFF = "page_retry_backoff";
 
     private IrFields() {
     }

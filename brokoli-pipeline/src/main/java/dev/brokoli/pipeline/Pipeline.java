@@ -331,7 +331,7 @@ public final class Pipeline {
      * Adds a {@code source_api} node, which reads the records an HTTP endpoint returns.
      *
      * @param name the node's name, such as {@code "Fetch"}
-     * @param options the request, where the records are in the body and the node's options
+     * @param options the request, where the records are in the body, the pagination and the node's options
      * @return the node
      * @throws PipelineException if the body has a value with no JSON form, or the node key is the id of another
      *         node of the pipeline
@@ -353,6 +353,7 @@ public final class Pipeline {
         options.node().writeRetriesAndTimeout(config);
         options.sourceType().ifPresent(sourceType -> config.put(IrFields.SOURCE_TYPE, sourceType));
         options.node().writePool(config);
+        options.pagination().ifPresent(pagination -> writePagination(config, pagination));
         config.put(IrFields.SCHEMA_HINT, IrFields.API_RESPONSE);
         return dataset(add(IrFields.SOURCE_API, name, config, null, List.of(), options.node()), options.schema());
     }
@@ -966,6 +967,34 @@ public final class Pipeline {
 
     private boolean usesTaskInterfaces() {
         return !parameters.isEmpty() || nodes.values().stream().anyMatch(node -> node.nodeInterface() != null);
+    }
+
+    private static void writePagination(ObjectNode config, Pagination pagination) {
+        ObjectNode json = config.putObject(IrFields.PAGINATION);
+        json.put(IrFields.STRATEGY, pagination.strategy().irValue());
+        pagination.pageSize().ifPresent(pageSize -> json.put(IrFields.PAGE_SIZE, pageSize));
+        pagination.maxRecords().ifPresent(maxRecords -> json.put(IrFields.MAX_RECORDS, maxRecords));
+        pagination.offsetParam().ifPresent(offsetParam -> json.put(IrFields.OFFSET_PARAM, offsetParam));
+        pagination.limitParam().ifPresent(limitParam -> json.put(IrFields.LIMIT_PARAM, limitParam));
+        pagination.endFlag().ifPresent(endFlag -> json.put(IrFields.END_FLAG, endFlag));
+        pagination.cursorPath().ifPresent(cursorPath -> json.put(IrFields.CURSOR_PATH, cursorPath));
+        pagination.cursorParam().ifPresent(cursorParam -> json.put(IrFields.CURSOR_PARAM, cursorParam));
+        pagination.pageParam().ifPresent(pageParam -> json.put(IrFields.PAGE_PARAM, pageParam));
+        pagination.start().ifPresent(start -> json.put(IrFields.START, start));
+        pagination.totalPagesPath().ifPresent(path -> json.put(IrFields.TOTAL_PAGES_PATH, path));
+        pagination.nextPath().ifPresent(nextPath -> json.put(IrFields.NEXT_PATH, nextPath));
+        pagination.rel().ifPresent(rel -> json.put(IrFields.REL, rel));
+        pagination.execution().filter(execution -> !execution.isEmpty())
+                .ifPresent(execution -> writeExecution(config.putObject(IrFields.EXECUTION), execution));
+    }
+
+    private static void writeExecution(ObjectNode json, PageExecution execution) {
+        execution.maxConcurrency().ifPresent(max -> json.put(IrFields.MAX_CONCURRENCY, max));
+        execution.requestsPerSecond().ifPresent(rate -> json.put(IrFields.REQUESTS_PER_SECOND, rate));
+        execution.retryScope().ifPresent(scope -> json.put(IrFields.RETRY_SCOPE, scope.irValue()));
+        execution.checkpointEvery().ifPresent(pages -> json.put(IrFields.CHECKPOINT_EVERY, pages));
+        execution.pageMaxRetries().ifPresent(retries -> json.put(IrFields.PAGE_MAX_RETRIES, retries));
+        execution.pageRetryBackoff().ifPresent(backoff -> json.put(IrFields.PAGE_RETRY_BACKOFF, backoff.irValue()));
     }
 
     private static ObjectNode hookJson(Hook hook) {
