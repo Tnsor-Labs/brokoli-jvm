@@ -11,6 +11,15 @@ Every entry names its owner.
 
 ### Fixed
 
+- **Item references where the server puts them** -- @DarzVadckawy. A
+  mapped `sourceApi` refuses an `${item...}` reference anywhere but the
+  path or query of a full URL, a header or parameter value, or a value of
+  a JSON body, as core refuses it when it saves the pipeline: in the
+  URL's scheme, host, port or fragment, in a URL with no scheme and host,
+  in a header, parameter or JSON field name, in a text body, and in any
+  other option. Before, the builder wrote such a pipeline and the server
+  refused it on deploy.
+
 - **One exception type for a refused migrate** -- @DarzVadckawy.
   For a partitioned copy that is not an upsert on the partition column
   into an existing table, `migrate` throws a `PipelineException`, as it

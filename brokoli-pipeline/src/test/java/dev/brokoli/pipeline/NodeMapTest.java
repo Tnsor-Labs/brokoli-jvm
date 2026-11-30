@@ -5,6 +5,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -159,6 +160,61 @@ class NodeMapTest {
                 .map(NodeMap.over(customers)));
         p.sourceApi("Profile", SourceApi.options().url("https://api.example.com/${item.id}")
                 .body(Map.of("filters", List.of("${item.id}"))).map(NodeMap.over(customers)));
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void refusesAnItemReferenceWhereTheServerCannotPutAnItemValue() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef customers = customers(p);
+        SourceApi profile = SourceApi.options().url("https://api.example.com/customers/${item.id}")
+                .map(NodeMap.over(customers));
+        String scheme = "url has an ${item...} reference but no scheme and host; write the full URL, such as"
+                + " https://api.example.com/customers/${item.id}";
+        String authority = "an item value in url cannot choose the scheme, host or port of the request; it can only"
+                + " be in the path or query";
+        String fragment = "an item value in url cannot be in the fragment, which is never sent";
+        String places = " has an ${item...} reference, but item values can only be in the url's path or query, a"
+                + " headers or params value, or a JSON body";
+        Map<SourceApi, String> refused = new LinkedHashMap<>();
+        refused.put(profile.url("/customers/${item.id}").connId("api"), scheme);
+        refused.put(profile.url(Interpolation.env("API_URL") + "/customers/${item.id}"), scheme);
+        refused.put(profile.url("https://${item.host}/customers"), authority);
+        refused.put(profile.url("https://user:${item.password}@api.example.com/customers"), authority);
+        refused.put(profile.url("https://api.example.com:${item.port}/customers"), authority);
+        refused.put(profile.url("https://api.example.com/customers#${item.id}"), fragment);
+        refused.put(profile.url("https://api.example.com/customers?a=1#part-${item.id}"), fragment);
+        refused.put(profile.headers(Map.of("X-${item.id}", "1")), "an item value cannot name a header, as in"
+                + " headers.X-${item.id}; it can only be a value");
+        refused.put(profile.params(Map.of("${item.name}", "1")), "an item value cannot name a param, as in"
+                + " params.${item.name}; it can only be a value");
+        refused.put(profile.body("id=${item.id}"), "the body is text, and an item value cannot be put safely in text"
+                + " whose format the server does not know; give the body as a JSON object or array");
+        refused.put(profile.body(Map.of("filters", Map.of("${item.field}", 1))), "an item value cannot name a field,"
+                + " as in body.filters.${item.field}; it can only be a value");
+        refused.put(profile.body(List.of(Map.of("${item.field}", 1))), "an item value cannot name a field, as in"
+                + " body[0].${item.field}; it can only be a value");
+        refused.put(profile.records("data.${item.field}"), "records" + places);
+        refused.put(profile.connId("${item.connection}"), "conn_id" + places);
+        refused.put(profile.pagination(Pagination.cursor("next", "${item.cursor}")), "pagination.cursor_param"
+                + places);
+        refused.put(profile.url("https://api.example.com/c#${item.id}").body("id=${item.id}"), "the body is text, and"
+                + " an item value cannot be put safely in text whose format the server does not know; give the body"
+                + " as a JSON object or array");
+        String before = p.toJson();
+
+        refused.forEach((options, message) -> assertThatThrownBy(() -> p.sourceApi("Profile", options))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("source_api Profile: " + message));
+        assertThat(p.toJson()).isEqualTo(before);
+
+        p.sourceApi("Profile", profile.url("https://api.example.com/customers/${item.id}?region=${item.region}#top")
+                .headers(Map.of("Authorization", "Bearer ${item.token}"))
+                .params(Map.of("since", "${item.since}"))
+                .body(Map.of("id", "${item.id}", "tags", List.of("${item.tag}"), "note", "for ${item.name}")));
+        p.sourceApi("Host", profile.url("https://" + Interpolation.env("API_HOST") + "/customers/${item.id}"));
+        p.sourceApi("Partial", profile.url("https://${item.host/customers/${item.id}"));
+        p.sourceApi("Query", profile.url("https://api.example.com?id=${item.id}#top"));
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
     }
 

@@ -19,12 +19,13 @@ import java.util.stream.Stream;
  * NodeMap.zip("customer", customers).and("region", regions).onItemFailure(OnItemFailure.SKIP)
  * }</pre>
  *
- * <p>A {@code source_db} query and a {@code source_api} request read the item's columns as {@code ${item.id}}. Zipped
- * collections give one item per position, that position's row of each, merged, and must have the same number of
- * rows. The node gets an edge from each collection, in the order the collections are given. The server decides how
- * many items a node may fan out into and how many run at once unless {@link #maxItems(int)} and
- * {@link #maxParallel(int)} say otherwise, up to limits it sets, and refuses a map above them when the pipeline is
- * saved.
+ * <p>A {@code source_db} query and a {@code source_api} request read the item's columns as {@code ${item.id}}; a
+ * request reads them only in the path or query of a full URL, a header or parameter value or a value of a JSON body,
+ * where the server encodes them for their place, and the other places are refused. Zipped collections give one item per
+ * position, that position's row of each, merged, and must have the same number of rows. The node gets an edge from each
+ * collection, in the order the collections are given. The server decides how many items a node may fan out into and how
+ * many run at once unless {@link #maxItems(int)} and {@link #maxParallel(int)} say otherwise, up to limits it sets, and
+ * refuses a map above them when the pipeline is saved.
  *
  * @param collection the one collection the items come from, unless the collections are zipped
  * @param zipped the zipped collections, in the order given, unless the map is over one collection
