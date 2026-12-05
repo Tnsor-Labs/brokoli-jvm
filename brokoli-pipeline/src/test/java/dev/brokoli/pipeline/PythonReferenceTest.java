@@ -53,7 +53,8 @@ class PythonReferenceTest {
                 Arguments.of("wait_contract_source_first", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::waitContractSourceFirst),
                 Arguments.of("migrate_dbt_options_standalone", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::migrateDbtOptionsStandalone));
+                        (Supplier<Pipeline>) PythonReferenceTest::migrateDbtOptionsStandalone),
+                Arguments.of("sink_api_body", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::sinkApiBody));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -402,6 +403,25 @@ class PythonReferenceTest {
                 .retries(1)
                 .pool("dwh"));
         p.notify("Done", models, Notify.webhook("https://hooks.example.com/dbt"));
+        return p;
+    }
+
+    private static Pipeline sinkApiBody() {
+        Pipeline p = Pipeline.builder("Event Push").pipelineId("event-push").build();
+        DatasetRef events = p.sourceDb("Events", SourceDb.options().query("SELECT * FROM events").connId("events_db"));
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("version", 2);
+        meta.put("tags", Arrays.asList("a", null));
+        meta.put("live", true);
+        p.sinkApi("Post", events, SinkApi.options()
+                .url("/events")
+                .body(Map.of("source", "brokoli", "events", "{{rows}}", "meta", meta))
+                .connId("events_api"));
+        p.sinkApi("Bulk", events, SinkApi.options()
+                .url("https://bulk.example.com/load")
+                .method("PUT")
+                .body(List.of("{{rows}}"))
+                .batchSize(500));
         return p;
     }
 

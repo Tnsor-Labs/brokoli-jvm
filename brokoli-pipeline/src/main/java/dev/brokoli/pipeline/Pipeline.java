@@ -392,7 +392,8 @@ public final class Pipeline {
      * @param name the node's name, such as {@code "Push"}
      * @param options the endpoint, how the rows are sent and the node's options
      * @return the node
-     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws PipelineException if the body has a value with no JSON form, or no value {@code "{{rows}}"}, which the
+     *         server refuses, or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkApi(String name, SinkApi options) {
@@ -406,7 +407,8 @@ public final class Pipeline {
      * @param input the node whose output it sends
      * @param options the endpoint, how the rows are sent and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
+     * @throws PipelineException if the body has a value with no JSON form, or no value {@code "{{rows}}"}, which the
+     *         server refuses, the input belongs to another pipeline, is a condition that routes branches, or is a
      *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
      *         node of the pipeline
      * @throws NullPointerException if a value is {@code null}
@@ -907,9 +909,12 @@ public final class Pipeline {
     }
 
     private NodeRef sinkApi(String name, List<NodeRef> inputs, SinkApi options) {
+        Objects.requireNonNull(name, "name");
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.URL, options.url());
         config.put(IrFields.METHOD, options.method());
+        options.body().ifPresent(body -> config.set(IrFields.BODY_TEMPLATE,
+                BodyTemplates.of(IrFields.SINK_API + " " + name, body)));
         putStrings(config, IrFields.HEADERS, options.headers());
         options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
         options.batchSize().ifPresent(size -> config.put(IrFields.BATCH_SIZE, size));

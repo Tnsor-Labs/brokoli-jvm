@@ -76,6 +76,7 @@ final class IrFields {
     static final String DATASET = "dataset";
     static final String HEADERS = "headers";
     static final String BODY = "body";
+    static final String BODY_TEMPLATE = "body_template";
     static final String RECORDS = "records";
     static final String SOURCE_TYPE = "source_type";
     static final String API_RESPONSE = "api_response";

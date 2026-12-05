@@ -1,0 +1,80 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "events_1",
+      "to": "post_1"
+    },
+    {
+      "from": "events_1",
+      "to": "bulk_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Event Push",
+  "nodes": [
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "batch_size": 500,
+        "body_template": [
+          "{{rows}}"
+        ],
+        "method": "PUT",
+        "url": "https://bulk.example.com/load"
+      },
+      "id": "bulk_1",
+      "name": "Bulk",
+      "type": "sink_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "query_result",
+        "conn_id": "events_db",
+        "query": "SELECT * FROM events"
+      },
+      "id": "events_1",
+      "name": "Events",
+      "type": "source_db"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "body_template": {
+          "events": "{{rows}}",
+          "meta": {
+            "live": true,
+            "tags": [
+              "a",
+              null
+            ],
+            "version": 2
+          },
+          "source": "brokoli"
+        },
+        "conn_id": "events_api",
+        "method": "POST",
+        "url": "/events"
+      },
+      "id": "post_1",
+      "name": "Post",
+      "type": "sink_api"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "event-push",
+  "schedule": "",
+  "tags": []
+}
