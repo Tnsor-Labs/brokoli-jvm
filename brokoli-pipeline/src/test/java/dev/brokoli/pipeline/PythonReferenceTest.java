@@ -76,6 +76,12 @@ class PythonReferenceTest {
         assertThat(CoreSchema.pipelineErrors(pipeline.get().toJson())).isEmpty();
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("fixtures")
+    void findsNoProblemTheServerWouldRefuse(String fixture, Path expected, Supplier<Pipeline> pipeline) {
+        assertThat(pipeline.get().validate()).isEmpty();
+    }
+
     private static Pipeline minimal() {
         Pipeline p = Pipeline.builder("Sales ETL")
                 .pipelineId("sales-etl")

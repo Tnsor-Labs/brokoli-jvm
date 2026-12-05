@@ -34,8 +34,9 @@ public class NodeRef {
      *         branches, which only {@link ConditionRef#when(NodeRef)} and {@link ConditionRef#otherwise(NodeRef)} draw
      *         edges from, the target is a condition that routes branches and already has an input, the edge would
      *         put one condition that routes branches upstream or downstream of another condition, or the server
-     *         refuses the edge: this node is a sink, a notify or a migrate, or the target is a source, a dbt or a
-     *         migrate that does not run once per item of this node
+     *         refuses the edge: this node is a sink, a notify or a migrate, the target is a source, a dbt or a
+     *         migrate that does not run once per item of this node, or the target is this node or reaches it, so
+     *         the edge would close a cycle
      */
     public <T extends NodeRef> T then(T target) {
         pipeline.edge(this, target);

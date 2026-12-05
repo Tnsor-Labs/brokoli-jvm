@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -791,11 +792,45 @@ public final class Pipeline {
         return CanonicalJson.digest(Normalization.normalize(compile()));
     }
 
+    /**
+     * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
+     * refuse them: a pipeline with no node, with no source, which is a node that reads data without an input such as
+     * a source, a {@code dbt} or a {@code migrate}, or with more than one node where a node other than a
+     * {@code migrate} has no edge. Every other problem the builder knows of is refused by the call that makes it. A
+     * pipeline with no problem here can still be refused for what only the server knows, such as a connection it does
+     * not have.
+     *
+     * @return the problems, in the order the server reports them, or an empty list
+     */
+    public List<String> validate() {
+        if (nodes.isEmpty()) {
+            return List.of("pipeline " + name + " has no node, and the server refuses a pipeline without one");
+        }
+        List<String> problems = new ArrayList<>();
+        if (nodes.values().stream().map(Node::type).noneMatch(Capabilities::isSource)) {
+            problems.add("pipeline " + name + " has no source, a node that reads data without an input such as a"
+                    + " source, a dbt or a migrate, and the server refuses a pipeline without one");
+        }
+        if (nodes.size() > 1) {
+            Set<String> connected = new HashSet<>();
+            edges.forEach(edge -> {
+                connected.add(edge.from());
+                connected.add(edge.to());
+            });
+            nodes.values().stream()
+                    .filter(node -> !node.type().equals(IrFields.MIGRATE) && !connected.contains(node.id()))
+                    .forEach(node -> problems.add("node " + node.id() + " has no edge, and the server refuses a node"
+                            + " with no edge in a pipeline of more than one node, a migrate excepted"));
+        }
+        return List.copyOf(problems);
+    }
+
     void edge(NodeRef from, NodeRef to) {
         Objects.requireNonNull(to, "target");
         requireOwn(from);
         requireOwn(to);
         EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to), mappedOver(to));
+        EdgeRules.requireAcyclic(from.nodeId(), to.nodeId(), edges);
         connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
     }
 
@@ -805,6 +840,7 @@ public final class Pipeline {
         requireOwn(target);
         EdgeRules.requireAllowed(gate.nodeId(), typeOf(gate), target.nodeId(), typeOf(target),
                 mappedOver(target));
+        EdgeRules.requireAcyclic(gate.nodeId(), target.nodeId(), edges);
         ConditionalRouting.requireBranchTarget(gate.nodeId(), target.nodeId(), conditions, edges);
         connect(conditions, List.of(new Edge(gate.nodeId(), target.nodeId(), Optional.of(selected))));
     }

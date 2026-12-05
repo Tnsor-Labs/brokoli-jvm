@@ -62,6 +62,13 @@ Every entry names its owner.
 
 ### Added
 
+- **Whole-pipeline checks and cycles** -- @DarzVadckawy.
+  `Pipeline.validate()` lists what core refuses that depends on the whole
+  pipeline: no node, no source, or a node other than a `migrate` with no
+  edge in a pipeline of more than one node, as both SDKs' `validatePipeline`
+  does. An edge that would close a cycle, a self-loop included, is refused
+  where it is drawn, naming the cycle, as core refuses a pipeline with one.
+
 - **Nodes that run once per item** -- @DarzVadckawy. A `code`,
   `sourceDb`, `sourceApi` or `task` node with a `NodeMap` runs once per
   row of another node's output, or of zipped collections, and its query
