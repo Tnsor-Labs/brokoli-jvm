@@ -62,6 +62,13 @@ Every entry names its owner.
 
 ### Added
 
+- **A body for a `sinkApi`** -- @DarzVadckawy. `SinkApi.body` takes a
+  JSON value that each request sends, with the batch's rows in place of
+  each value `"{{rows}}"`, written as `body_template` as the Python SDK
+  writes it. A body with no such value, which core refuses because its
+  requests would send none of the rows, is refused while the pipeline is
+  built. Before, a body could be written in Python but not in Java.
+
 - **Whole-pipeline checks and cycles** -- @DarzVadckawy.
   `Pipeline.validate()` lists what core refuses that depends on the whole
   pipeline: no node, no source, or a node other than a `migrate` with no

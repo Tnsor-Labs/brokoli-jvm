@@ -131,11 +131,12 @@ DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
         .headers(Map.of("X-Api-Key", Interpolation.secret("items_key")))
         .records("data.items"));
 NodeRef shaped = p.code("Shape", items, Code.python("output_data = {'columns': columns, 'rows': rows}"));
-p.sinkApi("Push", shaped, SinkApi.options().url("/ingest").connId("sink_api").batchSize(250));
+p.sinkApi("Push", shaped, SinkApi.options().url("/ingest").connId("sink_api").batchSize(250)
+        .body(Map.of("source", "brokoli", "rows", "{{rows}}")));
 p.notify("Alert", shaped, Notify.slack("https://hooks.slack.com/services/T0/B0/x").channel("#data-alerts"));
 ```
 
-A script's language and a message's type are enums too, and each comes with the options it takes: only `Code.python` takes a Python interpreter, only `Code.typescript` a Node executable, and only `Notify.slack` a channel. A `sourceApi` reads a dataset; the scalar and artifact responses come later (#46).
+A script's language and a message's type are enums too, and each comes with the options it takes: only `Code.python` takes a Python interpreter, only `Code.typescript` a Node executable, and only `Notify.slack` a channel. A `sourceApi` reads a dataset; the scalar and artifact responses come later (#46). A `sinkApi` sends each batch of rows as the body, or in the `body` given, in place of each value `"{{rows}}"`; the server refuses a body with no such value, and so does the builder.
 
 A `sourceApi`, `sourceDb` or `sourceFile` declares the columns of the rows it reads with `schema`. A join of two nodes that declare one writes the schema of its output, as the Python SDK derives it:
 
