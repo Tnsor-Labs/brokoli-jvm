@@ -23,6 +23,9 @@ final class MapRules {
     private static final String MAP_IT = ", which only a node that runs once per item can fill; give the node the"
             + " collection its items come from with map(NodeMap.over(collection))";
     private static final int ONE_AT_A_TIME = 1;
+    private static final String SCHEME_SEPARATOR = "://";
+    private static final String AUTHORITY_ENDS = "/?#";
+    private static final char FRAGMENT = '#';
 
     private MapRules() {
     }
@@ -51,12 +54,106 @@ final class MapRules {
     }
 
     static void requireRequestMapped(String name, JsonNode config, Optional<NodeMap> map) {
+        String node = IrFields.SOURCE_API + " " + name + ": ";
         if (map.isEmpty()) {
             firstItemReference(config, "").ifPresent(path -> {
-                throw new PipelineException(IrFields.SOURCE_API + " " + name + ": " + path + " has an ${item...}"
-                        + " reference" + MAP_IT);
+                throw new PipelineException(node + path + " has an ${item...} reference" + MAP_IT);
+            });
+            return;
+        }
+        for (Map.Entry<String, JsonNode> property : sorted(config)) {
+            itemPositionError(property.getKey(), property.getValue()).ifPresent(error -> {
+                throw new PipelineException(node + error);
             });
         }
+    }
+
+    private static Optional<String> itemPositionError(String key, JsonNode value) {
+        return switch (key) {
+            case IrFields.MAP -> Optional.empty();
+            case IrFields.URL -> urlItemPositionError(value.asString(""));
+            case IrFields.HEADERS, IrFields.PARAMS -> nameItemPositionError(key, value);
+            case IrFields.BODY -> bodyItemPositionError(value);
+            default -> firstItemReference(value, key).map(path -> path + " has an ${item...} reference, but item"
+                    + " values can only be in the url's path or query, a headers or params value, or a JSON body");
+        };
+    }
+
+    private static Optional<String> urlItemPositionError(String url) {
+        if (!hasItemReference(url)) {
+            return Optional.empty();
+        }
+        int scheme = url.indexOf(SCHEME_SEPARATOR);
+        if (scheme < 0) {
+            return Optional.of("url has an ${item...} reference but no scheme and host; write the full URL, such as"
+                    + " https://api.example.com/customers/${item.id}");
+        }
+        int authorityEnd = url.length();
+        for (int i = scheme + SCHEME_SEPARATOR.length(); i < url.length(); i++) {
+            if (AUTHORITY_ENDS.indexOf(url.charAt(i)) >= 0) {
+                authorityEnd = i;
+                break;
+            }
+        }
+        if (hasItemReference(url.substring(0, authorityEnd))) {
+            return Optional.of("an item value in url cannot choose the scheme, host or port of the request; it can"
+                    + " only be in the path or query");
+        }
+        int fragment = url.indexOf(FRAGMENT, authorityEnd);
+        if (fragment >= 0 && hasItemReference(url.substring(fragment))) {
+            return Optional.of("an item value in url cannot be in the fragment, which is never sent");
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> nameItemPositionError(String key, JsonNode values) {
+        String kind = key.equals(IrFields.HEADERS) ? "header" : "param";
+        return sorted(values).stream().map(Map.Entry::getKey).filter(MapRules::hasItemReference).findFirst()
+                .map(name -> "an item value cannot name a " + kind + ", as in " + key + "." + name + "; it can only"
+                        + " be a value");
+    }
+
+    private static Optional<String> bodyItemPositionError(JsonNode body) {
+        if (body.isString() && hasItemReference(body.stringValue())) {
+            return Optional.of("the body is text, and an item value cannot be put safely in text whose format the"
+                    + " server does not know; give the body as a JSON object or array");
+        }
+        return fieldNameItemReference(body, IrFields.BODY).map(path -> "an item value cannot name a field, as in "
+                + path + "; it can only be a value");
+    }
+
+    private static Optional<String> fieldNameItemReference(JsonNode value, String path) {
+        if (value.isObject()) {
+            for (Map.Entry<String, JsonNode> property : sorted(value)) {
+                String child = path + "." + property.getKey();
+                if (hasItemReference(property.getKey())) {
+                    return Optional.of(child);
+                }
+                Optional<String> found = fieldNameItemReference(property.getValue(), child);
+                if (found.isPresent()) {
+                    return found;
+                }
+            }
+        }
+        if (value.isArray()) {
+            for (int i = 0; i < value.size(); i++) {
+                Optional<String> found = fieldNameItemReference(value.get(i), path + "[" + i + "]");
+                if (found.isPresent()) {
+                    return found;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<Map.Entry<String, JsonNode>> sorted(JsonNode object) {
+        List<Map.Entry<String, JsonNode>> properties = new ArrayList<>(object.properties());
+        properties.sort(Map.Entry.comparingByKey(Utf8.ORDER));
+        return properties;
+    }
+
+    private static boolean hasItemReference(String text) {
+        return ITEM_REFERENCE.matcher(text).find();
     }
 
     static void requireMappableExecution(String name, Optional<NodeMap> map, Optional<Pagination> pagination) {
@@ -109,14 +206,12 @@ final class MapRules {
 
     private static Optional<String> firstItemReference(JsonNode value, String path) {
         if (value.isString()) {
-            return ITEM_REFERENCE.matcher(value.stringValue()).find() ? Optional.of(path) : Optional.empty();
+            return hasItemReference(value.stringValue()) ? Optional.of(path) : Optional.empty();
         }
         if (value.isObject()) {
-            List<Map.Entry<String, JsonNode>> properties = new ArrayList<>(value.properties());
-            properties.sort(Map.Entry.comparingByKey(Utf8.ORDER));
-            for (Map.Entry<String, JsonNode> property : properties) {
+            for (Map.Entry<String, JsonNode> property : sorted(value)) {
                 String child = path.isEmpty() ? property.getKey() : path + "." + property.getKey();
-                if (ITEM_REFERENCE.matcher(property.getKey()).find()) {
+                if (hasItemReference(property.getKey())) {
                     return Optional.of(child);
                 }
                 Optional<String> found = firstItemReference(property.getValue(), child);
