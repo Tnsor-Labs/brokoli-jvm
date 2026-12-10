@@ -109,6 +109,9 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
 
     /**
      * These options with the target database's URI, in place of a connection.
+     * {@link Pipeline#migrate(String, Migrate)} refuses the URI of a database the server does not write to, as the
+     * server does: Snowflake, Oracle, Databricks, Redshift, or ClickHouse for an upsert. A connection is not
+     * checked, since only the server knows its database.
      *
      * @param targetUri the URI, such as {@code "postgres://dwh:5432/shop"}
      * @return the new options

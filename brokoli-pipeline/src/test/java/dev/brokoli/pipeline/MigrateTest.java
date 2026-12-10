@@ -1,6 +1,8 @@
 package dev.brokoli.pipeline;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -67,6 +69,44 @@ class MigrateTest {
         assertThat(node(p).path("config").toString()).isEqualTo("""
                 {"source_uri":"postgres://oltp:5432/shop","dest_uri":"postgres://dwh:5432/shop",\
                 "source_query":"SELECT * FROM orders","dest_table":"orders","mode":"overwrite"}""");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "snowflake://acct/shop, APPEND, a Snowflake database",
+            "redshift://cluster:5439/dev, OVERWRITE, a Redshift database",
+            "oracle://db:1521/orcl, APPEND, an Oracle database",
+            "databricks://token@host/sql, UPSERT, a Databricks database",
+            "clickhouse://db:9000/events, UPSERT, a ClickHouse database"})
+    void refusesATargetUriOfADatabaseTheServerDoesNotWriteToAndLeavesThePipelineAsItWas(String uri, WriteMode mode,
+            String database) {
+        Pipeline p = Pipeline.builder("Copy").build();
+        String before = p.toJson();
+        Migrate options = Migrate.options().sourceUri("postgres://oltp:5432/shop").query("SELECT 1").table("t")
+                .targetUri(uri);
+
+        assertThatThrownBy(() -> p.migrate("Copy", mode == WriteMode.UPSERT ? options.upsert("id")
+                : options.mode(mode)))
+                .isInstanceOf(PipelineException.class)
+                .hasMessageStartingWith("migrate Copy: the target URI is " + database + ", which ");
+        assertThat(p.toJson()).isEqualTo(before);
+    }
+
+    @Test
+    void readsFromADatabaseTheServerDoesNotWriteToAndWritesThroughAConnection() {
+        Pipeline p = Pipeline.builder("Copy").build();
+
+        p.migrate("Read", Migrate.options().sourceUri("snowflake://acct/shop").query("SELECT 1").table("t")
+                .targetUri("clickhouse://db:9000/events"));
+        p.migrate("Through", Migrate.options().sourceUri("oracle://db:1521/orcl").query("SELECT 1").table("t")
+                .targetConnId("snowflake").upsert("id"));
+
+        assertThat(p.toJson()).contains("\"dest_uri\":\"clickhouse://db:9000/events\"",
+                "\"dest_conn_id\":\"snowflake\"");
+        assertThatThrownBy(() -> p.migrate("Oracle", Migrate.options().targetUri("oracle://db:1521/orcl")))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("migrate Oracle: the target URI is an Oracle database, which the server only reads from,"
+                        + " because the SQL it writes is not yet the SQL Oracle takes");
     }
 
     @Test
