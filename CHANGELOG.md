@@ -11,6 +11,15 @@ Every entry names its owner.
 
 ### Fixed
 
+- **When the drift jobs run** -- @DarzVadckawy. The READMEs of
+  `core-contract/` and `python-reference/` said the drift workflows run
+  every Monday, but GitHub runs a scheduled workflow only from the
+  default branch, and `main` has no workflows yet, so neither has run.
+  They now say the workflows start with the 0.1.0 release, and that until
+  then `check.sh` is run against `main` by hand before a PR that moves a
+  pin. CONTRIBUTING lists it with the other consequences of `main` being
+  the default branch.
+
 - **Database writes the server refuses by their URI** -- @DarzVadckawy.
   `sinkDb` and `migrate` refuse a URI of a database the server does not
   write to, with its reason: Snowflake, Oracle, Databricks and Redshift,

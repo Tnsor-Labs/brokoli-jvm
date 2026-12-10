@@ -23,7 +23,7 @@ The bundle plugin's parity test packages the same inputs and compares the result
 `check.sh <core checkout>` rebuilds everything from that checkout into a temporary directory and fails, naming each file, when anything differs. It also fails when core has a fixture in a vendored directory that `VENDORED` does not list.
 
 - The `core-contract` job runs it on every PR against core at `CORE_REF`, so it fails only when a file here was changed by hand.
-- The `Core drift` workflow runs it every Monday, and on demand, against core's `main`, so it fails when core has moved on.
+- The `Core drift` workflow runs it every Monday, and on demand, against core's `main`, so it fails when core has moved on. GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, `main`, so this one starts running with the 0.1.0 release. Until then, run `check.sh` against core's `main` by hand before a PR that moves `CORE_REF`.
 
 To re-vendor, check out core at the new commit and run:
 
