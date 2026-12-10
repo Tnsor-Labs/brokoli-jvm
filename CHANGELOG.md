@@ -11,6 +11,14 @@ Every entry names its owner.
 
 ### Fixed
 
+- **Database writes the server refuses by their URI** -- @DarzVadckawy.
+  `sinkDb` and `migrate` refuse a URI of a database the server does not
+  write to, with its reason: Snowflake, Oracle, Databricks and Redshift,
+  and ClickHouse for an upsert. Before, the builder wrote such a pipeline,
+  and the server refused it on deploy or, for a `migrate` into Oracle,
+  Databricks, or ClickHouse for an upsert, each time the node ran. A
+  connection is not checked, since only the server knows its database.
+
 - **Item references where the server puts them** -- @DarzVadckawy. A
   mapped `sourceApi` refuses an `${item...}` reference anywhere but the
   path or query of a full URL, a header or parameter value, or a value of

@@ -321,7 +321,9 @@ public final class Pipeline {
      * @param name the node's name, such as {@code "Load"}
      * @param options the table, how it is written, the database and the node's options
      * @return the node
-     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws PipelineException if the URI is of a database the server does not write to: Snowflake, Oracle,
+     *         Databricks, Redshift, or ClickHouse for an upsert; or the node key is the id of another node of the
+     *         pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkDb(String name, SinkDb options) {
@@ -335,9 +337,10 @@ public final class Pipeline {
      * @param input the node whose output it writes
      * @param options the table, how it is written, the database and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
-     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException if the URI is of a database the server does not write to: Snowflake, Oracle,
+     *         Databricks, Redshift, or ClickHouse for an upsert; the input belongs to another pipeline, is a
+     *         condition that routes branches, or is a sink, a notify or a migrate, which the server refuses an edge
+     *         from; or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkDb(String name, NodeRef input, SinkDb options) {
@@ -626,13 +629,16 @@ public final class Pipeline {
      * @param options the source, the query, the target table, how it is written, the partition and the node's
      *        options
      * @return the node
-     * @throws PipelineException if the options have a partition and are not an upsert whose key columns hold the
-     *         partition column, or create the table, which the server refuses because a retried range could
-     *         duplicate rows, or the node key is the id of another node of the pipeline
+     * @throws PipelineException if the target URI is of a database the server does not write to: Snowflake, Oracle,
+     *         Databricks, Redshift, or ClickHouse for an upsert; the options have a partition and are not an upsert
+     *         whose key columns hold the partition column, or create the table, which the server refuses because a
+     *         retried range could duplicate rows; or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef migrate(String name, Migrate options) {
         Objects.requireNonNull(name, "name");
+        DatabaseWrites.requireWritable(IrFields.MIGRATE + " " + name, "the target URI", options.targetUri(),
+                options.mode());
         options.partition().ifPresent(partition -> requirePartitionedUpsert(name, options, partition));
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.SOURCE_URI, options.sourceUri());
@@ -892,6 +898,9 @@ public final class Pipeline {
     }
 
     private NodeRef sinkDb(String name, List<NodeRef> inputs, SinkDb options) {
+        Objects.requireNonNull(name, "name");
+        options.uri().ifPresent(uri -> DatabaseWrites.requireWritable(IrFields.SINK_DB + " " + name, "the URI", uri,
+                options.mode()));
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.TABLE, options.table());
         config.put(IrFields.MODE, options.mode().irValue());
