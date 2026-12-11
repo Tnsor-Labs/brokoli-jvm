@@ -1,0 +1,17 @@
+docs/schema/execution-profile-v1.json
+docs/schema/fixtures/README.md
+docs/schema/fixtures/resolved-execution-record-v1/
+docs/schema/fixtures/sdk-emitted-2.1.json
+docs/schema/fixtures/task-interface/README.md
+docs/schema/fixtures/task-interface/differential/README.md
+docs/schema/fixtures/task-interface/negative/
+docs/schema/fixtures/task-interface/positive/
+docs/schema/fixtures/task-result-v1/
+docs/schema/fixtures/task-runtime-v1/
+docs/schema/fixtures/worker-capabilities-v1/
+docs/schema/pipeline-ir-2.1.json
+docs/schema/resolved-execution-record-v1.json
+docs/schema/task-result-v1.json
+docs/schema/task-runtime-v1-framing.md
+docs/schema/task-runtime-v1.json
+docs/schema/worker-capabilities-v1.json
