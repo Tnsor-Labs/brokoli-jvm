@@ -13,7 +13,7 @@ The JVM SDK's tests build each of these pipelines with its own builder and compa
 `check.sh <brokoli-sdk checkout> <brokoli-typescript checkout>` runs every fixture again into a temporary directory and fails, naming each file, when one differs, when the TypeScript SDK has a fixture that is not vendored, or when a vendored one is gone. It runs the fixtures in `local/fixtures/` the same way and compares what they print with `local/expected/`. It needs `python3`, Linux or WSL, and checkouts with no local changes, because the Python SDK runs from the checkout's files.
 
 - The `python-reference` job runs it on every PR against both SDKs at the commits in `REFS`, so it fails only when a file here was changed by hand, or a local fixture was changed without running `vendor.sh` again.
-- The `Python reference drift` workflow runs it every Monday, and on demand, against both SDKs' `main`, so it fails when the Python SDK compiles a pipeline differently or the fixtures change.
+- The `Python reference drift` workflow runs it every Monday, and on demand, against both SDKs' `main`, so it fails when the Python SDK compiles a pipeline differently or the fixtures change. GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, `main`, so this one starts running with the 0.1.0 release. Until then, run `check.sh` against both SDKs' `main` by hand before a PR that moves `REFS`.
 
 To re-vendor, check out both SDKs at the new commits and run:
 
