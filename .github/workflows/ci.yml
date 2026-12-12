@@ -62,6 +62,24 @@ jobs:
         if: failure() || cancelled()
         run: cat "$RUNNER_TEMP/core/serve.log"
 
+  examples:
+    name: Compile the examples
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Compile the examples
+        run: ./mvnw -B -pl examples -am -DskipTests compile
+
   benchmarks:
     name: Benchmarks on JDK 17, reporting only
     runs-on: ubuntu-latest
