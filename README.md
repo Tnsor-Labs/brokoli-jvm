@@ -251,6 +251,11 @@ On Windows use `mvnw.cmd`. The end-to-end test, which runs a bundle on a core se
 Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
 Report concerns to the maintainers at brokoli@orkestri.site.
 
+## Security
+
+To report a vulnerability, please follow our [security policy](SECURITY.md). Do
+not open a public issue for security problems.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
