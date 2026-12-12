@@ -203,6 +203,7 @@
                             <autoPublish>true</autoPublish>
                             <excludeArtifacts>
                                 <excludeArtifact>brokoli-benchmarks</excludeArtifact>
+                                <excludeArtifact>brokoli-examples</excludeArtifact>
                             </excludeArtifacts>
                         </configuration>
                     </plugin>

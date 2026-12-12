@@ -127,9 +127,11 @@ does not depend on one person's memory:
 | Central Portal account with publish rights | TODO: fill in when the namespace is claimed |
 
 Also enable `-SNAPSHOT` publishing for the namespace (namespaces page,
-dropdown, "Enable SNAPSHOTs") if snapshot builds from `main` are wanted.
-The snapshot workflow below is a no-op until that is done and the version
-on `main` ends in `-SNAPSHOT`.
+dropdown, "Enable SNAPSHOTs") if snapshot builds from `develop` and
+`main` are wanted. The snapshot workflow triggers on pushes to both
+branches, but its publish job is skipped until all four secrets in the
+next section are configured, and it publishes only when the version
+ends in `-SNAPSHOT`.
 
 ### 2. Repository secrets (one-time, maintainer only)
 
