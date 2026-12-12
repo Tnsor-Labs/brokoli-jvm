@@ -162,7 +162,7 @@ values as the secrets above.
 Pushing a `v*` tag runs `.github/workflows/release.yml`. The workflow
 strips the `v`, sets the project version from the tag in the CI checkout
 only (the committed POM stays at the next `-SNAPSHOT` version), builds
-all three modules with their sources and javadoc jars, signs every
+every module with its sources and javadoc jars, signs every
 artifact with `maven-gpg-plugin` (Bouncy Castle signer, so CI needs no
 GPG keyring), and publishes the bundle with
 `central-publishing-maven-plugin` (`autoPublish` is on, so a bundle that
