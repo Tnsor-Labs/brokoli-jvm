@@ -1,5 +1,7 @@
 # Core contract
 
+Note: The bundled reference files in `bundles/` and `input/` are committed as intentional reference data for byte-exact contract comparison. They are regenerated from core's checkout using `core-contract/vendor.sh`. Do not edit these files by hand; instead, update `CORE_REF` and re-run `vendor.sh`.
+
 The parts of [Tnsor-Labs/brokoli](https://github.com/Tnsor-Labs/brokoli)'s contract this SDK is tested against, at the core commit in [`CORE_REF`](CORE_REF). Nothing here is edited by hand.
 
 - **`docs/`** holds copies of core's files at the same paths, listed in [`VENDORED`](VENDORED): the schemas `task-interface-v1.json`, `task-bundle-v2.json`, `pipeline-ir-2.2.json` (the pipeline IR the pipeline builder emits) and `dataset-schema-v1.json` (the `schema` a node of that IR declares); the task interface's cross-SDK differential vectors with their expected renderings and digests; the canonical rendering vectors of `ir-canonicalization.md` section 2; and the positive and negative cases of the task bundle's manifest and of the dataset schema. The tests of `brokoli-task-processor`, `brokoli-bundle` and `brokoli-pipeline` read them.
