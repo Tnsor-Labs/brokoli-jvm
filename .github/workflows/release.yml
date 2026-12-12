@@ -52,7 +52,7 @@ jobs:
 
       - name: Publish to Central
         if: github.ref_type == 'tag' || inputs.publish
-        run: mvn -B deploy
+        run: mvn -B -Prelease deploy
 
       - name: Verify artifacts
         run: |

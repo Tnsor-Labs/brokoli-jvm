@@ -185,4 +185,38 @@
         </pluginManagement>
     </build>
 
+    <profiles>
+        <profile>
+            <id>release</id>
+            <activation>
+                <activeByDefault>false</activeByDefault>
+                <property>
+                    <name>release</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <build>
+                <pluginManagement>
+                    <plugins>
+                        <plugin>
+                            <groupId>org.codehaus.mojo</groupId>
+                            <artifactId>maven-gpg-plugin</artifactId>
+                            <configuration>
+                                <gpgPassphrase>${env.MAVEN_GPG_PASSPHRASE}</gpgPassphrase>
+                                <gpgKeyName>${env.MAVEN_GPG_KEY}</gpgKeyName>
+                            </configuration>
+                        </plugin>
+                        <plugin>
+                            <groupId>dev.weigh</groupId>
+                            <artifactId>central-publishing-maven-plugin</artifactId>
+                            <configuration>
+                                <autoPublish>true</autoPublish>
+                            </configuration>
+                        </plugin>
+                    </plugins>
+                </pluginManagement>
+            </build>
+        </profile>
+    </profiles>
+
 </project>
