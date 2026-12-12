@@ -11,6 +11,16 @@ Every entry names its owner.
 
 ### Fixed
 
+- **New files in core's schema directory** -- @DarzVadckawy. The core
+  contract check compared only the files it vendors, and looked for new
+  ones only in the fixture directories it vendors, so it passed against
+  core's `main` though core added `pipeline-ir-2.3.json` and a fixture
+  for it. It now fails, naming the file, for every file in core's
+  `docs/schema` that is neither vendored nor in the new `NOT_VENDORED`
+  list, and for a line of that list that matches nothing in core. The
+  three canonicalization rules this SDK implements are vendored, so a
+  change to one of them fails the check too.
+
 - **When the drift jobs run** -- @DarzVadckawy. The READMEs of
   `core-contract/` and `python-reference/` said the drift workflows run
   every Monday, but GitHub runs a scheduled workflow only from the

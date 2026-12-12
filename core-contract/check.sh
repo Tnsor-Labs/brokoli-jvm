@@ -14,15 +14,29 @@ while IFS= read -r path; do
     fi
 done < "$here/VENDORED"
 
-for directory in $(grep '/fixtures/' "$here/VENDORED" | sed 's|/[^/]*$||' | sort -u); do
-    for file in "$core/$directory"/*.json; do
-        path="$directory/$(basename "$file")"
-        if ! grep -qxF "$path" "$here/VENDORED"; then
-            echo "in core but not vendored: $path"
-            status=1
-        fi
-    done
-done
+listed_as_not_vendored() {
+    while IFS= read -r entry; do
+        case "$entry" in
+            */) if [[ "$1" == "$entry"* ]]; then return 0; fi ;;
+            *) if [ "$1" = "$entry" ]; then return 0; fi ;;
+        esac
+    done < "$here/NOT_VENDORED"
+    return 1
+}
+
+while IFS= read -r path; do
+    if ! grep -qxF "$path" "$here/VENDORED" && ! listed_as_not_vendored "$path"; then
+        echo "in core but neither in VENDORED nor in NOT_VENDORED: $path"
+        status=1
+    fi
+done < <(git -C "$core" ls-tree -r --name-only HEAD docs/schema)
+
+while IFS= read -r entry; do
+    if [ -z "$(git -C "$core" ls-tree -r --name-only HEAD "$entry")" ]; then
+        echo "in NOT_VENDORED but no longer in core: $entry"
+        status=1
+    fi
+done < "$here/NOT_VENDORED"
 
 for args in "$here"/bundles/*.args; do
     name="$(basename "$args" .args)"

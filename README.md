@@ -2,6 +2,11 @@
 
 The Brokoli SDK for the JVM. It lets you write Brokoli tasks in Java (and other JVM languages), package them as `jvm` task bundles, and build pipelines that compile to Brokoli IR.
 
+## Start here
+
+- [Quickstart](docs/quickstart.md): build a pipeline and run it on a local core.
+- [Recipes](docs/recipes.md): copyable examples for the common node shapes.
+
 It is not usable yet. The design is core's [ADR-036](https://github.com/Tnsor-Labs/brokoli/blob/main/docs/adr/036-jvm-task-bundles-and-sdk.md), and the work is tracked in this repo's issues.
 
 ## Modules
@@ -252,6 +257,11 @@ So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, 
 ```
 
 On Windows use `mvnw.cmd`. The end-to-end test, which runs a bundle on a core server, needs one running; [CONTRIBUTING.md](CONTRIBUTING.md) says how to run it. Contributions follow CONTRIBUTING.md.
+
+## Code of conduct
+
+Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
+Report concerns to the maintainers at brokoli@orkestri.site.
 
 ## License
 
