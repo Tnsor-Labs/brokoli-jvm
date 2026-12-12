@@ -48,6 +48,7 @@
         <module>brokoli-bundle</module>
         <module>brokoli-maven-plugin</module>
         <module>brokoli-pipeline</module>
+        <module>examples</module>
         <module>brokoli-benchmarks</module>
     </modules>
 

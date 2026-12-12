@@ -17,6 +17,18 @@ It is not usable yet. The design is core's [ADR-036](https://github.com/Tnsor-La
 - `brokoli-maven-plugin` runs it in a Maven build and attaches the bundles to the project.
 - `brokoli-pipeline` is the authoring side: the pipeline builder, which compiles a pipeline to Brokoli IR and packages the tasks its `task` nodes run.
 
+## Examples
+
+The [`examples`](examples/README.md) module has runnable pipelines to start from: a database copy, an API source into a database, and a mapped source. Each one builds a pipeline, validates it, and prints its IR and digest.
+
+```sh
+./mvnw -B -pl examples -am -DskipTests compile
+./mvnw -q -DskipTests install
+./mvnw -q -pl examples exec:java -Dexec.mainClass=dev.brokoli.examples.databasecopy.DatabaseCopy
+```
+
+They are never published, so newcomers can clone the repo and run one without setting up a server. The [examples README](examples/README.md) lists them all and says how to add another.
+
 ## Writing a task
 
 ```java
