@@ -1,7 +1,251 @@
 # brokoli-jvm
-Brokoli JVM SDK: compile declarative pipelines to Brokoli IR
+
+The Brokoli SDK for the JVM. It lets you write Brokoli tasks in Java (and other JVM languages), package them as `jvm` task bundles, and build pipelines that compile to Brokoli IR.
 
 ## Start here
 
 - [Quickstart](docs/quickstart.md): build a pipeline and run it on a local core.
 - [Recipes](docs/recipes.md): copyable examples for the common node shapes.
+
+It is not usable yet. The design is core's [ADR-036](https://github.com/Tnsor-Labs/brokoli/blob/main/docs/adr/036-jvm-task-bundles-and-sdk.md), and the work is tracked in this repo's issues.
+
+## Modules
+
+- `brokoli-task` is the task API: the `@Task` annotation and the row types. It has no dependencies, because it sits on the classpath of every task and anything it pulled in would clash with the task's own dependencies.
+- `brokoli-task-processor` is the annotation processor. At compile time it checks every `@Task` method and writes its task interface and parameters to `META-INF/brokoli/tasks/<class>.json`. It runs only in the compiler, so it never reaches a task's classpath.
+- `brokoli-bundle` packages a compiled project's tasks into task-bundle/v2 archives, one per task, in the form core's `brokoli bundle jvm` writes.
+- `brokoli-maven-plugin` runs it in a Maven build and attaches the bundles to the project.
+- `brokoli-pipeline` is the authoring side: the pipeline builder, which compiles a pipeline to Brokoli IR and packages the tasks its `task` nodes run.
+
+## Writing a task
+
+```java
+public final class Scores {
+
+    public record Reading(String sensor, double score) {
+    }
+
+    @Task(name = "Daily Rollup")
+    public static List<Reading> dailyRollup(List<Reading> input, @Default("0.5") double threshold) {
+        return input.stream().filter(reading -> reading.score() >= threshold).toList();
+    }
+}
+```
+
+Take and return `Rows` to leave the row schema undeclared, or a `List` of a record to declare it. Every other parameter becomes a pipeline parameter, required unless it has `@Default`, and an annotation named `Nullable` (JSpecify's, for example) makes a value nullable. Since JDK 23, javac runs no annotation processor it finds on the classpath, so name the processor in the build:
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <configuration>
+        <annotationProcessorPaths>
+            <path>
+                <groupId>dev.brokoli</groupId>
+                <artifactId>brokoli-task-processor</artifactId>
+                <version>${brokoli.version}</version>
+            </path>
+        </annotationProcessorPaths>
+    </configuration>
+</plugin>
+```
+
+The processor leaves `@Task` and `@Default` unclaimed, so other processors still see them, as Error Prone's [DoNotClaimAnnotations](https://errorprone.info/bugpattern/DoNotClaimAnnotations) rule asks. Under `-Xlint:all`, javac therefore warns `No processor claimed any of these annotations`, as it does for AutoValue. A build that also uses `-Werror` turns that one check off:
+
+```xml
+<compilerArgs>
+    <arg>-Xlint:all</arg>
+    <arg>-Xlint:-processing</arg>
+    <arg>-Werror</arg>
+</compilerArgs>
+```
+
+## Packaging tasks
+
+`brokoli-maven-plugin` writes one task bundle per `@Task` method when the project is packaged:
+
+```xml
+<plugin>
+    <groupId>dev.brokoli</groupId>
+    <artifactId>brokoli-maven-plugin</artifactId>
+    <version>${brokoli.version}</version>
+    <executions>
+        <execution>
+            <goals>
+                <goal>bundle</goal>
+            </goals>
+        </execution>
+    </executions>
+</plugin>
+```
+
+`mvn package` then writes `target/<finalName>-<method>.tar.gz` for each task and prints its digest, the `sha256:` a pipeline uses to reference it. Each bundle is attached with the method name as its classifier, so `mvn install` and `mvn deploy` publish it next to the jar. A bundle holds the project's classes and resources, and the jar of every `compile` and `runtime` dependency under `lib/`, `brokoli-task` included. The build fails on a bundle core would refuse on upload: more than 10000 entries, more than 64 MiB of files, or an archive over 64 MiB, with a message naming what takes the most. `-Dbrokoli.bundle.skip` skips the goal.
+
+## Building a pipeline
+
+`brokoli-pipeline` has a method on `Pipeline` for each node type, named as in the Python and TypeScript SDKs, each taking a record of the node's options. `then` draws an edge and returns the node it points to:
+
+```java
+Pipeline p = Pipeline.builder("Sensor Readings")
+        .project(TaskProject.of(Path.of("target/classes"), jars))
+        .build();
+DatasetRef rows = p.sourceFile("Read", SourceFile.options().path("/data/readings.json").format("json"));
+NodeRef scaled = rows.then(p.task(Scores.class, "dailyRollup"));
+
+String ir = p.toJson();
+String digest = p.digest();
+```
+
+`task` adds a `task` node for a `@Task` method. The first call packages the project into one bundle per task, as the Maven plugin does, and the node references its task's bundle by digest. `p.taskBundles()` returns the bundles to upload before the pipeline. A node's id is made from its name, so `"Read"` is `read_1`. `p.render()` is the canonical rendering of core's `ir-canonicalization.md`, and `p.digest()` is its `sha256:`.
+
+The builder takes the pipeline's schedule, SLA, dependencies, webhook and hooks, and every node takes a node key, retries, a retry delay, a timeout and a pool. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
+
+```java
+Pipeline p = Pipeline.builder("Hourly Slices")
+        .schedule("0 * * * *")
+        .scheduleTimezone(ZoneId.of("Africa/Maputo"))
+        .sla(LocalTime.of(7, 30), ZoneId.of("Africa/Maputo"))
+        .onFailure("https://hooks.example/oncall")
+        .build();
+DatasetRef rows = p.sourceFile("Read", SourceFile.options()
+        .path("/data/in.csv")
+        .retries(3)
+        .retryDelay(Duration.ofSeconds(2))
+        .timeout(Duration.ofMinutes(1)));
+p.bash("Refresh", rows, Bash.options().command("./refresh.sh").nodeKey("refresh"));
+```
+
+A database source, a join, a quality check and a database sink:
+
+```java
+DatasetRef orders = p.sourceDb("Orders", SourceDb.options().connId("prod_pg").query("SELECT * FROM orders"));
+DatasetRef users = p.sourceDb("Users", SourceDb.options().connId("prod_pg").query("SELECT id, email FROM users"));
+DatasetRef joined = p.join("Enrich", orders, users, Join.options().on("user_id").type(JoinType.LEFT));
+NodeRef gated = joined.then(p.qualityCheck("Gate", QualityCheck.options().rules(List.of(
+        Map.of("rule", "not_null", "column", "email", "on_failure", "block")))));
+gated.then(p.sinkDb("Load", SinkDb.options().connId("warehouse").table("orders_enriched").upsert("id")));
+```
+
+A join type, a collision policy and a write mode are enums, so a misspelled one is a compile error; core runs an unknown join type as an inner join. `rightAlias` sets the alias collision policy and `upsert` the upsert mode, each with the value it needs, so the combinations core refuses cannot be written.
+
+An HTTP source, a script, an HTTP sink and a Slack message:
+
+```java
+DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
+        .url("https://api.example.com/items")
+        .headers(Map.of("X-Api-Key", Interpolation.secret("items_key")))
+        .records("data.items"));
+NodeRef shaped = p.code("Shape", items, Code.python("output_data = {'columns': columns, 'rows': rows}"));
+p.sinkApi("Push", shaped, SinkApi.options().url("/ingest").connId("sink_api").batchSize(250)
+        .body(Map.of("source", "brokoli", "rows", "{{rows}}")));
+p.notify("Alert", shaped, Notify.slack("https://hooks.slack.com/services/T0/B0/x").channel("#data-alerts"));
+```
+
+A script's language and a message's type are enums too, and each comes with the options it takes: only `Code.python` takes a Python interpreter, only `Code.typescript` a Node executable, and only `Notify.slack` a channel. A `sourceApi` reads a dataset; the scalar and artifact responses come later (#46). A `sinkApi` sends each batch of rows as the body, or in the `body` given, in place of each value `"{{rows}}"`; the server refuses a body with no such value, and so does the builder.
+
+A `sourceApi`, `sourceDb` or `sourceFile` declares the columns of the rows it reads with `schema`. A join of two nodes that declare one writes the schema of its output, as the Python SDK derives it:
+
+```java
+DatasetSchema users = DatasetSchema.of(
+        Column.of("id", DataType.int64()),
+        Column.of("name", DataType.string().nullable())).closed();
+DatasetRef left = p.sourceApi("Users", SourceApi.options().url("/users").schema(users));
+DatasetRef right = p.sourceDb("Orders", SourceDb.options().query("SELECT id, total FROM orders").schema(
+        DatasetSchema.of(Column.of("id", DataType.int64()), Column.of("total", DataType.decimal(18, 2)))));
+p.join("Enrich", left, right, Join.options().on("id"));
+```
+
+Each column type has its factory, such as `DataType.enumOf("new", "paid")`, `DataType.array(DataType.string())` or `DataType.record(RecordField.of("city", DataType.string()))`, and takes no null value unless `nullable()` says so. A union has none, because core refuses it in a dataset schema. A schema may have other columns unless `closed()` says it has none, and a join's schema is closed when both inputs' are. The join is refused while the pipeline is built when a key is not a column of its side's schema, when the keys' types differ and neither is `unknown`, or when its collision policy cannot name a right column.
+
+A `union` appends the rows of two or more nodes' outputs. A `conditionNode` routes its input's rows down the branch `when` draws while its expression holds, and down the one `otherwise` draws when it does not:
+
+```java
+DatasetRef merged = p.union("Merge", a, b);
+ConditionRef gate = p.conditionNode("Any Rows", merged, Condition.options().expression("row_count > 0"));
+DatasetRef shaped = gate.when(p.transform("Shape", Transform.options().rules(rules)));
+shaped.then(p.sinkFile("Load", SinkFile.options().path("/data/out.csv")));
+gate.otherwise(p.notify("Nothing", Notify.webhook("https://hooks.example/x")));
+```
+
+`when` and `otherwise` return their target, so a branch is chained from its first node, as above; a target that already has an input is refused, because `gate.when(shaped.then(sink))` would route the branch to the sink. A condition that routes branches keeps exactly one input and draws no edge with `then`, and another condition upstream or downstream of it is refused, as in the Python SDK. Its expression is checked only for being blank, and core refuses one outside its condition language when the pipeline is deployed.
+
+A `wait` parks the run, holding no run slot, until its condition holds, and a `contractGate` enforces an actually-fine contract, given as its IR:
+
+```java
+DatasetRef orders = p.sourceFile("Read export", SourceFile.options().path("/data/exports/orders.csv"));
+DatasetRef ready = p.wait("Upstream done", orders, Wait.pipeline("nightly")
+        .pollInterval(Duration.ofMinutes(5))
+        .timeout("4h"));
+p.contractGate("Orders contract", ready, ContractGate.options().contract(contract));
+```
+
+Each condition has its factory, `Wait.fileExists`, `Wait.http`, `Wait.intervalElapsed` or `Wait.pipeline`, which takes what the server needs for it; only `Wait.http` takes an expected status. A wait's durations take a `Duration`, written as the Python SDK writes a number of seconds (`"300s"`, `"500ms"`), or a Go duration such as `"4h"`, written as given.
+
+A `sourceApi` reads an endpoint page by page with a `pagination`, and `Interpolation` writes the values the server resolves when the node runs:
+
+```java
+DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
+        .url("https://api.example.com/items")
+        .headers(Map.of("X-Api-Key", Interpolation.secret("items_key")))
+        .params(Map.of("since", Interpolation.param("since")))
+        .records("data.items")
+        .pagination(Pagination.offset(100)
+                .execution(PageExecution.options().maxConcurrency(4).pageMaxRetries(3))));
+```
+
+Each strategy has its factory, `Pagination.offset`, `cursor`, `numbered`, `nextLink` or `linkHeader`, which takes what the server needs for it, and a field of another strategy is refused. Its `execution` sets how many requests run at once, how many go out in a second, how often the node saves where it is and how a page is retried; the server reads it only while it pages. `Interpolation.secret`, `param`, `variable` and `env` write `${secret.items_key}` and the like as a `String`, which goes in any text a node takes, whole or inside a larger value, so the IR holds the reference and never the value.
+
+A `migrate` copies the rows a query returns from one database into a table of another, and a `dbt` runs a dbt command:
+
+```java
+p.migrate("Copy events", Migrate.options()
+        .sourceConnId("oltp").targetConnId("dwh")
+        .query("SELECT * FROM events").table("events")
+        .upsert("id", "updated_at")
+        .partition(MigratePartition.date("updated_at", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z")
+                .maxParallel(2)));
+DatasetRef models = p.dbt("Models", Dbt.options()
+        .command(DbtCommand.BUILD).select("marts").connId("dwh")
+        .vars(Map.of("run_date", "2026-10-14")));
+models.then(p.notify("Done", Notify.webhook("https://hooks.example.com/dbt")));
+```
+
+A partition splits the copy into ranges of one column that run in parallel, made with `MigratePartition.numeric` or `MigratePartition.date`; a date boundary is RFC 3339 text, written as given, or an `OffsetDateTime` or an `Instant`, written as the Python SDK writes a `datetime`. A partitioned copy must be an upsert whose key columns hold the partition column, into a table that already exists. A `dbt`'s `vars` given as a map are written as the Python SDK writes them, as compact JSON with sorted keys and only ASCII characters.
+
+A `sinkDb` or `migrate` whose URI is of a database the server does not write to, Snowflake, Oracle, Databricks or Redshift, or ClickHouse for an upsert, is refused while the pipeline is built, with the server's reason. A connection is not checked, since only the server knows its database.
+
+A `code`, `sourceDb`, `sourceApi` or `task` node can run once per item of a collection, the rows of another node's output, instead of once over its whole input:
+
+```java
+DatasetRef customers = p.sourceDb("Customers", SourceDb.options()
+        .query("SELECT id, region FROM customers").connId("shop"));
+DatasetRef orders = p.sourceDb("Orders", SourceDb.options()
+        .query("SELECT * FROM orders WHERE customer_id = ${item.id}").connId("shop")
+        .map(NodeMap.over(customers).key("id").maxParallel(8).onItemFailure(OnItemFailure.CONTINUE)));
+```
+
+Each item runs as its own instance, and a query or a request reads the item's columns as `${item.id}`; a request reads them only in the path or query of a full URL, a header or parameter value, or a value of a JSON body, where the server encodes them for their place. `NodeMap.zip("customer", customers).and("region", regions)` gives one item per position, that position's row of each collection. The node gets an edge from each collection, in the order they are given. What the server refuses for a mapped node is refused while the pipeline is built: an `${item...}` reference in a node that runs once or in any other place of a mapped request, a mapped `sourceApi` whose pagination checkpoints or paces its requests while more than one item runs at once, and a mapped `task` with no input port or with an artifact output.
+
+An edge the server refuses is refused on the line that draws it: one out of a sink, a `notify` or a `migrate`, and one into a source, a `dbt` or a `migrate`, which read no other node's output, unless the node runs once per item of the node the edge comes from. So a `migrate` stands alone, and a `wait` goes after the node that reads, as in the example above, not before it. An edge that would close a cycle is refused too.
+
+`p.validate()` lists what the server would refuse that depends on the whole pipeline, so no single call can refuse it: a pipeline with no node, with no source, or with more than one node where a node other than a `migrate` has no edge. It returns an empty list when there is none, and the IR can be written either way.
+
+So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash` and `task`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
+
+## How it fits with the rest of Brokoli
+
+- **Java 17 is the floor**, the same minimum core's JVM harness requires (`pkg/taskharness/jvmharness/invocation.go`). CI builds on 17, 21 and 25.
+- **The IR matches the Python SDK byte for byte.** For the same pipeline, the IR and its `sha256:` digest must be identical to what [brokoli-sdk](https://github.com/Tnsor-Labs/brokoli-sdk) emits, following core's `docs/schema/ir-canonicalization.md`. [brokoli-typescript](https://github.com/Tnsor-Labs/brokoli-typescript) enforces the same rule with differential fixtures. Schemas are copied from core's `docs/schema/` and checked against it, never edited here.
+- **Tasks run in core's JVM harness.** `Harness.java` calls a `public static` method that takes no arguments or a single `java.util.Map`, with staged input rows under the `"input"` key. The SDK builds on that contract.
+
+## Building
+
+```sh
+./mvnw verify
+```
+
+On Windows use `mvnw.cmd`. The end-to-end test, which runs a bundle on a core server, needs one running; [CONTRIBUTING.md](CONTRIBUTING.md) says how to run it. Contributions follow CONTRIBUTING.md.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).

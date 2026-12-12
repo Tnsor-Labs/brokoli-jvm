@@ -1,0 +1,41 @@
+{
+  "description": "A dataset row with an int64 id and a float64 amount in, an int64 id and a float64 score out -- the ADR-032 section 8 worked example (ScoredRow). Neither side declares nullable or optional fields.",
+  "python": "class InputRow(TypedDict):\n    id: int\n    amount: float\n\nclass ScoredRow(TypedDict):\n    id: int\n    score: float\n\n@task\ndef score(rows: list[InputRow]) -> list[ScoredRow]:\n    ...",
+  "typescript": "const InputRow = schema.record({ id: schema.int64(), amount: schema.float64() });\nconst ScoredRow = schema.record({ id: schema.int64(), score: schema.float64() });\nconst score = task({ input: InputRow, output: ScoredRow }, async (rows) => { /* ... */ });",
+  "expected_node_interface": {
+    "contract": "brokoli.task-interface/v1",
+    "inputs": {
+      "input": {
+        "value": {
+          "kind": "dataset",
+          "row": {
+            "kind": "record",
+            "fields": [
+              { "name": "id", "type": { "kind": "int64" }, "required": true },
+              { "name": "amount", "type": { "kind": "float64" }, "required": true }
+            ],
+            "additional_fields": false
+          }
+        }
+      }
+    },
+    "outputs": {
+      "result": {
+        "value": {
+          "kind": "dataset",
+          "row": {
+            "kind": "record",
+            "fields": [
+              { "name": "id", "type": { "kind": "int64" }, "required": true },
+              { "name": "score", "type": { "kind": "float64" }, "required": true }
+            ],
+            "additional_fields": false
+          }
+        }
+      }
+    }
+  },
+  "expected_pipeline_parameters": null,
+  "expected_interface_canonical": "{\n  \"contract\": \"brokoli.task-interface/v1\",\n  \"inputs\": {\n    \"input\": {\n      \"value\": {\n        \"kind\": \"dataset\",\n        \"row\": {\n          \"additional_fields\": false,\n          \"fields\": [\n            {\n              \"name\": \"amount\",\n              \"required\": true,\n              \"type\": {\n                \"kind\": \"float64\"\n              }\n            },\n            {\n              \"name\": \"id\",\n              \"required\": true,\n              \"type\": {\n                \"kind\": \"int64\"\n              }\n            }\n          ],\n          \"kind\": \"record\"\n        }\n      }\n    }\n  },\n  \"outputs\": {\n    \"result\": {\n      \"value\": {\n        \"kind\": \"dataset\",\n        \"row\": {\n          \"additional_fields\": false,\n          \"fields\": [\n            {\n              \"name\": \"id\",\n              \"required\": true,\n              \"type\": {\n                \"kind\": \"int64\"\n              }\n            },\n            {\n              \"name\": \"score\",\n              \"required\": true,\n              \"type\": {\n                \"kind\": \"float64\"\n              }\n            }\n          ],\n          \"kind\": \"record\"\n        }\n      }\n    }\n  }\n}\n",
+  "expected_interface_digest": "sha256:9cafa1928228075df133ae607539fe10f14ad8adbe82e1fd2b71ab3af8290b3c"
+}

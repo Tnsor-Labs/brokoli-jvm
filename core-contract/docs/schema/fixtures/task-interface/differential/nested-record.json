@@ -1,0 +1,63 @@
+{
+  "description": "A record field whose type is itself a record -- a nested TypedDict/dataclass in Python, a nested schema.record() in TypeScript.",
+  "python": "class Address(TypedDict):\n    street: str\n    city: str\n\nclass Customer(TypedDict):\n    id: int\n    address: Address\n\n@task\ndef enrich(rows: list[Customer]) -> list[Customer]:\n    ...",
+  "typescript": "const Address = schema.record({ street: schema.string(), city: schema.string() });\nconst Customer = schema.record({ id: schema.int64(), address: Address });\nconst enrich = task({ input: Customer, output: Customer }, async (rows) => { /* ... */ });",
+  "expected_node_interface": {
+    "contract": "brokoli.task-interface/v1",
+    "inputs": {
+      "input": {
+        "value": {
+          "kind": "dataset",
+          "row": {
+            "kind": "record",
+            "fields": [
+              { "name": "id", "type": { "kind": "int64" }, "required": true },
+              {
+                "name": "address",
+                "type": {
+                  "kind": "record",
+                  "fields": [
+                    { "name": "street", "type": { "kind": "string" }, "required": true },
+                    { "name": "city", "type": { "kind": "string" }, "required": true }
+                  ],
+                  "additional_fields": false
+                },
+                "required": true
+              }
+            ],
+            "additional_fields": false
+          }
+        }
+      }
+    },
+    "outputs": {
+      "result": {
+        "value": {
+          "kind": "dataset",
+          "row": {
+            "kind": "record",
+            "fields": [
+              { "name": "id", "type": { "kind": "int64" }, "required": true },
+              {
+                "name": "address",
+                "type": {
+                  "kind": "record",
+                  "fields": [
+                    { "name": "street", "type": { "kind": "string" }, "required": true },
+                    { "name": "city", "type": { "kind": "string" }, "required": true }
+                  ],
+                  "additional_fields": false
+                },
+                "required": true
+              }
+            ],
+            "additional_fields": false
+          }
+        }
+      }
+    }
+  },
+  "expected_pipeline_parameters": null,
+  "expected_interface_canonical": "{\n  \"contract\": \"brokoli.task-interface/v1\",\n  \"inputs\": {\n    \"input\": {\n      \"value\": {\n        \"kind\": \"dataset\",\n        \"row\": {\n          \"additional_fields\": false,\n          \"fields\": [\n            {\n              \"name\": \"address\",\n              \"required\": true,\n              \"type\": {\n                \"additional_fields\": false,\n                \"fields\": [\n                  {\n                    \"name\": \"city\",\n                    \"required\": true,\n                    \"type\": {\n                      \"kind\": \"string\"\n                    }\n                  },\n                  {\n                    \"name\": \"street\",\n                    \"required\": true,\n                    \"type\": {\n                      \"kind\": \"string\"\n                    }\n                  }\n                ],\n                \"kind\": \"record\"\n              }\n            },\n            {\n              \"name\": \"id\",\n              \"required\": true,\n              \"type\": {\n                \"kind\": \"int64\"\n              }\n            }\n          ],\n          \"kind\": \"record\"\n        }\n      }\n    }\n  },\n  \"outputs\": {\n    \"result\": {\n      \"value\": {\n        \"kind\": \"dataset\",\n        \"row\": {\n          \"additional_fields\": false,\n          \"fields\": [\n            {\n              \"name\": \"address\",\n              \"required\": true,\n              \"type\": {\n                \"additional_fields\": false,\n                \"fields\": [\n                  {\n                    \"name\": \"city\",\n                    \"required\": true,\n                    \"type\": {\n                      \"kind\": \"string\"\n                    }\n                  },\n                  {\n                    \"name\": \"street\",\n                    \"required\": true,\n                    \"type\": {\n                      \"kind\": \"string\"\n                    }\n                  }\n                ],\n                \"kind\": \"record\"\n              }\n            },\n            {\n              \"name\": \"id\",\n              \"required\": true,\n              \"type\": {\n                \"kind\": \"int64\"\n              }\n            }\n          ],\n          \"kind\": \"record\"\n        }\n      }\n    }\n  }\n}\n",
+  "expected_interface_digest": "sha256:50f4f88f5de73b3f3a77be48b0048df47bca21cbc0c588419d9f0a6c25788191"
+}
