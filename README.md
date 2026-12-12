@@ -241,6 +241,11 @@ So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, 
 
 On Windows use `mvnw.cmd`. The end-to-end test, which runs a bundle on a core server, needs one running; [CONTRIBUTING.md](CONTRIBUTING.md) says how to run it. Contributions follow CONTRIBUTING.md.
 
+## Code of conduct
+
+Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
+Report concerns to the maintainers at brokoli@orkestri.site.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
