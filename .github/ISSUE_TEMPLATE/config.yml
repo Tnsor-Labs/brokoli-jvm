@@ -3,3 +3,9 @@ contact_links:
   - name: How we work
     url: https://github.com/Tnsor-Labs/brokoli-jvm/blob/develop/CONTRIBUTING.md
     about: Branches, labels, triage and what a PR needs. A question about an open issue goes on that issue.
+  - name: Read the contributing guide
+    url: https://github.com/Tnsor-Labs/brokoli-jvm/blob/main/CONTRIBUTING.md
+    about: How to set up, build, test, and propose changes.
+  - name: Report a security vulnerability
+    url: https://github.com/Tnsor-Labs/brokoli-jvm/security/advisories/new
+    about: Please report vulnerabilities privately here, not as a public issue.
