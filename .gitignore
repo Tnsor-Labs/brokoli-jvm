@@ -20,4 +20,9 @@ target/
 hs_err_pid*
 replay_pid*
 
-!core-contract/**
+!core-contract/
+
+# Maven build output
+target/
+pom.xml.versionsBackup
+maven-signing-key.key
