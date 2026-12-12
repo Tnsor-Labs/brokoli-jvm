@@ -62,7 +62,7 @@ representative at an online or offline event.
 If you experience or witness unacceptable behaviour, or have any other
 concerns, please report it to the project maintainers:
 
-- Email: abeleduardohc12@gmail.com
+- Email: brokoli@orkestri.site
 - GitHub: @hc12r and @DarzVadckawy
 
 Please include what happened, where and when it happened, the people involved,
