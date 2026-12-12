@@ -107,3 +107,63 @@ To run JMH locally, `./mvnw package -DskipTests` and then `java -jar brokoli-ben
 - `./mvnw verify` passes on JDK 17, 21 and 25. CI runs all three, with the end-to-end test.
 - Public API has Javadoc, and the build fails on a public type or member without it. Javadoc says what the API does and what it refuses, not how it works. A Maven plugin parameter is public API too: Maven takes its description in `mvn help:describe` from the Javadoc on its field. Code outside the public API has no comments: rename or restructure instead, and put the reasoning in the PR.
 - `brokoli-task` has no dependencies outside test scope. The build fails if one is added.
+
+## Publishing to Maven Central
+
+### 1. Claim the `dev.brokoli` namespace (one-time, maintainer only)
+
+Maven Central namespaces are claimed at
+<https://central.sonatype.com/publishing/namespaces>. Claiming
+`dev.brokoli` requires proving control of the `brokoli.dev` domain
+(Sonatype asks for a DNS TXT record under `_sonatype.brokoli.dev`).
+
+Record who holds the namespace here as soon as it is claimed, so access
+does not depend on one person's memory:
+
+| Item | Value |
+| --- | --- |
+| Maven Central namespace | `dev.brokoli` |
+| Namespace holder (name and email) | TODO: fill in when the namespace is claimed |
+| Central Portal account with publish rights | TODO: fill in when the namespace is claimed |
+
+Also enable `-SNAPSHOT` publishing for the namespace (namespaces page,
+dropdown, "Enable SNAPSHOTs") if snapshot builds from `main` are wanted.
+The snapshot workflow below is a no-op until that is done and the version
+on `main` ends in `-SNAPSHOT`.
+
+### 2. Repository secrets (one-time, maintainer only)
+
+Releases are published from GitHub Actions, so the signing key and the
+Central Portal token live in repository secrets (Settings, Secrets and
+variables, Actions). Never commit a `settings.xml`, a signing key, or a
+token to this repository.
+
+| Secret | What it is | Used for |
+| --- | --- | --- |
+| `CENTRAL_USERNAME` | Username of a Central Portal user token | `central` server in the generated Maven `settings.xml` |
+| `CENTRAL_PASSWORD` | Password of that user token (not the portal login password) | Same as above |
+| `MAVEN_GPG_PRIVATE_KEY` | ASCII-armored secret key, `gpg --armor --export-secret-keys <KEY_ID>` | Read by the `bc` signer in the `MAVEN_GPG_KEY` env var |
+| `MAVEN_GPG_PASSPHRASE` | Passphrase of that key | Read by the `bc` signer in the `MAVEN_GPG_PASSPHRASE` env var |
+
+Generating the signing key:
+
+```bash
+gpg --full-generate-key
+gpg --keyserver keyserver.ubuntu.com --send-keys <KEY_ID>
+```
+
+Central validation requires the public key to be reachable from a public
+keyserver, so upload it before the first release. Generate the Portal
+token in the Central Portal under account settings, then add all four
+values as the secrets above.
+
+### 3. Cut a release by pushing a tag
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`. The workflow
+strips the `v`, sets the project version from the tag in the CI checkout
+only (the committed POM stays at the next `-SNAPSHOT` version), builds
+all three modules with their sources and javadoc jars, signs every
+artifact with `maven-gpg-plugin` (Bouncy Castle signer, so CI needs no
+GPG keyring), and publishes the bundle with
+`central-publishing-maven-plugin` (`autoPublish` is on, so a bundle that
+passes validation is published without a manual click in the Portal).
