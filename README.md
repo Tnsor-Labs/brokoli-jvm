@@ -254,3 +254,8 @@ Report concerns to the maintainers at brokoli@orkestri.site.
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
+
+## Security
+
+To report a vulnerability, please follow our [security policy](SECURITY.md). Do
+not open a public issue for security problems.
