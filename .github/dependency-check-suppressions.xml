@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <!--
+    OWASP Dependency-Check suppression file.
+
+    Add entries here to suppress reviewed false positives so the dependency
+    vulnerability scan (.github/workflows/dependency-scan.yml) does not fail on
+    them. The scan fails on findings with CVSS >= 7 (failOnCVSS 7).
+
+    To suppress a finding, add a <suppress> block matching the vulnerable
+    package by CVE, package URL (purl), or file path. Example (commented out):
+
+    <suppress>
+      <notes><![CDATA[
+        Reviewed false positive: CVE-2024-0000 is not reachable because the
+        vulnerable method is never called by the SDK. Approved by sec-review on
+        2026-01-01.
+      ]]></notes>
+      <cve>CVE-2024-0000</cve>
+      <packageUrl>pkg:maven/com.example/vulnerable-lib@1.0.0</packageUrl>
+    </suppress>
+
+    The suppression file is referenced from dependency-scan.yml via
+    suppression /github/workspace/dependency-check-suppressions.xml.
+  -->
+</suppressions>
