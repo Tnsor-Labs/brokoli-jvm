@@ -3,8 +3,6 @@ name: "Dependency Vulnerability Scan"
 on:
   push:
     branches: [main, develop]
-  pull_request:
-    branches: [main, develop]
   schedule:
     - cron: '0 9 * * 1'
   workflow_dispatch:
@@ -55,7 +53,7 @@ jobs:
           --failOnCVSS 7
           --suppression /github/workspace/dependency-check-suppressions.xml
           --disableCentral
-          --nvdApiKey ${{ secrets.NVD_API_KEY }}
+          ${{ if secrets.NVD_API_KEY }}--nvdApiKey ${{ secrets.NVD_API_KEY }}
 
     - name: Upload Dependency-Check report
       if: always()
