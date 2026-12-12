@@ -29,6 +29,12 @@ jobs:
         java-version: 17
         cache: maven
 
+    - name: Install reactor (if Maven project)
+      run: |
+        if [ -f pom.xml ]; then
+          mvn -B -DskipTests install
+        fi
+
     - name: Resolve dependencies (if Maven project)
       run: |
         if [ -f pom.xml ]; then
