@@ -246,6 +246,18 @@ So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, 
 
 On Windows use `mvnw.cmd`. The end-to-end test, which runs a bundle on a core server, needs one running; [CONTRIBUTING.md](CONTRIBUTING.md) says how to run it. Contributions follow CONTRIBUTING.md.
 
+## Security scanning
+
+The project runs a security scanning pipeline in GitHub Actions, separate from the build/test `verify` job:
+
+- **CodeQL** (`.github/workflows/codeql.yml`): static analysis for Java on every pull request and on a weekly schedule (Mondays 08:00 UTC). Results appear in the repository Security tab.
+- **Dependency Review** (`.github/workflows/dependency-review.yml`): runs on every pull request and flags/blocks a PR that introduces a known-vulnerable or badly licensed dependency before merge.
+- **Dependency vulnerability scan** (`.github/workflows/dependency-scan.yml`): OWASP Dependency-Check scan of the resolved dependency tree on PRs, pushes to `main` and `develop`, weekly, and on demand. Fails on findings with CVSS >= 7 (`--failOnCVSS 7`). Results are uploaded as a SARIF file to the Security tab.
+
+### Suppressing a reviewed false positive
+
+If Dependency-Check reports a false positive, review it and add a `<suppress>` entry to `.github/dependency-check-suppressions.xml` (matching the finding by CVE or package URL), with a note explaining why it is a false positive and who approved it. The suppression file is referenced from `dependency-scan.yml` via `--suppression`.
+
 ## Code of conduct
 
 Participation in this project is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
