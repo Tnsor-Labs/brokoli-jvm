@@ -53,7 +53,7 @@ jobs:
           --failOnCVSS 7
           --suppression /github/workspace/dependency-check-suppressions.xml
           --disableCentral
-          ${{ if secrets.NVD_API_KEY }}--nvdApiKey ${{ secrets.NVD_API_KEY }}
+          ${{ secrets.NVD_API_KEY != '' && format('--nvdApiKey {0}', secrets.NVD_API_KEY) || '' }}
 
     - name: Upload Dependency-Check report
       if: always()
