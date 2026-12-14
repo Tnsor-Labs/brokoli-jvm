@@ -264,7 +264,7 @@ The project runs a security scanning pipeline in GitHub Actions, separate from t
 
 - **CodeQL** (`.github/workflows/codeql.yml`): static analysis for Java on every pull request and on a weekly schedule (Mondays 08:00 UTC). Results appear in the repository Security tab.
 - **Dependency Review** (`.github/workflows/dependency-review.yml`): runs on every pull request and flags/blocks a PR that introduces a known-vulnerable or badly licensed dependency before merge.
-- **Dependency vulnerability scan** (`.github/workflows/dependency-scan.yml`): OWASP Dependency-Check scan of the resolved dependency tree on PRs, pushes to `main` and `develop`, weekly, and on demand. Fails on findings with CVSS >= 7 (`--failOnCVSS 7`). Results are uploaded as a SARIF file to the Security tab.
+- **Dependency vulnerability scan** (`.github/workflows/dependency-scan.yml`): OWASP Dependency-Check scan of the compile and runtime dependencies of the published modules (`brokoli-task`, `brokoli-task-processor`, `brokoli-bundle`, `brokoli-maven-plugin` and `brokoli-pipeline`) on pushes to `main` and `develop`, weekly, and on demand. Fails on findings with CVSS >= 7 (`--failOnCVSS 7`). Results are uploaded as a SARIF file to the Security tab.
 
 ### Suppressing a reviewed false positive
 

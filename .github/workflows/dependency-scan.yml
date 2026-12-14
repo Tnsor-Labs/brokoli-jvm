@@ -27,17 +27,14 @@ jobs:
         java-version: 17
         cache: maven
 
-    - name: Install reactor (if Maven project)
-      run: |
-        if [ -f pom.xml ]; then
-          mvn -B -DskipTests install
-        fi
-
-    - name: Resolve dependencies (if Maven project)
-      run: |
-        if [ -f pom.xml ]; then
-          mvn -B -DskipTests dependency:resolve
-        fi
+    - name: Copy the runtime dependencies of the published modules
+      run: >
+        ./mvnw -B -DskipTests
+        -pl brokoli-task,brokoli-task-processor,brokoli-bundle,brokoli-maven-plugin,brokoli-pipeline
+        package dependency:copy-dependencies
+        -DincludeScope=runtime
+        -DexcludeGroupIds=dev.brokoli
+        -DoutputDirectory=${{ github.workspace }}/target/scanned-dependencies
 
     - name: Run OWASP Dependency-Check
       uses: dependency-check/Dependency-Check_Action@main
@@ -46,12 +43,12 @@ jobs:
         JAVA_HOME: /opt/jdk
       with:
         project: ${{ github.event.repository.name }}
-        path: '.'
+        path: 'target/scanned-dependencies'
         format: 'SARIF'
         out: 'target'
         args: >
           --failOnCVSS 7
-          --suppression /github/workspace/dependency-check-suppressions.xml
+          --suppression /github/workspace/.github/dependency-check-suppressions.xml
           --disableCentral
           ${{ secrets.NVD_API_KEY != '' && format('--nvdApiKey {0}', secrets.NVD_API_KEY) || '' }}
 
