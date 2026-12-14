@@ -21,6 +21,6 @@
     </suppress>
 
     The suppression file is referenced from dependency-scan.yml via
-    suppression /github/workspace/dependency-check-suppressions.xml.
+    suppression /github/workspace/.github/dependency-check-suppressions.xml.
   -->
 </suppressions>

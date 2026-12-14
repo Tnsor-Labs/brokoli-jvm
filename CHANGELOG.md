@@ -11,6 +11,15 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The dependency vulnerability scan** -- @DarzVadckawy. It failed on
+  every run: it looked for its suppression file at the repository root,
+  not in `.github`, and without the file the CPE Analyzer, which matches
+  a jar to its known vulnerabilities, did not start. With the file found
+  it scanned every jar in the checkout, most of them the build tools in
+  the Maven plugin's integration test repository, and failed on those.
+  It now scans the compile and runtime dependencies of the five
+  published modules.
+
 - **One set of issue and PR templates** -- @DarzVadckawy. The
   templates of #82 landed on `main` next to the ones `develop` already
   had, so the release would have conflicted on the issue forms' config
