@@ -1,0 +1,33 @@
+name: "Dependency Review"
+
+on: pull_request
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    # dependency-review-action fails hard ("Dependency review is not
+    # supported on this repository...") when Dependency graph is not
+    # enabled in Settings > Code security. Probe the same compare
+    # endpoint the action uses and skip cleanly until it is enabled;
+    # once enabled, the review runs (and can fail) as before.
+    - name: Check dependency review availability
+      id: dep-review
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if gh api "repos/${GITHUB_REPOSITORY}/dependency-graph/compare/${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}?per_page=1" --silent >/dev/null 2>&1; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::Dependency review is unavailable until Dependency graph is enabled in Settings > Code security; skipping."
+        fi
+
+    - name: Dependency Review
+      if: steps.dep-review.outputs.enabled == 'true'
+      uses: actions/dependency-review-action@v3

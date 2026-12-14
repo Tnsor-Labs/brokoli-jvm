@@ -83,6 +83,10 @@ jobs:
   benchmarks:
     name: Benchmarks on JDK 17, reporting only
     runs-on: ubuntu-latest
+    # Reporting only: surface the numbers, but a benchmarks failure
+    # (e.g. a transient Maven wrapper download) must not fail the
+    # workflow; the verify jobs above are the gating checks.
+    continue-on-error: true
     env:
       BROKOLI_E2E_SERVER: http://127.0.0.1:8080
       BROKOLI_E2E_API_KEY: brokoli-jvm-benchmarks
@@ -106,7 +110,20 @@ jobs:
           fi
 
       - name: Build the benchmarks
-        run: ./mvnw -B -DskipTests package
+        # The wrapper download from Maven Central can flake
+        # ("wget: Failed to fetch .../apache-maven-...-bin.zip");
+        # retry before giving up on this reporting-only job.
+        run: |
+          for attempt in 1 2 3; do
+            if ./mvnw -B -DskipTests package; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Benchmark build failed; retrying in 10s (attempt $attempt of 3)..."
+            sleep 10
+          done
 
       - name: Download core ${{ env.CORE_VERSION }}
         run: |
@@ -175,7 +192,13 @@ jobs:
 
       - name: Show core's log
         if: failure() || cancelled()
-        run: cat "$RUNNER_TEMP/core/serve.log"
+        # serve.log only exists once core has been started; guard the
+        # diagnostic so an early failure (e.g. the build step) is not
+        # masked by a missing-log error in this step.
+        run: |
+          if [ -f "$RUNNER_TEMP/core/serve.log" ]; then
+            cat "$RUNNER_TEMP/core/serve.log"
+          fi
 
   python-reference:
     name: Python reference matches the Python SDK
