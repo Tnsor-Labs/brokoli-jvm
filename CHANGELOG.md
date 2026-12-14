@@ -11,6 +11,17 @@ Every entry names its owner.
 
 ### Fixed
 
+- **One set of issue and PR templates** -- @DarzVadckawy. The
+  templates of #82 landed on `main` next to the ones `develop` already
+  had, so the release would have conflicted on the issue forms' config
+  and kept two PR templates whose names differ only in case, which
+  collide on a Windows or macOS checkout, and two bug and two feature
+  forms. `main` is merged back into `develop`. The bug report and
+  feature request forms of `main`, which follow the other Tnsor-Labs
+  repositories, replace `develop`'s Bug and Feature forms, the Task form
+  stays, and the PR template, now `PULL_REQUEST_TEMPLATE.md`, keeps its
+  five sections.
+
 - **New files in core's schema directory** -- @DarzVadckawy. The core
   contract check compared only the files it vendors, and looked for new
   ones only in the fixture directories it vendors, so it passed against

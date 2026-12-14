@@ -1,21 +1,19 @@
-## Summary
+## Why
 
-<!-- What does this change do, and why? One or two sentences. -->
+What fails or is missing without this change.
 
-## Changes
+## What changed
 
--
+Per module, what changed and why it was done this way. Name the analogue in the Python SDK, the TypeScript SDK or core that it follows.
 
-## How this was tested
+## How it was verified
 
-<!-- Commands you ran and the cases you covered. -->
+The commands you ran and what they printed, such as `./mvnw clean verify` and the JDKs it ran on, the mutation checks and whether each was caught, and for a fix the test that fails without it. Say what was not run.
 
-## Checklist
+## Follow-ups
 
-- [ ] Tests cover the change, and the suite passes locally.
-- [ ] Docs and CHANGELOG are updated if behaviour changed.
-- [ ] The change follows CONTRIBUTING.md.
+Each one filed as an issue and linked, or "None".
 
-## Related issues
+## Closes
 
-<!-- For example: Closes #123 -->
+`Closes #NN`. `main` is the default branch, so the issue is closed by hand once this merges into `develop`.

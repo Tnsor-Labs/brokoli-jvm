@@ -31,17 +31,17 @@ The copies of core's contract and of the Python SDK's output that the tests use 
 
 `develop` is where work lands, and `main` only holds releases. Branch from `develop` as `feat/short-description` or `fix/short-description` and open the PR against `develop`. It is squash-merged, so the PR title (Conventional Commits, `feat: ...`, `fix: ...`) becomes the commit on `develop`.
 
-A release is a PR from `develop` to `main`, merged with a merge commit and never squashed, so the two branches don't diverge. The release is then tagged `vX.Y.Z` on `main`.
+A release is a PR from `develop` to `main`, merged with a merge commit and never squashed, so the two branches don't diverge. The release is then tagged `vX.Y.Z` on `main`. A change merged straight into `main` is merged back into `develop` by a PR merged with a merge commit, so the next release merges without a conflict.
 
 `main` stays the default branch, so the repo opens on the last release. That has three consequences:
 
 - GitHub acts on `Closes #NN` only in a PR to the default branch, so a PR merged into `develop` closes nothing. Whoever merges it closes its issues by hand.
-- GitHub reads the issue forms and the PR template only from the default branch, so a change to `.github/ISSUE_TEMPLATE/` or `.github/pull_request_template.md` takes effect with the next release.
+- GitHub reads the issue forms and the PR template only from the default branch, so a change to `.github/ISSUE_TEMPLATE/` or `.github/PULL_REQUEST_TEMPLATE.md` takes effect with the next release.
 - GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, so `Core drift` and `Python reference drift` start running with the next release. Until then, run `core-contract/check.sh` against core's `main` and `python-reference/check.sh` against both SDKs' `main` by hand before a PR that moves a pin.
 
 ## Issues and labels
 
-Open an issue with one of the forms: **Feature** for something the SDK does not do yet, **Bug** for something it does wrong or differently from the Python SDK or core, and **Task** for work that changes no behaviour, such as docs, build, CI or a refactor. Each asks for the problem, the proposed approach, what done means as a checklist, and what is out of scope.
+Open an issue with one of the forms: **Feature request** for something the SDK does not do yet, **Bug report** for something it does wrong or differently from the Python SDK or core, and **Task** for work that changes no behaviour, such as docs, build, CI or a refactor. The bug report asks for the SDK version, the area, the steps to reproduce, what you expected and your environment. The feature request asks for the problem before the solution, and the alternatives considered. The task asks for the problem, the proposed approach, what done means as a checklist, and what is out of scope. The bug report and the feature request follow the forms of the other Tnsor-Labs repositories.
 
 At triage every issue gets:
 
