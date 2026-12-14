@@ -100,6 +100,14 @@ Every entry names its owner.
 
 ### Added
 
+- **Publishing to Maven Central** -- @flaviomartil. A `release` Maven
+  profile signs artifacts with `maven-gpg-plugin` and publishes them
+  with `central-publishing-maven-plugin`, and the `release.yml` and
+  `publish-snapshots.yml` workflows drive it from a `v*` tag and from
+  pushes to `develop` and `main`. The snapshot publish job is skipped
+  until the four Central and GPG secrets are configured, so those
+  pushes stay green in the meantime.
+
 - **A body for a `sinkApi`** -- @DarzVadckawy. `SinkApi.body` takes a
   JSON value that each request sends, with the batch's rows in place of
   each value `"{{rows}}"`, written as `body_template` as the Python SDK
