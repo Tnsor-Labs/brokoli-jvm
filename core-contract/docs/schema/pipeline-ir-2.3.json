@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Tnsor-Labs/brokoli/docs/schema/pipeline-ir-2.2.json",
-  "title": "Brokoli pipeline IR 2.2",
-  "description": "Canonical machine-readable contract for the pipeline intermediate representation the server accepts at create/update/import (ADR-014 rule 1; issue #109 M1), extended per ADR-032 section 12 step 2 with a node-level 'interface' field and a pipeline-level 'parameters' object -- both additive and optional, both $ref-ing docs/schema/task-interface-v1.json. IR 2.0 and 2.1 documents are valid 2.2 documents that simply carry neither field. This schema does not yet gate acceptance behind a capability: no server-side deploy/validate path reads 'interface' or 'parameters' yet (ADR-032 rollout step 2 is a schema-and-reference-table landing, matching step 1's own scope note), so a server has nothing to falsely claim by accepting this shape -- there is no task-ports-v1 feature advertised yet, deliberately. Transcribed alongside models.Pipeline/models.Node exactly as pipeline-ir-2.1.json is; a change to either without the other is a contract break, enforced by models/ir_schema_contract_test.go.",
+  "$id": "https://github.com/Tnsor-Labs/brokoli/docs/schema/pipeline-ir-2.3.json",
+  "title": "Brokoli pipeline IR 2.3",
+  "description": "Canonical machine-readable contract for the pipeline intermediate representation the server accepts at create/update/import (ADR-014 rule 1; issue #109 M1). Extends IR 2.2 per ADR-050 phase 2 with a 'group' node: a named subgraph (its own 'nodes' and 'edges', one input port and one output port) that, with a 'map' block in its config, runs once per item of the collection on its single incoming edge, its per-item outputs combined by 'collect'. Additive over 2.0-2.2: a document carrying none of the group fields is a valid 2.3 document, and a 2.3 document keeps 2.1 conditional-edge and 2.2 task-interface semantics (the server gates those by ordered version comparison, models.IRVersionAtLeast, not string equality). Accepting this IR version does not imply the server runs groups: emitting a group additionally requires the 'mapped-groups' execution feature (models.SupportedExecutionFeatures). 'collect' lists only the modes this revision runs ('union', 'none'); 'list' arrives with nested mapping. Transcribed alongside models.Pipeline/models.Node exactly as pipeline-ir-2.2.json is; a change to either without the other is a contract break, enforced by models/ir_schema_contract_test.go.",
   "type": "object",
   "required": ["name", "nodes", "edges"],
   "additionalProperties": false,
@@ -13,8 +13,13 @@
     },
     "ir_version": {
       "type": "string",
-      "enum": ["", "2.0", "2.1", "2.2"],
-      "description": "Empty means a pre-versioned legacy client; accepted with 2.0 semantics."
+      "enum": ["", "2.0", "2.1", "2.2", "2.3"],
+      "description": "Empty means a pre-versioned legacy client; accepted with 2.0 semantics. A 'group' node requires 2.3."
+    },
+    "max_instances": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Run-wide budget on mapped instances across every level of group nesting (IR 2.3). Checked as items are discovered; failing the run with the count reached, never truncating a collection. Absent means the server's default budget."
     },
     "name": { "type": "string", "minLength": 1, "maxLength": 255 },
     "description": { "type": "string" },
@@ -105,7 +110,7 @@
         "name": { "type": "string" },
         "config": {
           "type": ["object", "null"],
-          "description": "Free-form node configuration, interpreted per type. Unknown keys inside config are tolerated (and today, silently ignored) -- narrowing this is #109 M2 territory."
+          "description": "Free-form node configuration, interpreted per type. Unknown keys inside config are tolerated (and today, silently ignored) -- narrowing this is #109 M2 territory. A group node's 'map' block (over/key/max_items/max_parallel/on_item_failure) lives here, exactly as every other mappable node's does."
         },
         "interface": {
           "description": "The node's ADR-032 task interface (named ports, cardinality, and any task-local parameters), when known. Additive and optional; absent means unknown, never a guess (ADR-032 section 6). Not yet populated by any server code path in this schema revision -- see docs/schema/task-interface-canonicalization.md and issue #439 step 2 for the reference table of which built-in node types have an already-known interface and why several are deliberately excluded.",
@@ -132,6 +137,21 @@
               "collection-output"
             ]
           }
+        },
+        "nodes": {
+          "type": ["array", "null"],
+          "description": "A group node's inner subgraph (ADR-050 phase 2). Empty/absent for every other node type. Each inner node is itself a node; the group runs this subgraph once per mapped item.",
+          "items": { "$ref": "#/$defs/node" }
+        },
+        "edges": {
+          "type": ["array", "null"],
+          "description": "The edges of a group node's inner subgraph. Empty/absent for every other node type.",
+          "items": { "$ref": "#/$defs/edge" }
+        },
+        "collect": {
+          "type": "string",
+          "enum": ["", "union", "none", "list"],
+          "description": "How a mapped group's per-item outputs become its single output: 'union' concatenates them into one dataset, 'none' discards them (a group run for its sinks' side effects), 'list' makes one row per item ({key, rows, columns}, the item's output nested under 'rows') so a later group can map over the result. Empty/absent for a non-group node."
         }
       }
     },
@@ -144,7 +164,7 @@
         "to": { "type": "string", "minLength": 1 },
         "condition": {
           "type": "boolean",
-          "description": "Branch label for edges leaving a condition node. Requires ir_version 2.1 or 2.2; every edge leaving a condition node must carry one under either. Omitted entirely (never null) on ordinary edges."
+          "description": "Branch label for edges leaving a condition node. Requires ir_version 2.1 or later; every edge leaving a condition node must carry one. Omitted entirely (never null) on ordinary edges."
         }
       }
     },
