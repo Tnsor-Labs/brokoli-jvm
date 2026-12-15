@@ -10,6 +10,7 @@ docs/schema/fixtures/task-result-v1/
 docs/schema/fixtures/task-runtime-v1/
 docs/schema/fixtures/worker-capabilities-v1/
 docs/schema/pipeline-ir-2.1.json
+docs/schema/pipeline-ir-2.2.json
 docs/schema/resolved-execution-record-v1.json
 docs/schema/task-result-v1.json
 docs/schema/task-runtime-v1-framing.md

@@ -15,9 +15,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CoreSchemaTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Path DATASET_SCHEMA_CASES = Path.of(System.getProperty("brokoli.core-contract", "../core-contract"))
-            .resolve("docs/schema/fixtures/dataset-schema-v1");
+    private static final Path CORE_CONTRACT = Path.of(System.getProperty("brokoli.core-contract", "../core-contract"));
+    private static final Path DATASET_SCHEMA_CASES = CORE_CONTRACT.resolve("docs/schema/fixtures/dataset-schema-v1");
+    private static final Path CORE_GROUP_GOLDEN = CORE_CONTRACT.resolve("docs/schema/fixtures/sdk-emitted-2.3-group.json");
+    private static final Path PYTHON_GROUP_GOLDEN = Path.of(
+            System.getProperty("brokoli.python-reference", "../python-reference"))
+            .resolve("expected/group.ir.json");
     private static final String VIOLATION = "_violation";
+    private static final String FIRST_NODE_INSIDE_THE_GROUP = "/nodes/1/nodes/0";
+    private static final String ID = "id";
+
+    @Test
+    void acceptsTheMappedGroupGoldensOfCoreAndOfThePythonSdk() throws IOException {
+        for (Path golden : List.of(CORE_GROUP_GOLDEN, PYTHON_GROUP_GOLDEN)) {
+            assertThat(CoreSchema.pipelineErrors(Files.readString(golden))).as(golden.toString()).isEmpty();
+        }
+    }
+
+    @Test
+    void refusesAGroupWhoseInnerNodeHasNoId() throws IOException {
+        ObjectNode golden = (ObjectNode) JSON.readTree(Files.readString(CORE_GROUP_GOLDEN));
+        ObjectNode inner = (ObjectNode) golden.at(FIRST_NODE_INSIDE_THE_GROUP);
+        assertThat(inner.has(ID)).isTrue();
+        inner.remove(ID);
+
+        assertThat(CoreSchema.pipelineErrors(JSON.writeValueAsString(golden))).isNotEmpty();
+    }
 
     @Test
     void acceptsEveryPositiveDatasetSchemaCaseOfCore() throws IOException {

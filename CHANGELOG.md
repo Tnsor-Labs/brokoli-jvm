@@ -117,6 +117,15 @@ Every entry names its owner.
 
 ### Added
 
+- **IR 2.3 from core and the SDKs** -- @DarzVadckawy. `core-contract/`
+  now pins core's `main`, with `pipeline-ir-2.3.json`, the IR of a
+  mapped group, and core's golden of one, and `python-reference/` pins
+  both SDKs' `main`, with the `group` pipeline and the rendering and
+  digest the Python SDK gives it. The builder's output is checked
+  against the 2.3 schema, which accepts every version the builder writes,
+  so `pipeline-ir-2.2.json` is no longer vendored. The builder has no
+  `group` yet; these are the files it will be checked against.
+
 - **Publishing to Maven Central** -- @flaviomartil. A `release` Maven
   profile signs artifacts with `maven-gpg-plugin` and publishes them
   with `central-publishing-maven-plugin`, and the `release.yml` and

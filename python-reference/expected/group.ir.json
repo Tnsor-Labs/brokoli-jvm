@@ -1,0 +1,173 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "tables_1",
+      "to": "per_table_1"
+    },
+    {
+      "from": "per_table_1",
+      "to": "sink_one_1"
+    },
+    {
+      "from": "parts_1",
+      "to": "per_partition_1"
+    },
+    {
+      "from": "per_partition_1",
+      "to": "sink_two_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.3",
+  "name": "Mapped groups",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "query_result",
+        "conn_id": "warehouse",
+        "query": "SELECT part FROM parts"
+      },
+      "id": "parts_1",
+      "name": "Parts",
+      "type": "source_db"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "collect": "list",
+      "config": {
+        "map": {
+          "key": "part",
+          "over": "parts_1"
+        }
+      },
+      "edges": [],
+      "id": "per_partition_1",
+      "name": "Per partition",
+      "nodes": [
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "language": "python",
+            "script": "output_data = {'columns': ['part'], 'rows': rows}"
+          },
+          "id": "load_1",
+          "name": "Load",
+          "type": "code"
+        }
+      ],
+      "type": "group"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "collect": "union",
+      "config": {
+        "map": {
+          "key": "table_name",
+          "on_item_failure": "continue",
+          "over": "tables_1"
+        }
+      },
+      "edges": [
+        {
+          "from": "read_1",
+          "to": "shape_1"
+        }
+      ],
+      "id": "per_table_1",
+      "name": "Per table",
+      "nodes": [
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "language": "python",
+            "script": "output_data = {'columns': ['table_name'], 'rows': rows}"
+          },
+          "id": "read_1",
+          "name": "Read",
+          "type": "code"
+        },
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "rules": [
+              {
+                "mapping": {
+                  "a": "b"
+                },
+                "type": "rename"
+              }
+            ]
+          },
+          "id": "shape_1",
+          "name": "Shape",
+          "type": "transform"
+        }
+      ],
+      "type": "group"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "conn_id": "warehouse",
+        "mode": "append",
+        "table": "all_tables"
+      },
+      "id": "sink_one_1",
+      "name": "Sink one",
+      "type": "sink_db"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "conn_id": "warehouse",
+        "mode": "append",
+        "table": "all_parts"
+      },
+      "id": "sink_two_1",
+      "name": "Sink two",
+      "type": "sink_db"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "query_result",
+        "conn_id": "warehouse",
+        "query": "SELECT table_name FROM information_schema.tables"
+      },
+      "id": "tables_1",
+      "name": "Tables",
+      "type": "source_db"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "mapped-groups",
+  "schedule": "",
+  "tags": []
+}

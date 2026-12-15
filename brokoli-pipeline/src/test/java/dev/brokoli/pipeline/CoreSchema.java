@@ -11,7 +11,7 @@ import java.util.List;
 final class CoreSchema {
 
     private static final String SCHEMA_BASE = "https://github.com/Tnsor-Labs/brokoli/docs/schema";
-    private static final String PIPELINE_IR = SCHEMA_BASE + "/pipeline-ir-2.2.json";
+    private static final String PIPELINE_IR = SCHEMA_BASE + "/pipeline-ir-2.3.json";
     private static final String DATASET_SCHEMA = SCHEMA_BASE + "/dataset-schema-v1.json";
     private static final SchemaRegistry REGISTRY = SchemaRegistry.withDefaultDialect(
             SpecificationVersion.DRAFT_2020_12,
