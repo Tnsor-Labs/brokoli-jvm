@@ -31,8 +31,9 @@ public final class ConditionRef extends NodeRef {
      * @throws PipelineException if the target belongs to another pipeline, is a condition, already has an input,
      *         is already on the other branch, is a source, a dbt or a migrate that does not run once per item of
      *         the condition, which the server refuses an edge into, or reaches the condition, so the edge would close
-     *         a cycle; or the condition does not have exactly one input, has a blank expression, has an edge drawn
-     *         with {@link #then(NodeRef)}, or another condition is upstream or downstream of it
+     *         a cycle, or is not in the same group as the condition, or not outside every group with it; or the
+     *         condition does not have exactly one input, has a blank expression, has an edge drawn with
+     *         {@link #then(NodeRef)}, or another condition is upstream or downstream of it
      * @throws NullPointerException if the target is {@code null}
      */
     public <T extends NodeRef> T when(T target) {
@@ -49,8 +50,9 @@ public final class ConditionRef extends NodeRef {
      * @throws PipelineException if the target belongs to another pipeline, is a condition, already has an input,
      *         is already on the other branch, is a source, a dbt or a migrate that does not run once per item of
      *         the condition, which the server refuses an edge into, or reaches the condition, so the edge would close
-     *         a cycle; or the condition does not have exactly one input, has a blank expression, has an edge drawn
-     *         with {@link #then(NodeRef)}, or another condition is upstream or downstream of it
+     *         a cycle, or is not in the same group as the condition, or not outside every group with it; or the
+     *         condition does not have exactly one input, has a blank expression, has an edge drawn with
+     *         {@link #then(NodeRef)}, or another condition is upstream or downstream of it
      * @throws NullPointerException if the target is {@code null}
      */
     public <T extends NodeRef> T otherwise(T target) {

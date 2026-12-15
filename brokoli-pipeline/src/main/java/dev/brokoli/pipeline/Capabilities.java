@@ -34,7 +34,8 @@ final class Capabilities {
             entry("filter", DATASET_COMPUTE),
             entry(IrFields.BASH, COMPUTE_ONLY),
             entry(IrFields.CONTRACT_GATE, COMPUTE_ONLY),
-            entry(IrFields.WAIT, DATASET_COMPUTE));
+            entry(IrFields.WAIT, DATASET_COMPUTE),
+            entry(IrFields.GROUP, DATASET_COMPUTE));
 
     private Capabilities() {
     }

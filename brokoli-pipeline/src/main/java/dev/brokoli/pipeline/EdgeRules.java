@@ -13,7 +13,7 @@ final class EdgeRules {
 
     private static final Set<String> NO_OUTGOING_EDGES = Set.of(IrFields.SINK_FILE, IrFields.SINK_DB,
             IrFields.SINK_API, IrFields.NOTIFY, IrFields.MIGRATE);
-    private static final String ARROW = " -> ";
+    static final String ARROW = " -> ";
 
     private EdgeRules() {
     }
