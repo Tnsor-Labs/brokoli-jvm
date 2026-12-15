@@ -125,6 +125,8 @@ final class IrFields {
     static final String TASK = "task";
     static final String UNION = "union";
     static final String WAIT = "wait";
+    static final String GROUP = "group";
+    static final String COLLECT = "collect";
     static final String CONTRACT_GATE = "contract_gate";
     static final String MIGRATE = "migrate";
     static final String DBT = "dbt";

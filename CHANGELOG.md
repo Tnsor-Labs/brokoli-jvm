@@ -117,14 +117,27 @@ Every entry names its owner.
 
 ### Added
 
+- **Groups that run once per item** -- @DarzVadckawy.
+  `Pipeline.group(name, Group.options(map), body)` runs the nodes its body
+  adds once per item of a collection, and makes its output from every
+  item's output as `Collect.UNION`, `NONE` or `LIST` says, as both SDKs'
+  `group(...)` do. The group is written with its nodes and their edges
+  under it, and a pipeline with a group is IR 2.3. An edge between a node
+  of a group and a node outside it is refused where it is drawn, a node
+  of a group that runs once per item and is not a group where it is
+  added, and a group whose nodes do not start at one node and end at one
+  node when its body ends, as core refuses them. A group that is refused, or
+  whose body throws, leaves the pipeline as it was. The `group` pipeline
+  of `python-reference/` renders byte for byte as the Python SDK renders
+  it.
+
 - **IR 2.3 from core and the SDKs** -- @DarzVadckawy. `core-contract/`
   now pins core's `main`, with `pipeline-ir-2.3.json`, the IR of a
   mapped group, and core's golden of one, and `python-reference/` pins
   both SDKs' `main`, with the `group` pipeline and the rendering and
   digest the Python SDK gives it. The builder's output is checked
   against the 2.3 schema, which accepts every version the builder writes,
-  so `pipeline-ir-2.2.json` is no longer vendored. The builder has no
-  `group` yet; these are the files it will be checked against.
+  so `pipeline-ir-2.2.json` is no longer vendored.
 
 - **Publishing to Maven Central** -- @flaviomartil. A `release` Maven
   profile signs artifacts with `maven-gpg-plugin` and publishes them

@@ -13,7 +13,9 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 
 /**
  * A pipeline being built, which compiles to Brokoli's pipeline IR. Each node is added by the method named after
@@ -39,7 +42,8 @@ import java.util.TreeMap;
  *
  * <p>An edge the server refuses is refused when it is drawn: one out of a sink, a notify or a migrate, and one into
  * a node that reads no other node's output: a source, a dbt or a migrate, unless the node runs once per item of
- * the node the edge comes from, as {@link NodeMap} says.
+ * the node the edge comes from, as {@link NodeMap} says, and one between a node of a {@link Group} and a node outside
+ * it.
  *
  * <p>The same pipeline gives the same IR, rendering and digest as the Python SDK does: a node's id is made from
  * its name, {@link #render()} is the canonical rendering of core's {@code ir-canonicalization.md}, and
@@ -50,6 +54,7 @@ public final class Pipeline {
     private static final String IR_VERSION = "2.0";
     private static final String CONDITIONAL_ROUTING_IR_VERSION = "2.1";
     private static final String TASK_INTERFACE_IR_VERSION = "2.2";
+    private static final String MAPPED_GROUPS_IR_VERSION = "2.3";
     private static final int MIN_UNION_INPUTS = 2;
     private static final List<String> CONTRACT_KEYS = List.of(IrFields.IR_VERSION, IrFields.CONTRACT,
             IrFields.INPUT, IrFields.RULES);
@@ -80,6 +85,9 @@ public final class Pipeline {
     private final Map<String, TaskBundle> bundles = new LinkedHashMap<>();
     private final Map<String, DatasetSchema> schemas = new HashMap<>();
     private final Map<String, String> conditions = new HashMap<>();
+    private final Map<String, String> enclosingGroups = new HashMap<>();
+    private final Map<String, Collect> collects = new HashMap<>();
+    private final Deque<String> openGroups = new ArrayDeque<>();
     private List<TaskBundle> packaged;
 
     private Pipeline(Builder builder) {
@@ -759,6 +767,70 @@ public final class Pipeline {
     }
 
     /**
+     * Adds a {@code group} node, which runs the nodes its body adds once per item of a collection, each run's first
+     * node reading the item, and makes its output from the last node's output of every run, as {@link Collect} says.
+     * The body is given this pipeline, and every node it adds belongs to the group:
+     *
+     * <pre>{@code
+     * DatasetRef tables = p.sourceDb("Tables", SourceDb.options().query("SELECT table_name FROM tables"));
+     * DatasetRef perTable = p.group("Per table", Group.options(NodeMap.over(tables).key("table_name")), g -> {
+     *     NodeRef read = g.code("Read", Code.python("output_data = {'columns': columns, 'rows': rows}"));
+     *     g.transform("Shape", read, Transform.options());
+     * });
+     * p.sinkDb("Write", perTable, SinkDb.options().table("all_tables"));
+     * }</pre>
+     *
+     * <p>The group gets an edge from each collection of its map once the body has run. A node inside the group has
+     * edges only to nodes of the same group, the group's nodes include one with no input from the group and one with
+     * no output to it, and only a group inside the group runs once per item of its own collection, as the server
+     * requires. A pipeline with a group is IR 2.3. If the body throws, or the group is refused, the pipeline is left as
+     * it was before the group.
+     *
+     * @param name the group's name, such as {@code "Per table"}
+     * @param options the collection, how its items run, how the outputs become the group's output, and the node key
+     * @param body adds the group's nodes and draws their edges
+     * @return the group
+     * @throws PipelineException if a collection belongs to another pipeline, is in another group than the group, or is
+     *         a condition that routes branches, a sink, a notify or a migrate, which the server refuses an edge from,
+     *         the node key is the id of another node of the pipeline, the body adds no node, or the group's nodes do
+     *         not include exactly one with no input from the group and exactly one with no output to it; the body's
+     *         own calls throw it for an edge between a node of the group and a node outside it, and for a node of the
+     *         group that runs once per item and is not a group
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef group(String name, Group options, Consumer<Pipeline> body) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(options, "options");
+        Objects.requireNonNull(body, "body");
+        List<NodeRef> collections = options.map().collections();
+        collections.forEach(this::requireOwn);
+        Graph before = graph();
+        try {
+            ObjectNode config = JSON.objectNode();
+            MapRules.withCollections(List.of(), config, Optional.of(options.map()));
+            String id = add(IrFields.GROUP, name, config, null, List.of(), options.node());
+            collects.put(id, options.collect());
+            openGroups.push(id);
+            try {
+                body.accept(this);
+            } finally {
+                openGroups.pop();
+            }
+            requireOneFirstAndOneLast(id);
+            Optional<String> enclosing = groupOf(id);
+            collections.forEach(collection -> {
+                requireSameGroup(collection.nodeId(), id, enclosing);
+                EdgeRules.requireAllowed(collection.nodeId(), typeOf(collection), id, IrFields.GROUP, Set.of());
+            });
+            connect(conditions, collections.stream().map(collection -> Edge.plain(collection.nodeId(), id)).toList());
+            return dataset(id, Optional.empty());
+        } catch (RuntimeException | Error failed) {
+            restore(before);
+            throw failed;
+        }
+    }
+
+    /**
      * The task bundles the pipeline's {@code task} nodes reference, one per digest, in the order the nodes were
      * added. A server runs the pipeline only once it has them.
      *
@@ -804,28 +876,30 @@ public final class Pipeline {
      * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
      * refuse them: a pipeline with no node, with no source, which is a node that reads data without an input such as
      * a source, a {@code dbt} or a {@code migrate}, or with more than one node where a node other than a
-     * {@code migrate} has no edge. Every other problem the builder knows of is refused by the call that makes it. A
-     * pipeline with no problem here can still be refused for what only the server knows, such as a connection it does
-     * not have.
+     * {@code migrate} has no edge. Only the nodes outside every group count, as in the Python SDK: the nodes of a group
+     * are checked when the group is added. Every other problem the builder knows of is refused by the call that makes
+     * it. A pipeline with no problem here can still be refused for what only the server knows, such as a connection it
+     * does not have.
      *
      * @return the problems, in the order the server reports them, or an empty list
      */
     public List<String> validate() {
-        if (nodes.isEmpty()) {
+        List<Node> outside = outsideGroups();
+        if (outside.isEmpty()) {
             return List.of("pipeline " + name + " has no node, and the server refuses a pipeline without one");
         }
         List<String> problems = new ArrayList<>();
-        if (nodes.values().stream().map(Node::type).noneMatch(Capabilities::isSource)) {
+        if (outside.stream().map(Node::type).noneMatch(Capabilities::isSource)) {
             problems.add("pipeline " + name + " has no source, a node that reads data without an input such as a"
                     + " source, a dbt or a migrate, and the server refuses a pipeline without one");
         }
-        if (nodes.size() > 1) {
+        if (outside.size() > 1) {
             Set<String> connected = new HashSet<>();
             edges.forEach(edge -> {
                 connected.add(edge.from());
                 connected.add(edge.to());
             });
-            nodes.values().stream()
+            outside.stream()
                     .filter(node -> !node.type().equals(IrFields.MIGRATE) && !connected.contains(node.id()))
                     .forEach(node -> problems.add("node " + node.id() + " has no edge, and the server refuses a node"
                             + " with no edge in a pipeline of more than one node, a migrate excepted"));
@@ -837,6 +911,7 @@ public final class Pipeline {
         Objects.requireNonNull(to, "target");
         requireOwn(from);
         requireOwn(to);
+        requireSameGroup(from.nodeId(), to.nodeId(), groupOf(to.nodeId()));
         EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to), mappedOver(to));
         EdgeRules.requireAcyclic(from.nodeId(), to.nodeId(), edges);
         connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
@@ -846,6 +921,7 @@ public final class Pipeline {
         Objects.requireNonNull(target, "target");
         requireOwn(gate);
         requireOwn(target);
+        requireSameGroup(gate.nodeId(), target.nodeId(), groupOf(target.nodeId()));
         EdgeRules.requireAllowed(gate.nodeId(), typeOf(gate), target.nodeId(), typeOf(target),
                 mappedOver(target));
         EdgeRules.requireAcyclic(gate.nodeId(), target.nodeId(), edges);
@@ -1057,6 +1133,13 @@ public final class Pipeline {
         inputs.forEach(this::requireOwn);
         String id = options.nodeKey().map(this::requireFreeKey)
                 .orElseGet(() -> NodeIds.base(nodeName) + SEPARATOR + nextCounter(nodeName));
+        Optional<String> group = Optional.ofNullable(openGroups.peek());
+        group.filter(enclosing -> !type.equals(IrFields.GROUP) && config.has(IrFields.MAP)).ifPresent(enclosing -> {
+            throw new PipelineException("node " + id + " is in group " + enclosing + " and runs once per item of a"
+                    + " collection, which the server refuses for a node in a group unless it is a group; give the"
+                    + " map to the group, or add the node outside it");
+        });
+        inputs.forEach(input -> requireSameGroup(input.nodeId(), id, group));
         Set<String> mappedOver = MapRules.over(config);
         inputs.forEach(input -> EdgeRules.requireAllowed(input.nodeId(), typeOf(input), id, type, mappedOver));
         Map<String, String> routing = new HashMap<>(conditions);
@@ -1069,7 +1152,45 @@ public final class Pipeline {
         }
         conditions.putAll(routing);
         nodes.put(id, new Node(id, type, nodeName, config, Capabilities.of(type), nodeInterface));
+        group.ifPresent(enclosing -> enclosingGroups.put(id, enclosing));
         return id;
+    }
+
+    private Optional<String> groupOf(String nodeId) {
+        return Optional.ofNullable(enclosingGroups.get(nodeId));
+    }
+
+    private void requireSameGroup(String from, String to, Optional<String> toGroup) {
+        Optional<String> fromGroup = groupOf(from);
+        if (!fromGroup.equals(toGroup)) {
+            throw new PipelineException("the server refuses the edge " + from + EdgeRules.ARROW + to + ": " + from
+                    + fromGroup.map(enclosing -> " is in group " + enclosing).orElse(" is in no group") + " and " + to
+                    + toGroup.map(enclosing -> " is in group " + enclosing).orElse(" is in no group")
+                    + ", and a group's nodes have edges only to nodes of the same group; the group gets its input"
+                    + " from its map, and the nodes after it read its output");
+        }
+    }
+
+    private void requireOneFirstAndOneLast(String group) {
+        List<String> members = nodes.keySet().stream().filter(id -> groupOf(id).equals(Optional.of(group))).toList();
+        if (members.isEmpty()) {
+            throw new PipelineException("group " + group + " has no node, and the server refuses a group without one;"
+                    + " add the group's nodes in its body");
+        }
+        List<String> first = members.stream()
+                .filter(id -> edges.stream().noneMatch(edge -> edge.to().equals(id))).toList();
+        if (first.size() != 1) {
+            throw new PipelineException("group " + group + " has " + first.size() + " nodes with no input from the"
+                    + " group " + first + ", and the server refuses a group without exactly one, the node each item"
+                    + " goes to; draw edges between them so the group starts at one node");
+        }
+        List<String> last = members.stream()
+                .filter(id -> edges.stream().noneMatch(edge -> edge.from().equals(id))).toList();
+        if (last.size() != 1) {
+            throw new PipelineException("group " + group + " has " + last.size() + " nodes with no output to the"
+                    + " group " + last + ", and the server refuses a group without exactly one, the node whose output"
+                    + " is the group's output; draw edges so the group ends at one node");
+        }
     }
 
     private String requireFreeKey(String nodeKey) {
@@ -1149,10 +1270,7 @@ public final class Pipeline {
         ir.put(IrFields.SCHEDULE, schedule);
         ir.put(IrFields.ENABLED, true);
         ir.put(IrFields.IR_VERSION, irVersion());
-        ArrayNode nodeList = ir.putArray(IrFields.NODES);
-        nodes.values().forEach(node -> nodeList.add(node.toJson()));
-        ArrayNode edgeList = ir.putArray(IrFields.EDGES);
-        edges.forEach(edge -> edgeList.add(edge.toJson()));
+        writeNodesAndEdges(ir, Optional.empty());
         ArrayNode tagList = ir.putArray(IrFields.TAGS);
         tags.forEach(tagList::add);
         ArrayNode dependsOnList = ir.putArray(IrFields.DEPENDS_ON);
@@ -1181,7 +1299,58 @@ public final class Pipeline {
         return ir;
     }
 
+    private void writeNodesAndEdges(ObjectNode json, Optional<String> group) {
+        ArrayNode nodeList = json.putArray(IrFields.NODES);
+        nodes.values().stream()
+                .filter(node -> groupOf(node.id()).equals(group))
+                .forEach(node -> nodeList.add(nodeJson(node)));
+        ArrayNode edgeList = json.putArray(IrFields.EDGES);
+        edges.stream()
+                .filter(edge -> groupOf(edge.from()).equals(group))
+                .forEach(edge -> edgeList.add(edge.toJson()));
+    }
+
+    private ObjectNode nodeJson(Node node) {
+        ObjectNode json = node.toJson();
+        if (node.type().equals(IrFields.GROUP)) {
+            json.put(IrFields.COLLECT, collects.get(node.id()).irValue());
+            writeNodesAndEdges(json, Optional.of(node.id()));
+        }
+        return json;
+    }
+
+    private List<Node> outsideGroups() {
+        return nodes.values().stream().filter(node -> groupOf(node.id()).isEmpty()).toList();
+    }
+
+    private Graph graph() {
+        return new Graph(new LinkedHashMap<>(nodes), new ArrayList<>(edges), new HashMap<>(counters),
+                new LinkedHashMap<>(parameters), new LinkedHashMap<>(bundles), new HashMap<>(schemas),
+                new HashMap<>(conditions), new HashMap<>(enclosingGroups), new HashMap<>(collects));
+    }
+
+    private void restore(Graph graph) {
+        replace(nodes, graph.nodes());
+        edges.clear();
+        edges.addAll(graph.edges());
+        replace(counters, graph.counters());
+        replace(parameters, graph.parameters());
+        replace(bundles, graph.bundles());
+        replace(schemas, graph.schemas());
+        replace(conditions, graph.conditions());
+        replace(enclosingGroups, graph.enclosingGroups());
+        replace(collects, graph.collects());
+    }
+
+    private static <K, V> void replace(Map<K, V> current, Map<K, V> before) {
+        current.clear();
+        current.putAll(before);
+    }
+
     private String irVersion() {
+        if (nodes.values().stream().anyMatch(node -> node.type().equals(IrFields.GROUP))) {
+            return MAPPED_GROUPS_IR_VERSION;
+        }
         if (usesTaskInterfaces()) {
             return TASK_INTERFACE_IR_VERSION;
         }
@@ -1492,6 +1661,11 @@ public final class Pipeline {
             hooks.put(event, Objects.requireNonNull(hook, "hook"));
             return this;
         }
+    }
+
+    private record Graph(Map<String, Node> nodes, List<Edge> edges, Map<String, Integer> counters,
+            Map<String, JsonNode> parameters, Map<String, TaskBundle> bundles, Map<String, DatasetSchema> schemas,
+            Map<String, String> conditions, Map<String, String> enclosingGroups, Map<String, Collect> collects) {
     }
 
     private record Node(String id, String type, String name, ObjectNode config, List<String> capabilities,

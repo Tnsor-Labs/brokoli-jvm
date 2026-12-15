@@ -43,6 +43,7 @@ class PythonReferenceTest {
                         (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaJoin),
                 Arguments.of("api", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::api),
                 Arguments.of("node_map", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::nodeMap),
+                Arguments.of("group", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::group),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -277,6 +278,27 @@ class PythonReferenceTest {
                 .map(NodeMap.over(customers)));
         p.code("Pair", customers, Code.python("output_data = {'columns': columns, 'rows': rows}")
                 .map(NodeMap.zip("customer", customers).and("region", regions).onItemFailure(OnItemFailure.SKIP)));
+        return p;
+    }
+
+    private static Pipeline group() {
+        Pipeline p = Pipeline.builder("Mapped groups").pipelineId("mapped-groups").build();
+        DatasetRef tables = p.sourceDb("Tables", SourceDb.options()
+                .query("SELECT table_name FROM information_schema.tables")
+                .connId("warehouse"));
+        DatasetRef perTable = p.group("Per table", Group.options(NodeMap.over(tables).key("table_name")
+                .onItemFailure(OnItemFailure.CONTINUE)).collect(Collect.UNION), g -> {
+                    NodeRef read = g.code("Read",
+                            Code.python("output_data = {'columns': ['table_name'], 'rows': rows}"));
+                    g.transform("Shape", read, Transform.options().rules(List.of(
+                            Map.of("type", "rename", "mapping", Map.of("a", "b")))));
+                });
+        p.sinkDb("Sink one", perTable, SinkDb.options().table("all_tables").connId("warehouse"));
+        DatasetRef parts = p.sourceDb("Parts", SourceDb.options().query("SELECT part FROM parts").connId("warehouse"));
+        DatasetRef perPart = p.group("Per partition", Group.options(NodeMap.over(parts).key("part"))
+                .collect(Collect.LIST), g -> g.code("Load",
+                        Code.python("output_data = {'columns': ['part'], 'rows': rows}")));
+        p.sinkDb("Sink two", perPart, SinkDb.options().table("all_parts").connId("warehouse"));
         return p;
     }
 

@@ -70,6 +70,10 @@ final class Normalization {
             capabilities = defaults;
         }
         normalized.set(IrFields.CAPABILITIES, sorted(capabilities.values().stream().toList(), BY_RENDERING));
+        JsonNode inner = normalized.get(IrFields.NODES);
+        if (inner != null && inner.isArray()) {
+            normalized.set(IrFields.NODES, sorted(inner.values().stream().map(Normalization::node).toList(), BY_ID));
+        }
         return normalized;
     }
 
