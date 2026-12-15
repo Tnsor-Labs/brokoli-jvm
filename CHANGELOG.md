@@ -11,6 +11,14 @@ Every entry names its owner.
 
 ### Fixed
 
+- **CI downloads Maven once** -- @DarzVadckawy. Every job downloaded
+  Maven again through the Maven wrapper, because `actions/setup-java@v4`
+  keeps only `~/.m2/repository` between runs, and a job failed whenever
+  Maven Central did not answer. The workflows use `actions/setup-java@v6`,
+  which also keeps the wrapper's Maven in `~/.m2/wrapper/dists`, and the
+  snapshot and release workflows use its `cache: 'maven'` in place of
+  their own `actions/cache` step.
+
 - **The dependency vulnerability scan** -- @DarzVadckawy. It failed on
   every run: it looked for its suppression file at the repository root,
   not in `.github`, and without the file the CPE Analyzer, which matches
