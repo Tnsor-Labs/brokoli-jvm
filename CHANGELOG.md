@@ -11,6 +11,11 @@ Every entry names its owner.
 
 ### Fixed
 
+- **JVM-ADR-005 on a `sinkApi` body with no `"{{rows}}"`** --
+  @DarzVadckawy. It said both SDKs leave such a body to the server. Both
+  now refuse it when the pipeline is validated, as core does, so the
+  ADR says that.
+
 - **CI downloads Maven once** -- @DarzVadckawy. Every job downloaded
   Maven again through the Maven wrapper, because `actions/setup-java@v4`
   keeps only `~/.m2/repository` between runs, and a job failed whenever
