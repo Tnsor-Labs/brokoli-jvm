@@ -11,6 +11,12 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The formats of a `sinkFile`** -- @DarzVadckawy. The Javadoc of
+  `SinkFile` said it writes Parquet and compresses the file. Core writes
+  CSV, JSON or SQL, writes any other format as JSON, and does not read
+  `compress`, and the Javadoc now says so. JVM-ADR-005 now says both SDKs
+  refuse an edge into a source when the pipeline is validated.
+
 - **JVM-ADR-005 on a `sinkApi` body with no `"{{rows}}"`** --
   @DarzVadckawy. It said both SDKs leave such a body to the server. Both
   now refuse it when the pipeline is validated, as core does, so the
