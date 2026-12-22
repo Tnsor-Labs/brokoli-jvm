@@ -4,16 +4,17 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The options of a {@code sink_file} node, which writes its input to a CSV, JSON or Parquet file. Start from
+ * The options of a {@code sink_file} node, which writes its input to a CSV, JSON or SQL file. Start from
  * {@link #options()} and change what differs:
  *
  * <pre>{@code
- * SinkFile.options().path("/data/out.parquet").format("parquet").compress("snappy")
+ * SinkFile.options().path("/data/out.json").format("json")
  * }</pre>
  *
  * @param path the file to write, empty unless set; the server refuses a {@code sink_file} without one
- * @param format the file's format, such as {@code "csv"} or {@code "parquet"}, {@code "csv"} unless set
- * @param compress the file's compression, such as {@code "snappy"}, if set
+ * @param format the file's format, {@code "csv"}, {@code "json"} or {@code "sql"}, {@code "csv"} unless set; the
+ *        server writes any other format as JSON
+ * @param compress the file's compression, if set; the server does not read it and writes the file uncompressed
  * @param connId the connection the file is written through, such as an object store, if set
  * @param node the options every node has
  */
@@ -63,7 +64,8 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
     /**
      * These options with another format.
      *
-     * @param format the file's format, such as {@code "parquet"}
+     * @param format the file's format, {@code "csv"}, {@code "json"} or {@code "sql"}; the server writes any other
+     *        format as JSON
      * @return the new options
      */
     public SinkFile format(String format) {
@@ -73,7 +75,7 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
     /**
      * These options with the file's compression.
      *
-     * @param compress the compression, such as {@code "snappy"} or {@code "gzip"}
+     * @param compress the compression, which the server does not read: it writes the file uncompressed
      * @return the new options
      */
     public SinkFile compress(String compress) {
