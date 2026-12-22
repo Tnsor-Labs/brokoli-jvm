@@ -43,11 +43,15 @@ class MappedTaskTest {
 
     @BeforeEach
     void writeTheTaskProject() throws IOException {
+        project = project(folder);
+    }
+
+    static TaskProject project(Path folder) throws IOException {
         Path classes = folder.resolve("classes");
         write(classes.resolve("META-INF/brokoli/tasks/" + TASK_CLASS + ".json"), TASK_FILE);
         write(classes.resolve(TASK_CLASS.replace('.', '/') + ".class"), "class");
         write(classes.resolve(TASK_CLASS.replace('.', '/') + "_BrokoliTasks.class"), "entry");
-        project = TaskProject.of(classes, List.of());
+        return TaskProject.of(classes, List.of());
     }
 
     @Test

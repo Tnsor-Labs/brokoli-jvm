@@ -263,3 +263,7 @@ jobs:
 
       - name: Compare the vendored contract and reference bundles with core
         run: core-contract/check.sh core
+
+      - name: Run the pipelines the builder refuses and accepts through core
+        if: ${{ !cancelled() }}
+        run: core-contract/check-refusals.sh core
