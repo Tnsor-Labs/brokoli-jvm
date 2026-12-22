@@ -128,6 +128,14 @@ Every entry names its owner.
 
 ### Added
 
+- **A check of the refusals copied from core** -- @DarzVadckawy. The
+  builder refuses many pipelines core refuses, and each rule is copied by
+  hand, so nothing said when a newer core changed one.
+  `core-contract/check-refusals.sh` runs a pipeline the builder refuses
+  and one it accepts for each rule through core, on every PR against the
+  pinned core and every Monday against core's `main`, and fails for each
+  case on which core and the builder disagree.
+
 - **Groups that run once per item** -- @DarzVadckawy.
   `Pipeline.group(name, Group.options(map), body)` runs the nodes its body
   adds once per item of a collection, and makes its output from every

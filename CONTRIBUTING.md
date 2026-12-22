@@ -37,7 +37,7 @@ A release is a PR from `develop` to `main`, merged with a merge commit and never
 
 - GitHub acts on `Closes #NN` only in a PR to the default branch, so a PR merged into `develop` closes nothing. Whoever merges it closes its issues by hand.
 - GitHub reads the issue forms and the PR template only from the default branch, so a change to `.github/ISSUE_TEMPLATE/` or `.github/PULL_REQUEST_TEMPLATE.md` takes effect with the next release.
-- GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, so `Core drift` and `Python reference drift` start running with the next release. Until then, run `core-contract/check.sh` against core's `main` and `python-reference/check.sh` against both SDKs' `main` by hand before a PR that moves a pin.
+- GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, so `Core drift` and `Python reference drift` start running with the next release. Until then, run `core-contract/check.sh` and `core-contract/check-refusals.sh` against core's `main` and `python-reference/check.sh` against both SDKs' `main` by hand before a PR that moves a pin.
 
 ## Issues and labels
 

@@ -21,12 +21,33 @@ Two Python bundles are there too, for the benchmarks to compare a JVM task with 
 
 The bundle plugin's parity test packages the same inputs and compares the result with these bundles below gzip: the manifest, the file list and the uncompressed tar. The gzip bytes are not compared, because neither Go nor zlib promises the same compressed bytes across versions.
 
+## The refusals the builder copies from core
+
+The pipeline builder refuses many pipelines core refuses, and each rule is copied by hand from core. `refusals/cases.json` holds one case per rule: `accepted`, a pipeline the builder writes, and `refused`, the same pipeline with the one change the builder refuses. `CoreRefusalsTest` in `brokoli-pipeline` checks that the builder accepts the first, refuses the second and writes this file. When a case changes, the test fails and names the file it wrote, to copy here.
+
+`check-refusals.sh <core checkout>` copies `refusals/refusals_test.go` into core's `engine` package for the run, because some of the rules are not exported, and fails for each case on which core and the builder disagree:
+
+- core accepts the `refused` pipeline, so the builder refuses a pipeline that is now valid;
+- core refuses the `accepted` one, so the builder writes a pipeline core does not take.
+
+It also runs the pipelines in `python-reference/` through core's `ValidatePipeline`. Core has to accept them, except `wait_contract` and `migrate_dbt_options`, which it has to refuse for edges the builder refuses too. `io_options` is not run, because core looks for the Node executable it names on the machine.
+
+The `core` of a case is the core function that refuses it. `ValidatePipeline` runs when a pipeline is saved. The others run only when the node does:
+
+| Core function | What it refuses |
+| --- | --- |
+| `refuseUnearnedWrite` | a `migrate` into Oracle or Databricks, and an upsert by a `migrate` into ClickHouse |
+| `parseWaitCondition` | a `wait` without the path, URL or pipeline id of its condition, or with a duration that is not Go's or not positive |
+| `FetchPaginatedResumable` | an offset, cursor or next link pagination without what its strategy needs |
+
+Two more refusals core makes only when the node runs are not covered: an upsert without key columns, which core refuses in the writer of each database, and a `notify` without a URL, which it refuses in the code that sends the message. The builder's own rules are not covered either, which core does not have, such as a condition downstream of another or an option that another option makes meaningless.
+
 ## Checking and re-vendoring
 
 `check.sh <core checkout>` rebuilds everything from that checkout into a temporary directory and fails, naming each file, when anything differs. It also fails when core's `docs/schema` has a file that is in neither `VENDORED` nor `NOT_VENDORED`, such as a new IR version, and when a line of `NOT_VENDORED` matches nothing in core any more. A new file goes in `VENDORED` when this SDK uses it, and in `NOT_VENDORED` when it does not.
 
-- The `core-contract` job runs it on every PR against core at `CORE_REF`, so it fails only when a file here was changed by hand.
-- The `Core drift` workflow runs it every Monday, and on demand, against core's `main`, so it fails when core has moved on. GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, `main`, so this one starts running with the 0.1.0 release. Until then, run `check.sh` against core's `main` by hand before a PR that moves `CORE_REF`.
+- The `core-contract` job runs it, and `check-refusals.sh`, on every PR against core at `CORE_REF`, so it fails only when a file here was changed by hand or the builder and core disagree on a case.
+- The `Core drift` workflow runs both every Monday, and on demand, against core's `main`, so it fails when core has moved on. GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, `main`, so this one starts running with the 0.1.0 release. Until then, run both against core's `main` by hand before a PR that moves `CORE_REF`.
 
 To re-vendor, check out core at the new commit and run:
 

@@ -42,6 +42,7 @@ The research behind the API also covered AWS CDK and Pulumi Java, which type eac
 
 ### Negative
 
+- Every refusal copied from core is the one core made at the commit in `core-contract/CORE_REF`. If a newer core accepts what the builder refuses, the builder keeps refusing a valid pipeline until it is updated, and if core refuses more, the builder writes a pipeline core does not take. `core-contract/check-refusals.sh` finds both: it runs a pipeline the builder refuses and one it accepts for each rule through core, on every PR against `CORE_REF` and every Monday against core's `main`. `core-contract/README.md` lists the refusals it does not cover.
 - A `task` node packages the whole project on the pipeline's first `task` call, so building the pipeline reads every class and jar of the project.
 - A task named by its method's name is checked when the pipeline is built, not when it is compiled.
 - The builder sorts as the Python SDK does, and the TypeScript SDK's `normalizeIR` sorts by raw code point. For the tags `daily` and `daily x`, the two SDKs give different digests. This is raised in the PR, for the TypeScript SDK and for the wording of the spec's ordering rule.

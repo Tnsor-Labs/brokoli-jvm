@@ -1,0 +1,588 @@
+package dev.brokoli.pipeline;
+
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
+
+import static dev.brokoli.pipeline.RefusalCase.PAGINATE;
+import static dev.brokoli.pipeline.RefusalCase.VALIDATE;
+import static dev.brokoli.pipeline.RefusalCase.WAIT;
+import static dev.brokoli.pipeline.RefusalCase.WRITE;
+import static dev.brokoli.pipeline.RefusalCase.changed;
+import static dev.brokoli.pipeline.RefusalCase.config;
+import static dev.brokoli.pipeline.RefusalCase.edge;
+import static dev.brokoli.pipeline.RefusalCase.node;
+import static dev.brokoli.pipeline.RefusalCase.text;
+
+final class CoreRefusals {
+
+    private static final String POSTGRES = "postgres://db/shop";
+    private static final String API = "https://api.example.com/customers";
+    private static final String ITEM = "${item.id}";
+    private static final String ANY_ROWS = "row_count > 0";
+    private static final Map<String, Object> RENAME = Map.of("type", "rename", "mapping", Map.of("a", "b"));
+    private static final Transform CLEAN = Transform.options().rules(List.of(RENAME));
+
+    private CoreRefusals() {
+    }
+
+    static List<RefusalCase> all(TaskProject project) {
+        return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), maps(),
+                        mappedTasks(project), groups(), configs(), schemas(), databaseWrites(),
+                        partitions(), waits(), paginations())
+                .flatMap(Function.identity())
+                .toList();
+    }
+
+    private static Stream<RefusalCase> graph() {
+        return Stream.of(
+                changed("a pipeline with no node", () -> shop(CoreRefusals::read),
+                        ir -> ir.putArray("nodes"),
+                        () -> shop(p -> { })),
+                changed("a pipeline with no source", () -> shop(p -> read(p).then(p.transform("Clean", CLEAN))),
+                        ir -> {
+                            ((ArrayNode) ir.path("nodes")).remove(0);
+                            ir.putArray("edges");
+                        },
+                        () -> shop(p -> p.transform("Clean", CLEAN))),
+                changed("a node with no edge",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            read.then(p.transform("Clean", CLEAN));
+                            read.then(log(p));
+                        }),
+                        ir -> ((ArrayNode) ir.path("edges")).remove(1),
+                        () -> shop(p -> {
+                            read(p).then(p.transform("Clean", CLEAN));
+                            log(p);
+                        })),
+                text("two nodes with one id", "log_two", "log", key -> shop(p -> {
+                    DatasetRef read = read(p);
+                    read.then(p.sinkFile("One", SinkFile.options().path("/out/1.csv").nodeKey("log")));
+                    read.then(p.sinkFile("Two", SinkFile.options().path("/out/2.csv").nodeKey(key)));
+                })));
+    }
+
+    private static Stream<RefusalCase> edges() {
+        return Stream.of(
+                edgeOutOf("sink_file", "copy_1", p -> p.sinkFile("Copy", SinkFile.options().path("/out/copy.csv"))),
+                edgeOutOf("sink_db", "copy_1",
+                        p -> p.sinkDb("Copy", SinkDb.options().table("orders").connId("dwh"))),
+                edgeOutOf("sink_api", "copy_1", p -> p.sinkApi("Copy", SinkApi.options().url(API))),
+                edgeOutOf("notify", "copy_1", p -> p.notify("Copy", Notify.webhook("https://hooks.example.com/x"))),
+                edge("an edge out of a migrate",
+                        () -> shop(p -> migrateBesideRead(p, false)), "copy_1", "log_1",
+                        () -> shop(p -> migrateBesideRead(p, true))),
+                edgeInto("source_file",
+                        p -> p.sourceFile("Orders", SourceFile.options().path("/in/orders.csv"))),
+                edgeInto("source_db", CoreRefusals::orders),
+                edgeInto("source_api", p -> p.sourceApi("Orders", SourceApi.options().url(API))),
+                edgeInto("dbt", p -> p.dbt("Orders", Dbt.options())),
+                edge("an edge into a migrate",
+                        () -> shop(p -> migrateBesideRead(p, false)), "read_1", "copy_1",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            read.then(log(p));
+                            read.then(migrate(p, Migrate.options()));
+                        })),
+                edge("an edge that closes a cycle",
+                        () -> shop(p -> read(p).then(p.transform("A", CLEAN)).then(p.transform("B", CLEAN))),
+                        "b_1", "a_1",
+                        () -> shop(p -> {
+                            DatasetRef a = read(p).then(p.transform("A", CLEAN));
+                            a.then(p.transform("B", CLEAN)).then(a);
+                        })));
+    }
+
+    private static RefusalCase edgeOutOf(String type, String id, Function<Pipeline, NodeRef> sink) {
+        return edge("an edge out of a " + type,
+                () -> shop(p -> {
+                    DatasetRef read = read(p);
+                    read.then(sink.apply(p));
+                    read.then(log(p));
+                }),
+                id, "log_1",
+                () -> shop(p -> {
+                    DatasetRef read = read(p);
+                    NodeRef copy = read.then(sink.apply(p));
+                    copy.then(read.then(log(p)));
+                }));
+    }
+
+    private static RefusalCase edgeInto(String type, Function<Pipeline, NodeRef> source) {
+        return edge("an edge into a " + type,
+                () -> shop(p -> {
+                    NodeRef log = read(p).then(log(p));
+                    source.apply(p).then(log);
+                }),
+                "read_1", "orders_1",
+                () -> shop(p -> read(p).then(source.apply(p))));
+    }
+
+    private static void migrateBesideRead(Pipeline p, boolean logTheCopy) {
+        NodeRef log = read(p).then(log(p));
+        DatasetRef copy = migrate(p, Migrate.options());
+        if (logTheCopy) {
+            copy.then(log);
+        }
+    }
+
+    private static Stream<RefusalCase> conditions() {
+        return Stream.of(
+                edge("a condition with two inputs that routes",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            orders(p).then(log(p));
+                            gate(p, read, ANY_ROWS).when(p.transform("Clean", CLEAN));
+                        }),
+                        "orders_1", "gate_1",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            ConditionRef gate = gate(p, read, ANY_ROWS);
+                            orders(p).then(gate);
+                            gate.when(p.transform("Clean", CLEAN));
+                        })),
+                changed("an edge of a condition that routes with no branch",
+                        () -> shop(p -> {
+                            ConditionRef gate = gate(p, read(p), ANY_ROWS);
+                            gate.when(p.transform("Clean", CLEAN));
+                            gate.otherwise(log(p));
+                        }),
+                        ir -> ((ObjectNode) ir.path("edges").get(2)).remove("condition"),
+                        () -> shop(p -> {
+                            ConditionRef gate = gate(p, read(p), ANY_ROWS);
+                            gate.when(p.transform("Clean", CLEAN));
+                            gate.then(log(p));
+                        })),
+                text("a condition that routes by a blank expression", ANY_ROWS, " ",
+                        expression -> shop(p -> gate(p, read(p), expression).when(log(p)))));
+    }
+
+    private static ConditionRef gate(Pipeline p, NodeRef input, String expression) {
+        return p.conditionNode("Gate", input, Condition.options().expression(expression));
+    }
+
+    private static Stream<RefusalCase> joinsAndUnions() {
+        DatasetSchema users = DatasetSchema.of(Column.of("id", DataType.int64()), Column.of("name", DataType.string()),
+                Column.of("r_name", DataType.string()));
+        DatasetSchema orders = DatasetSchema.of(Column.of("user_id", DataType.int64()),
+                Column.of("name", DataType.string()));
+        DatasetSchema textIds = DatasetSchema.of(Column.of("user_id", DataType.string()),
+                Column.of("name", DataType.string()));
+        Join onIds = Join.options().on("id", "user_id");
+        return Stream.of(
+                changed("a join on a key that is no column", () -> joined(users, orders, onIds),
+                        ir -> config(ir, "merge_1").put("left_key", "user"),
+                        () -> joined(users, orders, Join.options().on("user", "user_id"))),
+                changed("a join on keys of two types", () -> joined(users, orders, onIds),
+                        ir -> ((ObjectNode) config(ir, "orders_1").path("schema").path("columns").get(0).path("type"))
+                                .put("kind", "string"),
+                        () -> joined(users, textIds, onIds)),
+                changed("a join whose error policy meets a column of both inputs",
+                        () -> joined(users, orders, onIds.collisionPolicy(CollisionPolicy.PREFIX)),
+                        ir -> config(ir, "merge_1").put("collision_policy", "error"),
+                        () -> joined(users, orders, onIds.collisionPolicy(CollisionPolicy.ERROR))),
+                text("a join that writes one column twice", "o", "r",
+                        alias -> joined(users, orders, onIds.rightAlias(alias))),
+                changed("a join with the alias policy and no alias",
+                        () -> joined(users, orders, onIds.rightAlias("o")),
+                        ir -> config(ir, "merge_1").remove("right_alias"),
+                        () -> joined(users, orders, onIds.collisionPolicy(CollisionPolicy.ALIAS))),
+                text("a join with a blank alias", "o", " ",
+                        alias -> joined(users, orders, onIds.rightAlias(alias))),
+                changed("a union of one input",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            DatasetRef orderRows = orders(p);
+                            orderRows.then(log(p));
+                            p.union("All", read, orderRows);
+                        }),
+                        ir -> ((ArrayNode) ir.path("edges")).remove(2),
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            p.union("All", read, read);
+                        })));
+    }
+
+    private static Pipeline joined(DatasetSchema left, DatasetSchema right, Join options) {
+        return shop(p -> p.join("Merge",
+                p.sourceDb("Users", SourceDb.options().query("SELECT 1").connId("shop").schema(left)),
+                p.sourceDb("Orders", SourceDb.options().query("SELECT 1").connId("shop").schema(right)),
+                options));
+    }
+
+    private static Stream<RefusalCase> itemReferences() {
+        return Stream.of(
+                text("an item reference in a source_db that runs once", "SELECT 1", "SELECT " + ITEM,
+                        query -> shop(p -> p.sourceDb("Orders", SourceDb.options().query(query).connId("shop")))),
+                text("an item reference in a source_api that runs once", API, API + "/" + ITEM,
+                        url -> shop(p -> p.sourceApi("Fetch", SourceApi.options().url(url)))),
+                text("an item reference in a url with no host", API + "/" + ITEM, "/customers/" + ITEM,
+                        url -> perCustomer(api -> api.url(url))),
+                text("an item reference in the host of a url", API + "/" + ITEM, "https://" + ITEM + "/customers",
+                        url -> perCustomer(api -> api.url(url))),
+                text("an item reference in the fragment of a url", API + "/" + ITEM, API + "#" + ITEM,
+                        url -> perCustomer(api -> api.url(url))),
+                text("an item reference in the name of a header", "X-Customer", ITEM,
+                        header -> perCustomer(api -> api.headers(Map.of(header, "1")))),
+                text("an item reference in the name of a param", "customer", ITEM,
+                        param -> perCustomer(api -> api.params(Map.of(param, "1")))),
+                text("an item reference in a body that is text", "every customer", "customer " + ITEM,
+                        body -> perCustomer(api -> api.method("POST").body(body))),
+                text("an item reference in the name of a body field", "customer", ITEM,
+                        field -> perCustomer(api -> api.method("POST").body(Map.of(field, 1)))),
+                text("an item reference in another setting of a source_api", "data", ITEM,
+                        records -> perCustomer(api -> api.records(records))));
+    }
+
+    private static Stream<RefusalCase> maps() {
+        PageExecution inParallel = PageExecution.options().maxConcurrency(2);
+        PageExecution paced = PageExecution.options().requestsPerSecond(5);
+        return Stream.of(
+                changed("a mapped source_api that checkpoints", () -> paged(inParallel, 1),
+                        ir -> ((ObjectNode) config(ir, "fetch_1").path("execution")).put("checkpoint_every", 5),
+                        () -> paged(inParallel.checkpointEvery(5), 1)),
+                changed("a mapped source_api that paces more than one item at once", () -> paged(paced, 1),
+                        ir -> map(ir, "fetch_1").put("max_parallel", 2),
+                        () -> paged(paced, 2)),
+                changed("a map over at most no item", () -> scored(map -> map.maxItems(1)),
+                        ir -> map(ir, "score_1").put("max_items", 0),
+                        () -> scored(map -> map.maxItems(0))),
+                changed("a map that runs no item at once", () -> scored(map -> map.maxParallel(1)),
+                        ir -> map(ir, "score_1").put("max_parallel", 0),
+                        () -> scored(map -> map.maxParallel(0))),
+                text("a map with a blank key", "customer", " ", key -> scored(map -> map.key(key))));
+    }
+
+    private static ObjectNode map(ObjectNode ir, String id) {
+        return (ObjectNode) config(ir, id).path("map");
+    }
+
+    private static Pipeline perCustomer(UnaryOperator<SourceApi> options) {
+        return shop(p -> {
+            DatasetRef customers = customers(p);
+            p.sourceApi("Fetch", options.apply(SourceApi.options().url(API).map(NodeMap.over(customers))));
+        });
+    }
+
+    private static Pipeline paged(PageExecution execution, int maxParallel) {
+        return shop(p -> {
+            DatasetRef customers = customers(p);
+            p.sourceApi("Fetch", SourceApi.options().url(API)
+                    .pagination(Pagination.offset(100).execution(execution))
+                    .map(NodeMap.over(customers).maxParallel(maxParallel)));
+        });
+    }
+
+    private static Pipeline scored(UnaryOperator<NodeMap> map) {
+        return shop(p -> {
+            DatasetRef customers = customers(p);
+            p.code("Score", script().map(map.apply(NodeMap.over(customers))));
+        });
+    }
+
+    private static Stream<RefusalCase> mappedTasks(TaskProject project) {
+        return Stream.of(
+                changed("a mapped task with no input port", () -> mappedTask(project, "score"),
+                        ir -> ((ObjectNode) node(ir, "score_1").path("interface")).putObject("inputs"),
+                        () -> mappedTask(project, "emit")),
+                changed("a mapped task with an artifact output", () -> mappedTask(project, "score"),
+                        ir -> ((ObjectNode) node(ir, "score_1").path("interface").path("outputs").path("result"))
+                                .putObject("value").put("kind", "artifact").putArray("media_types").add("text/csv"),
+                        () -> mappedTask(project, "report")));
+    }
+
+    private static Pipeline mappedTask(TaskProject project, String method) {
+        Pipeline p = Pipeline.builder("Shop").project(project).build();
+        p.task(MappedTaskTest.class, method, NodeMap.over(customers(p)));
+        return p;
+    }
+
+    private static Stream<RefusalCase> groups() {
+        return Stream.of(
+                changed("a group with no node", () -> grouped(g -> g.code("Read", script())),
+                        ir -> node(ir, "per_customer_1").putArray("nodes"),
+                        () -> grouped(g -> { })),
+                changed("a node of a group that runs once per item",
+                        () -> grouped(g -> g.code("Read", script()).then(g.code("Load", script()))),
+                        ir -> config(node(ir, "per_customer_1"), "load_1").putObject("map").put("over", "read_1"),
+                        () -> grouped(g -> {
+                            NodeRef read = g.code("Read", script());
+                            g.code("Load", script().map(NodeMap.over(read)));
+                        })),
+                changed("a group that starts at two nodes", () -> grouped(g -> triangle(g, true, true)),
+                        ir -> ((ArrayNode) node(ir, "per_customer_1").path("edges")).remove(0),
+                        () -> grouped(g -> triangle(g, false, true))),
+                changed("a group that ends at two nodes", () -> grouped(g -> triangle(g, true, true)),
+                        ir -> ((ArrayNode) node(ir, "per_customer_1").path("edges")).remove(2),
+                        () -> grouped(g -> triangle(g, true, false))),
+                edge("an edge into a node of a group", () -> grouped(g -> g.code("Read", script())),
+                        "customers_1", "read_1",
+                        () -> grouped((customers, g) -> customers.then(g.code("Read", script())))),
+                edge("an edge out of a node of a group",
+                        () -> {
+                            Pipeline p = grouped(g -> g.code("Read", script()));
+                            customers(p, "Others").then(log(p));
+                            return p;
+                        },
+                        "read_1", "log_1",
+                        () -> {
+                            NodeRef[] inner = new NodeRef[1];
+                            Pipeline p = grouped(g -> inner[0] = g.code("Read", script()));
+                            inner[0].then(log(p));
+                            return p;
+                        }));
+    }
+
+    private static void triangle(Pipeline g, boolean readToCheck, boolean checkToLoad) {
+        NodeRef read = g.code("Read", script());
+        NodeRef check = g.code("Check", script());
+        NodeRef load = g.code("Load", script());
+        if (readToCheck) {
+            read.then(check);
+        }
+        read.then(load);
+        if (checkToLoad) {
+            check.then(load);
+        }
+    }
+
+    private static Pipeline grouped(Consumer<Pipeline> body) {
+        return grouped((customers, g) -> body.accept(g));
+    }
+
+    private static Pipeline grouped(BiConsumer<DatasetRef, Pipeline> body) {
+        return shop(p -> {
+            DatasetRef customers = customers(p);
+            p.group("Per customer", Group.options(NodeMap.over(customers)), g -> body.accept(customers, g));
+        });
+    }
+
+    private static Stream<RefusalCase> configs() {
+        return Stream.of(
+                text("a sink_api body with no rows", "{{rows}}", "rows", rows -> shop(p ->
+                        read(p).then(p.sinkApi("Push", SinkApi.options().url(API).body(Map.of("records", rows)))))),
+                changed("a contract_gate contract with no rules", () -> gated(contract()),
+                        ir -> ((ObjectNode) config(ir, "check_1").path("contract")).remove("rules"),
+                        () -> {
+                            Map<String, Object> partial = contract();
+                            partial.remove("rules");
+                            return gated(partial);
+                        }),
+                changed("a rename rule with no mapping", () -> cleaned(RENAME),
+                        ir -> ((ObjectNode) config(ir, "clean_1").path("rules").get(0)).remove("mapping"),
+                        () -> cleaned(Map.of("type", "rename"))),
+                changed("a rename rule with a from and no to", () -> cleaned(RENAME),
+                        ir -> ((ObjectNode) config(ir, "clean_1").path("rules").get(0)).put("from", "a")
+                                .remove("mapping"),
+                        () -> cleaned(Map.of("type", "rename", "from", "a"))),
+                changed("a script with no memory", () -> coded(script().maxMemoryMb(256)),
+                        ir -> config(ir, "score_1").put("max_memory_mb", 0),
+                        () -> coded(script().maxMemoryMb(0))),
+                changed("a script with a negative CPU time", () -> coded(script().maxCpuTime(Duration.ofSeconds(10))),
+                        ir -> config(ir, "score_1").put("max_cpu_seconds", -1),
+                        () -> coded(script().maxCpuTime(Duration.ofSeconds(-1)))),
+                changed("a script with a negative timeout", () -> coded(script().timeout(Duration.ofSeconds(10))),
+                        ir -> config(ir, "score_1").put("timeout", -1),
+                        () -> coded(script().timeout(Duration.ofSeconds(-1)))));
+    }
+
+    private static Pipeline gated(Map<String, ?> contract) {
+        return shop(p -> p.contractGate("Check", read(p), ContractGate.options().contract(contract)));
+    }
+
+    private static Map<String, Object> contract() {
+        return new LinkedHashMap<>(Map.of(
+                "ir_version", "1.0",
+                "contract", Map.of("id", "orders", "version", "1"),
+                "input", Map.of("kind", "record-stream"),
+                "rules", List.of(Map.of("id", "email-valid", "kind", "record", "path", "$.email",
+                        "predicate", Map.of("op", "format", "format", "email"),
+                        "on_breach", Map.of("action", "quarantine")))));
+    }
+
+    private static Pipeline cleaned(Map<String, ?> rule) {
+        return shop(p -> p.transform("Clean", read(p), Transform.options().rules(List.of(rule))));
+    }
+
+    private static Pipeline coded(Code options) {
+        return shop(p -> p.code("Score", read(p), options));
+    }
+
+    private static Stream<RefusalCase> schemas() {
+        return Stream.of(
+                text("a dataset column with no name", "total", "", name -> typed(name, DataType.int64())),
+                text("two dataset columns with one name", "total", "id", name -> typed(name, DataType.int64())),
+                changed("a decimal with no precision", () -> typed("total", DataType.decimal(10, 0)),
+                        ir -> decimal(ir).put("precision", 0),
+                        () -> typed("total", DataType.decimal(0, 0))),
+                changed("a decimal with a negative scale", () -> typed("total", DataType.decimal(10, 2)),
+                        ir -> decimal(ir).put("scale", -1),
+                        () -> typed("total", DataType.decimal(10, -1))),
+                changed("a decimal whose scale is over its precision", () -> typed("total", DataType.decimal(10, 2)),
+                        ir -> decimal(ir).put("scale", 11),
+                        () -> typed("total", DataType.decimal(10, 11))));
+    }
+
+    private static ObjectNode decimal(ObjectNode ir) {
+        return (ObjectNode) config(ir, "orders_1").path("schema").path("columns").get(1).path("type");
+    }
+
+    private static Pipeline typed(String name, DataType type) {
+        return shop(p -> p.sourceDb("Orders", SourceDb.options().query("SELECT 1").connId("shop")
+                .schema(DatasetSchema.of(Column.of("id", DataType.int64()), Column.of(name, type)))));
+    }
+
+    private static Stream<RefusalCase> databaseWrites() {
+        return Stream.of(
+                sinkDb("Snowflake", "snowflake://account/shop"),
+                sinkDb("Oracle", "oracle://db/shop"),
+                sinkDb("Databricks", "databricks://host/shop"),
+                sinkDb("Redshift", "redshift://db/shop"),
+                text("an upsert by a sink_db into ClickHouse", POSTGRES, "clickhouse://db/shop", uri -> shop(p ->
+                        read(p).then(p.sinkDb("Load", SinkDb.options().table("t").uri(uri).upsert("id"))))),
+                migrateInto("Snowflake", VALIDATE, "snowflake://account/shop"),
+                migrateInto("Redshift", VALIDATE, "redshift://db/shop"),
+                migrateInto("Oracle", WRITE, "oracle://db/shop"),
+                migrateInto("Databricks", WRITE, "databricks://host/shop"),
+                text("an upsert by a migrate into ClickHouse", WRITE, POSTGRES, "clickhouse://db/shop",
+                        uri -> shop(p -> p.migrate("Copy", Migrate.options().sourceConnId("oltp").query("SELECT 1")
+                                .table("t").targetUri(uri).upsert("id")))));
+    }
+
+    private static RefusalCase sinkDb(String database, String uri) {
+        return text("a write by a sink_db into " + database, POSTGRES, uri, target -> shop(p ->
+                read(p).then(p.sinkDb("Load", SinkDb.options().table("t").uri(target)))));
+    }
+
+    private static RefusalCase migrateInto(String database, String core, String uri) {
+        return text("a write by a migrate into " + database, core, POSTGRES, uri, target -> shop(p ->
+                p.migrate("Copy", Migrate.options().sourceConnId("oltp").query("SELECT 1").table("t")
+                        .targetUri(target))));
+    }
+
+    private static Stream<RefusalCase> partitions() {
+        MigratePartition byId = MigratePartition.numeric("id", 1L, 100L);
+        UnaryOperator<Migrate> upsert = options -> options.upsert("id");
+        return Stream.of(
+                text("a partition on a column that is no simple name", "order_id", "order id",
+                        column -> partitioned(MigratePartition.numeric(column, 1L, 100L),
+                                options -> options.upsert(column))),
+                changed("a partition with one boundary", () -> partitioned(byId, upsert),
+                        ir -> partition(ir).putArray("boundaries").add(1),
+                        () -> partitioned(MigratePartition.numeric("id", 1L), upsert)),
+                changed("a partition whose boundaries do not increase", () -> partitioned(byId, upsert),
+                        ir -> partition(ir).putArray("boundaries").add(1).add(1),
+                        () -> partitioned(MigratePartition.numeric("id", 1L, 1L), upsert)),
+                changed("a partition that copies no range at once", () -> partitioned(byId.maxParallel(1), upsert),
+                        ir -> partition(ir).put("max_parallel", 0),
+                        () -> partitioned(byId.maxParallel(0), upsert)),
+                changed("a partition that copies over 64 ranges at once",
+                        () -> partitioned(byId.maxParallel(64), upsert),
+                        ir -> partition(ir).put("max_parallel", 65),
+                        () -> partitioned(byId.maxParallel(65), upsert)),
+                text("a date partition with a boundary that is no timestamp", "2026-01-01T00:00:00Z", "2026-01-01",
+                        first -> partitioned(MigratePartition.date("id", first, "2026-02-01T00:00:00Z"), upsert)),
+                changed("a partitioned copy that appends", () -> partitioned(byId, upsert),
+                        ir -> config(ir, "copy_1").put("mode", "append").remove("key_columns"),
+                        () -> partitioned(byId, options -> options.mode(WriteMode.APPEND))),
+                changed("a partitioned copy whose keys leave the partition column out",
+                        () -> partitioned(byId, upsert),
+                        ir -> config(ir, "copy_1").putArray("key_columns").add("other"),
+                        () -> partitioned(byId, options -> options.upsert("other"))),
+                changed("a partitioned copy that creates its table",
+                        () -> partitioned(byId, options -> options.upsert("id").createTable(false)),
+                        ir -> config(ir, "copy_1").put("create_table", true),
+                        () -> partitioned(byId, options -> options.upsert("id").createTable(true))));
+    }
+
+    private static ObjectNode partition(ObjectNode ir) {
+        return (ObjectNode) config(ir, "copy_1").path("partition");
+    }
+
+    private static Pipeline partitioned(MigratePartition partition, UnaryOperator<Migrate> options) {
+        return shop(p -> migrate(p, options.apply(Migrate.options()).partition(partition)));
+    }
+
+    private static Stream<RefusalCase> waits() {
+        return Stream.of(
+                waiting("a wait for a file with no path", "/in/ready", "", Wait::fileExists),
+                waiting("a wait for a url with no url", API, "", Wait::http),
+                waiting("a wait for a pipeline with no id", "nightly", "", Wait::pipeline),
+                waiting("a wait that polls every 0s", "30s", "0s",
+                        poll -> Wait.fileExists("/in/ready").pollInterval(poll)),
+                waiting("a wait that polls at no Go duration", "30s", "often",
+                        poll -> Wait.fileExists("/in/ready").pollInterval(poll)),
+                waiting("a wait that times out after 0s", "1h", "0s",
+                        timeout -> Wait.fileExists("/in/ready").timeout(timeout)),
+                waiting("a wait that times out at no Go duration", "1h", "later",
+                        timeout -> Wait.fileExists("/in/ready").timeout(timeout)),
+                waiting("a wait whose offset is no Go duration", "1h", "later",
+                        offset -> Wait.intervalElapsed().offset(offset)));
+    }
+
+    private static RefusalCase waiting(String name, String good, String bad, Function<String, Wait> options) {
+        return text(name, WAIT, good, bad, value -> shop(p -> p.wait("Ready", read(p), options.apply(value))));
+    }
+
+    private static Stream<RefusalCase> paginations() {
+        return Stream.of(
+                new RefusalCase("an offset pagination with no page size", PAGINATE,
+                        () -> fetched(Pagination.offset(100)),
+                        ir -> ((ObjectNode) config(ir, "fetch_1").path("pagination")).put("page_size", 0),
+                        () -> fetched(Pagination.offset(0))),
+                text("a cursor pagination with no cursor path", PAGINATE, "meta.next", "",
+                        path -> fetched(Pagination.cursor(path, "cursor"))),
+                text("a cursor pagination with no cursor param", PAGINATE, "after", "",
+                        param -> fetched(Pagination.cursor("meta.next", param))),
+                text("a next link pagination with no path", PAGINATE, "links.next", "",
+                        path -> fetched(Pagination.nextLink(path))));
+    }
+
+    private static Pipeline fetched(Pagination pagination) {
+        return shop(p -> p.sourceApi("Fetch", SourceApi.options().url(API).pagination(pagination)));
+    }
+
+    private static Pipeline shop(Consumer<Pipeline> nodes) {
+        Pipeline p = Pipeline.builder("Shop").build();
+        nodes.accept(p);
+        return p;
+    }
+
+    private static DatasetRef read(Pipeline p) {
+        return p.sourceFile("Read", SourceFile.options().path("/in/orders.csv"));
+    }
+
+    private static DatasetRef orders(Pipeline p) {
+        return p.sourceDb("Orders", SourceDb.options().query("SELECT 1").connId("shop"));
+    }
+
+    private static DatasetRef customers(Pipeline p) {
+        return customers(p, "Customers");
+    }
+
+    private static DatasetRef customers(Pipeline p, String name) {
+        return p.sourceDb(name, SourceDb.options().query("SELECT id FROM customers").connId("shop"));
+    }
+
+    private static NodeRef log(Pipeline p) {
+        return p.sinkFile("Log", SinkFile.options().path("/out/log.csv"));
+    }
+
+    private static DatasetRef migrate(Pipeline p, Migrate options) {
+        return p.migrate("Copy", options.sourceConnId("oltp").query("SELECT 1").targetConnId("dwh").table("t"));
+    }
+
+    private static Code script() {
+        return Code.python("output_data = rows");
+    }
+}
