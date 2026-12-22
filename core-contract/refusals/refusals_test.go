@@ -109,9 +109,9 @@ func jvmCoreRefusal(t *testing.T, core string, pipeline models.Pipeline) []strin
 	switch core {
 	case "ValidatePipeline":
 		return validationErrors(pipeline)
-	case "refuseUnearnedWrite":
+	case "RefuseUnearnedWrite":
 		config := jvmNode(t, pipeline, models.NodeTypeMigrate).Config
-		return jvmErrors(refuseUnearnedWrite(getStr(config, "dest_uri"), getStr(config, "mode")))
+		return jvmErrors(RefuseUnearnedWrite(getStr(config, "dest_uri"), getStr(config, "mode")))
 	case "parseWaitCondition":
 		_, _, _, err := parseWaitCondition(jvmNode(t, pipeline, models.NodeTypeWait))
 		return jvmErrors(err)
