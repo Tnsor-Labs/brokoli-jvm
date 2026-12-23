@@ -20,4 +20,10 @@ final class ResourceLimits {
                     + " is not a whole number of seconds, which the server takes");
         }
     }
+
+    static void requireNotZero(String what, Duration limit) {
+        if (limit.isZero()) {
+            throw new IllegalArgumentException(what + " " + limit + " is not positive");
+        }
+    }
 }
