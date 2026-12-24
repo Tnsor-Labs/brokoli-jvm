@@ -149,6 +149,12 @@ Every entry names its owner.
   SDK's `edge` write it. Before, the pipeline had the same edge twice, so
   its IR and digest differed from the Python SDK's.
 
+### Changed
+
+- **`CORE_REF` is now core v0.32.0** -- @hc12r. The vendored IR 2.3
+  schema gains `when_paused` on a dependency rule, which this SDK does not
+  write yet (#120).
+
 ### Added
 
 - **A check of the refusals copied from core** -- @DarzVadckawy. The
