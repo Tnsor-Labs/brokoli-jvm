@@ -1,0 +1,103 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "orders_1",
+      "to": "per_day_1"
+    },
+    {
+      "from": "orders_1",
+      "to": "per_region_1"
+    },
+    {
+      "from": "orders_1",
+      "to": "upsert_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Files and sinks",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "after_read": {
+          "move_to": "archive/"
+        },
+        "conn_id": "partner",
+        "format": "csv",
+        "path": "inbound/orders_*.csv",
+        "pick": "newest"
+      },
+      "id": "orders_1",
+      "name": "Orders",
+      "type": "source_file"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "format": "csv",
+        "map": {
+          "group_by": [
+            "region",
+            "day"
+          ],
+          "max_parallel": 8,
+          "over": "orders_1"
+        },
+        "path": "orders/${item.region}/${item.day}.csv"
+      },
+      "id": "per_day_1",
+      "name": "Per day",
+      "type": "sink_file"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "map": {
+          "group_by": "region",
+          "over": "orders_1"
+        },
+        "method": "POST",
+        "url": "https://api.example.com/${item.region}"
+      },
+      "id": "per_region_1",
+      "name": "Per region",
+      "type": "sink_api"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "conn_id": "db",
+        "key_columns": [
+          "id"
+        ],
+        "map": {
+          "key": "id",
+          "over": "orders_1"
+        },
+        "mode": "upsert",
+        "table": "orders"
+      },
+      "id": "upsert_1",
+      "name": "Upsert",
+      "type": "sink_db"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "files-and-sinks",
+  "schedule": "",
+  "tags": []
+}

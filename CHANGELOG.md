@@ -166,6 +166,13 @@ Every entry names its owner.
 
 ### Added
 
+- **The Python reference for files and mapped sinks** -- @DarzVadckawy.
+  `python-reference/` now has the `files_and_sinks` pipeline, with the
+  rendering and digest the Python SDK gives it: a `source_file` with a
+  `pick` and an `after_read`, and a `map` on each of the three sinks. It
+  pins brokoli-sdk 0.13.0. No other rendering changed. The builder cannot
+  write these options yet (#110).
+
 - **A check of the refusals copied from core** -- @DarzVadckawy. The
   builder refuses many pipelines core refuses, and each rule is copied by
   hand, so nothing said when a newer core changed one.
