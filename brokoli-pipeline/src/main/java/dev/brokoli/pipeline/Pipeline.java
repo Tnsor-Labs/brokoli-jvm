@@ -724,7 +724,8 @@ public final class Pipeline {
      *
      * <p>If the task outputs an artifact, or a collection of artifacts, the node's output has one row per file, and its
      * {@code map_key} column names the item the file came from: the item's value of the map's key, or its position from
-     * 0 if the map has no key. A server older than 0.29.0 refuses such a node when the pipeline is saved.
+     * 0 if the map has no key. A server older than 0.29.0 refuses such a node when the pipeline is saved. A
+     * {@code @Task} method cannot declare such an output yet: it returns {@code Rows} or a {@code List} of a record.
      *
      * @param taskClass the class that declares the method
      * @param method the method's name, such as {@code "scoreCustomer"}

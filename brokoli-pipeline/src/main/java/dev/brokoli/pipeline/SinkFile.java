@@ -13,8 +13,9 @@ import java.util.Optional;
  *
  * @param path the file to write, empty unless set; the server refuses a {@code sink_file} without one
  * @param format the file's format, {@code "csv"}, {@code "json"} or {@code "sql"}, {@code "csv"} unless set; the
- *        server writes any other format as JSON
- * @param compress the file's compression, if set; the server does not read it and writes the file uncompressed
+ *        server refuses any other format, and one older than 0.31.0 writes it as JSON
+ * @param compress the file's compression, {@code "gzip"}, if set; the server refuses any other compression, and one
+ *        older than 0.31.0 does not read it and writes the file uncompressed
  * @param connId the connection the file is written through, such as an object store, if set
  * @param node the options every node has
  */
@@ -64,8 +65,8 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
     /**
      * These options with another format.
      *
-     * @param format the file's format, {@code "csv"}, {@code "json"} or {@code "sql"}; the server writes any other
-     *        format as JSON
+     * @param format the file's format, {@code "csv"}, {@code "json"} or {@code "sql"}; the server refuses any
+     *        other format, and one older than 0.31.0 writes it as JSON
      * @return the new options
      */
     public SinkFile format(String format) {
@@ -73,9 +74,11 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
     }
 
     /**
-     * These options with the file's compression.
+     * These options with the file's compression. The server writes to the path as it is given, so a compressed file is
+     * best named for it, such as {@code "/data/out.csv.gz"}.
      *
-     * @param compress the compression, which the server does not read: it writes the file uncompressed
+     * @param compress the compression, {@code "gzip"}; the server refuses any other compression, and one older than
+     *        0.31.0 does not read it and writes the file uncompressed
      * @return the new options
      */
     public SinkFile compress(String compress) {
