@@ -16,7 +16,8 @@ Every entry names its owner.
   collection of artifacts. Core runs one since v0.29.0, so the builder
   writes it. Its output has one row per file, and the `map_key` column
   names the item each file came from. An older server refuses it when the
-  pipeline is saved. `CORE_REF` is now core v0.31.0.
+  pipeline is saved. A `@Task` method cannot declare such an output yet
+  (#118). `CORE_REF` is now core v0.31.0.
 
 - **One job saves the Maven cache** -- @DarzVadckawy. Every Java job
   saved `~/.m2/repository` under the same key, and the first to finish won.
@@ -32,11 +33,12 @@ Every entry names its owner.
   a `wait` already refused a zero timeout, and for the rest the server
   reads a zero as not set.
 
-- **The formats of a `sinkFile`** -- @DarzVadckawy. The Javadoc of
-  `SinkFile` said it writes Parquet and compresses the file. Core writes
-  CSV, JSON or SQL, writes any other format as JSON, and does not read
-  `compress`, and the Javadoc now says so. JVM-ADR-005 now says both SDKs
-  refuse an edge into a source when the pipeline is validated.
+- **The formats and the compression of a `sinkFile`** -- @DarzVadckawy.
+  The Javadoc of `SinkFile` said it writes Parquet. Core writes CSV, JSON
+  or SQL. Since v0.31.0 it refuses any other format, which it wrote as
+  JSON before, and compresses the file with `gzip`, where it ignored
+  `compress` before. The Javadoc now says so. JVM-ADR-005 now says both
+  SDKs refuse an edge into a source when the pipeline is validated.
 
 - **JVM-ADR-005 on a `sinkApi` body with no `"{{rows}}"`** --
   @DarzVadckawy. It said both SDKs leave such a body to the server. Both
