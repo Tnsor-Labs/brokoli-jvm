@@ -44,6 +44,9 @@ final class CoreRefusals {
 
     private static Stream<RefusalCase> graph() {
         return Stream.of(
+                start("code", p -> p.code("Start", Code.python("output_data = rows"))),
+                start("bash", p -> p.bash("Start", Bash.options().command("echo ready"))),
+                start("wait", p -> p.wait("Start", Wait.fileExists("/in/ready"))),
                 changed("a pipeline with no node", () -> shop(CoreRefusals::read),
                         ir -> ir.putArray("nodes"),
                         () -> shop(p -> { })),
@@ -69,6 +72,13 @@ final class CoreRefusals {
                     read.then(p.sinkFile("One", SinkFile.options().path("/out/1.csv").nodeKey("log")));
                     read.then(p.sinkFile("Two", SinkFile.options().path("/out/2.csv").nodeKey(key)));
                 })));
+    }
+
+    private static RefusalCase start(String type, Function<Pipeline, NodeRef> node) {
+        return changed("a " + type + " that needs the output of a node that cannot start",
+                () -> shop(p -> node.apply(p).then(p.transform("Clean", CLEAN))),
+                ir -> ir.putArray("edges").addObject().put("from", "clean_1").put("to", "start_1"),
+                () -> shop(p -> p.transform("Clean", CLEAN).then(node.apply(p))));
     }
 
     private static Stream<RefusalCase> edges() {

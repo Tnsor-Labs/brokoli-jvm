@@ -101,7 +101,7 @@ public final class PipelineApp {
 }
 ```
 
-The builder's `builder("Local readings")` names the pipeline. Each node gets a name, as well as its options. `then` returns the node it points to, so edges read left to right. `p.validate()` lists problems that depend on the whole pipeline, such as a pipeline with no source. An empty list means the builder found none. `p.toJson()` is the IR. `p.digest()` is the `sha256:` digest of the canonical rendering.
+The builder's `builder("Local readings")` names the pipeline. Each node gets a name, as well as its options. `then` returns the node it points to, so edges read left to right. `p.validate()` lists problems that depend on the whole pipeline, such as a pipeline with no node to start with. An empty list means the builder found none. `p.toJson()` is the IR. `p.digest()` is the `sha256:` digest of the canonical rendering.
 
 ## Run the pipeline on a local core
 

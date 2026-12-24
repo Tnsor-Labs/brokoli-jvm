@@ -122,6 +122,14 @@ class TaskNodeTest {
     }
 
     @Test
+    void reportsAPipelineThatStartsWithATaskAsCoreV0320Does() {
+        Pipeline p = Pipeline.builder("Scores").project(project).build();
+        p.task(TaskNodeTest.class, "noop");
+
+        assertThat(p.validate()).singleElement().asString().startsWith("pipeline Scores has no node to start with");
+    }
+
+    @Test
     void refusesAMethodTheTaskProjectHasNoTaskFor() {
         Pipeline p = Pipeline.builder("Scores").project(project).build();
 

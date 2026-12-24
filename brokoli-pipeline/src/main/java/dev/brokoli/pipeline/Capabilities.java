@@ -2,6 +2,7 @@ package dev.brokoli.pipeline;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static java.util.Map.entry;
 
@@ -37,6 +38,8 @@ final class Capabilities {
             entry(IrFields.WAIT, DATASET_COMPUTE),
             entry(IrFields.GROUP, DATASET_COMPUTE));
 
+    private static final Set<String> RUNS_WITHOUT_INPUT = Set.of(IrFields.CODE, IrFields.BASH, IrFields.WAIT);
+
     private Capabilities() {
     }
 
@@ -46,5 +49,9 @@ final class Capabilities {
 
     static boolean isSource(String nodeType) {
         return of(nodeType).contains(SOURCE);
+    }
+
+    static boolean runsWithoutInput(String nodeType) {
+        return RUNS_WITHOUT_INPUT.contains(nodeType);
     }
 }

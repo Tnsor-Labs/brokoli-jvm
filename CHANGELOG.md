@@ -151,6 +151,13 @@ Every entry names its owner.
   SDK's `edge` write it. Before, the pipeline had the same edge twice, so
   its IR and digest differed from the Python SDK's.
 
+- **A pipeline that starts with a `code`, `bash` or `wait`** -- @hc12r.
+  `Pipeline.validate()` said such a pipeline has no source. Core accepts
+  it since v0.32.0, so `validate()` does too, if no edge leads to the
+  node. An older server refuses it when the pipeline is saved. A pipeline
+  that starts with a `task` is still reported, because core v0.32.0
+  refuses it (#125).
+
 ### Changed
 
 - **`CORE_REF` is now core v0.32.0** -- @hc12r. The vendored IR 2.3

@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * A pipeline being built, which compiles to Brokoli's pipeline IR. Each node is added by the method named after
@@ -878,12 +879,13 @@ public final class Pipeline {
 
     /**
      * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
-     * refuse them: a pipeline with no node, with no source, which is a node that reads data without an input such as
-     * a source, a {@code dbt} or a {@code migrate}, or with more than one node where a node other than a
-     * {@code migrate} has no edge. Only the nodes outside every group count, as in the Python SDK: the nodes of a group
-     * are checked when the group is added. Every other problem the builder knows of is refused by the call that makes
-     * it. A pipeline with no problem here can still be refused for what only the server knows, such as a connection it
-     * does not have.
+     * refuse them: a pipeline with no node, with no node to start with, or with more than one node where a node other
+     * than a {@code migrate} has no edge. A pipeline can start with a node that reads data without an input, such as a
+     * source, a {@code dbt} or a {@code migrate}, or with a {@code code}, {@code bash} or {@code wait} that no edge
+     * leads to, which a server older than 0.32.0 refuses. Only the nodes outside every group count, as in the Python
+     * SDK: the nodes of a group are checked when the group is added. Every other problem the builder knows of is
+     * refused by the call that makes it. A pipeline with no problem here can still be refused for what only the server
+     * knows, such as a connection it does not have.
      *
      * @return the problems, in the order the server reports them, or an empty list
      */
@@ -893,9 +895,11 @@ public final class Pipeline {
             return List.of("pipeline " + name + " has no node, and the server refuses a pipeline without one");
         }
         List<String> problems = new ArrayList<>();
-        if (outside.stream().map(Node::type).noneMatch(Capabilities::isSource)) {
-            problems.add("pipeline " + name + " has no source, a node that reads data without an input such as a"
-                    + " source, a dbt or a migrate, and the server refuses a pipeline without one");
+        Set<String> fed = edges.stream().map(Edge::to).collect(Collectors.toSet());
+        if (outside.stream().noneMatch(node -> Capabilities.isSource(node.type())
+                || Capabilities.runsWithoutInput(node.type()) && !fed.contains(node.id()))) {
+            problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, or a"
+                    + " code, bash or wait that no edge leads to, and the server refuses a pipeline without one");
         }
         if (outside.size() > 1) {
             Set<String> connected = new HashSet<>();

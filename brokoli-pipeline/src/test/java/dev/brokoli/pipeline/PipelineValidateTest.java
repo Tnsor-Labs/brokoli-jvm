@@ -2,13 +2,16 @@ package dev.brokoli.pipeline;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.function.Function;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PipelineValidateTest {
 
-    private static final String NO_SOURCE = "pipeline Shop has no source, a node that reads data without an input"
-            + " such as a source, a dbt or a migrate, and the server refuses a pipeline without one";
+    private static final String NO_START = "pipeline Shop has no node to start with, such as a source, a dbt, a"
+            + " migrate, or a code, bash or wait that no edge leads to, and the server refuses a pipeline without one";
     private static final String NO_EDGE = " has no edge, and the server refuses a node with no edge in a pipeline of"
             + " more than one node, a migrate excepted";
 
@@ -21,14 +24,34 @@ class PipelineValidateTest {
     }
 
     @Test
-    void reportsAPipelineWithNoSource() {
+    void reportsAPipelineWithNoNodeToStartWith() {
         Pipeline p = Pipeline.builder("Shop").build();
-        p.code("Score", Code.python("output_data = rows"));
+        NodeRef clean = p.transform("Clean", Transform.options());
 
-        assertThat(p.validate()).containsExactly(NO_SOURCE);
+        assertThat(p.validate()).containsExactly(NO_START);
+
+        clean.then(p.code("Score", Code.python("output_data = rows")));
+        assertThat(p.validate()).containsExactly(NO_START);
 
         p.dbt("Models", Dbt.options());
-        assertThat(p.validate()).containsExactly("node score_1" + NO_EDGE, "node models_1" + NO_EDGE);
+        assertThat(p.validate()).containsExactly("node models_1" + NO_EDGE);
+    }
+
+    @Test
+    void takesAPipelineThatStartsWithACodeABashOrAWait() {
+        List<Function<Pipeline, NodeRef>> starts = List.of(
+                p -> p.code("Start", Code.python("output_data = rows")),
+                p -> p.bash("Start", Bash.options().command("echo ready")),
+                p -> p.wait("Start", Wait.fileExists("/in/ready")));
+
+        assertThat(starts).allSatisfy(start -> {
+            Pipeline p = Pipeline.builder("Shop").build();
+            NodeRef first = start.apply(p);
+            assertThat(p.validate()).isEmpty();
+
+            first.then(p.transform("Clean", Transform.options()));
+            assertThat(p.validate()).isEmpty();
+        });
     }
 
     @Test
