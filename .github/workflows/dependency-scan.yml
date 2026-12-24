@@ -26,6 +26,7 @@ jobs:
         distribution: temurin
         java-version: 17
         cache: maven
+        cache-read-only: true
 
     - name: Copy the runtime dependencies of the published modules
       run: >
