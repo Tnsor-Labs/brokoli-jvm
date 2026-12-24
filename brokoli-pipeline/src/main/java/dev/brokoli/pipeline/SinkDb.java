@@ -126,9 +126,9 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
 
     /**
      * These options with the database's URI, in place of a connection. {@link Pipeline#sinkDb(String, SinkDb)}
-     * refuses the URI of a database the server does not write to, as the server does: Snowflake, Oracle,
-     * Databricks, Redshift, or ClickHouse for an upsert. A connection is not checked, since only the server knows its
-     * database.
+     * refuses the URI of a ClickHouse database for an upsert, which ClickHouse does not have. The server refuses a
+     * database it does not write to yet when the pipeline is saved. A connection is not checked, since only the
+     * server knows its database.
      *
      * @param uri the URI, such as {@code "postgres://db:5432/shop"}
      * @return the new options

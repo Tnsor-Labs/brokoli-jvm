@@ -71,42 +71,51 @@ class MigrateTest {
                 "source_query":"SELECT * FROM orders","dest_table":"orders","mode":"overwrite"}""");
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "snowflake://acct/shop, APPEND, a Snowflake database",
-            "redshift://cluster:5439/dev, OVERWRITE, a Redshift database",
-            "oracle://db:1521/orcl, APPEND, an Oracle database",
-            "databricks://token@host/sql, UPSERT, a Databricks database",
-            "clickhouse://db:9000/events, UPSERT, a ClickHouse database"})
-    void refusesATargetUriOfADatabaseTheServerDoesNotWriteToAndLeavesThePipelineAsItWas(String uri, WriteMode mode,
-            String database) {
+    @Test
+    void refusesAnUpsertIntoAClickHouseTargetUriAndLeavesThePipelineAsItWas() {
         Pipeline p = Pipeline.builder("Copy").build();
         String before = p.toJson();
-        Migrate options = Migrate.options().sourceUri("postgres://oltp:5432/shop").query("SELECT 1").table("t")
-                .targetUri(uri);
 
-        assertThatThrownBy(() -> p.migrate("Copy", mode == WriteMode.UPSERT ? options.upsert("id")
-                : options.mode(mode)))
+        assertThatThrownBy(() -> p.migrate("Copy", Migrate.options().sourceUri("postgres://oltp:5432/shop")
+                .query("SELECT 1").table("t").targetUri("clickhouse://db:9000/events").upsert("id")))
                 .isInstanceOf(PipelineException.class)
-                .hasMessageStartingWith("migrate Copy: the target URI is " + database + ", which ");
+                .hasMessage("migrate Copy: the target URI is a ClickHouse database, which has no upsert: a"
+                        + " ReplacingMergeTree table removes duplicate rows only when it merges; append into one"
+                        + " instead");
         assertThat(p.toJson()).isEqualTo(before);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "clickhouse://db:9000/events, APPEND",
+            "clickhouse://db:9000/events, OVERWRITE",
+            "bigquery://project/shop, UPSERT",
+            "snowflake://acct/shop, APPEND",
+            "redshift://cluster:5439/dev, OVERWRITE",
+            "oracle://db:1521/orcl, APPEND",
+            "databricks://token@host/sql, UPSERT"})
+    void writesEveryOtherTargetUriAndLeavesItToTheServer(String uri, WriteMode mode) {
+        Pipeline p = Pipeline.builder("Copy").build();
+        Migrate options = Migrate.options().sourceUri("postgres://oltp:5432/shop").query("SELECT 1").table("t")
+                .targetUri(uri);
+
+        p.migrate("Copy", mode == WriteMode.UPSERT ? options.upsert("id") : options.mode(mode));
+
+        assertThat(node(p).path("config").path("dest_uri").stringValue()).isEqualTo(uri);
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
     @Test
-    void readsFromADatabaseTheServerDoesNotWriteToAndWritesThroughAConnection() {
+    void readsFromAnyDatabaseAndWritesThroughAConnection() {
         Pipeline p = Pipeline.builder("Copy").build();
 
-        p.migrate("Read", Migrate.options().sourceUri("snowflake://acct/shop").query("SELECT 1").table("t")
-                .targetUri("clickhouse://db:9000/events"));
+        p.migrate("Read", Migrate.options().sourceUri("clickhouse://db:9000/events").query("SELECT 1").table("t")
+                .targetUri("postgres://dwh:5432/shop").upsert("id"));
         p.migrate("Through", Migrate.options().sourceUri("oracle://db:1521/orcl").query("SELECT 1").table("t")
-                .targetConnId("snowflake").upsert("id"));
+                .targetConnId("clickhouse").upsert("id"));
 
-        assertThat(p.toJson()).contains("\"dest_uri\":\"clickhouse://db:9000/events\"",
-                "\"dest_conn_id\":\"snowflake\"");
-        assertThatThrownBy(() -> p.migrate("Oracle", Migrate.options().targetUri("oracle://db:1521/orcl")))
-                .isInstanceOf(PipelineException.class)
-                .hasMessage("migrate Oracle: the target URI is an Oracle database, which the server only reads from,"
-                        + " because the SQL it writes is not yet the SQL Oracle takes");
+        assertThat(p.toJson()).contains("\"source_uri\":\"clickhouse://db:9000/events\"",
+                "\"dest_conn_id\":\"clickhouse\"");
     }
 
     @Test

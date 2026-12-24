@@ -224,7 +224,7 @@ models.then(p.notify("Done", Notify.webhook("https://hooks.example.com/dbt")));
 
 A partition splits the copy into ranges of one column that run in parallel, made with `MigratePartition.numeric` or `MigratePartition.date`; a date boundary is RFC 3339 text, written as given, or an `OffsetDateTime` or an `Instant`, written as the Python SDK writes a `datetime`. A partitioned copy must be an upsert whose key columns hold the partition column, into a table that already exists. A `dbt`'s `vars` given as a map are written as the Python SDK writes them, as compact JSON with sorted keys and only ASCII characters.
 
-A `sinkDb` or `migrate` whose URI is of a database the server does not write to, Snowflake, Oracle, Databricks or Redshift, or ClickHouse for an upsert, is refused while the pipeline is built, with the server's reason. A connection is not checked, since only the server knows its database.
+An upsert by a `sinkDb` or `migrate` into the URI of a ClickHouse database is refused while the pipeline is built, because ClickHouse has no upsert. The builder writes the URI of every other database, and the server refuses the ones it does not write to yet: as of v0.31.0, Snowflake, Oracle, Databricks and Redshift, and BigQuery for an upsert. It does so when the pipeline is saved, except for a `migrate` into Oracle or Databricks, or an upsert by a `migrate` into BigQuery, which fails when the node runs. A connection is not checked, since only the server knows its database.
 
 A `code`, `sourceDb`, `sourceApi` or `task` node can run once per item of a collection, the rows of another node's output, instead of once over its whole input:
 
