@@ -391,6 +391,12 @@ final class CoreRefusals {
                 changed("a script with a negative CPU time", () -> coded(script().maxCpuTime(Duration.ofSeconds(10))),
                         ir -> config(ir, "score_1").put("max_cpu_seconds", -1),
                         () -> coded(script().maxCpuTime(Duration.ofSeconds(-1)))),
+                changed("a script with no CPU time", () -> coded(script().maxCpuTime(Duration.ofSeconds(10))),
+                        ir -> config(ir, "score_1").put("max_cpu_seconds", 0),
+                        () -> coded(script().maxCpuTime(Duration.ZERO))),
+                changed("a script with a zero timeout", () -> coded(script().timeout(Duration.ofSeconds(10))),
+                        ir -> config(ir, "score_1").put("timeout", 0),
+                        () -> coded(script().timeout(Duration.ZERO))),
                 changed("a script with a negative timeout", () -> coded(script().timeout(Duration.ofSeconds(10))),
                         ir -> config(ir, "score_1").put("timeout", -1),
                         () -> coded(script().timeout(Duration.ofSeconds(-1)))));

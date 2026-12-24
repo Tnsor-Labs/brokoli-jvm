@@ -44,8 +44,8 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      * @param map the collection the node runs once per item of, if set
      * @param node the options every node has
      * @throws IllegalArgumentException if a TypeScript script has a Python interpreter, a Python script has a Node
-     *         executable, the memory limit is not positive, or the CPU time limit is negative or not a whole number
-     *         of seconds
+     *         executable, the memory limit, the CPU time limit or the timeout is not positive, or the CPU time
+     *         limit is not a whole number of seconds
      * @throws NullPointerException if a value is {@code null}
      */
     public Code {
@@ -67,6 +67,8 @@ public record Code(CodeLanguage language, String script, Optional<String> python
         }
         maxMemoryMb.ifPresent(ResourceLimits::requireMemory);
         maxCpuTime.ifPresent(ResourceLimits::requireCpuTime);
+        maxCpuTime.ifPresent(limit -> ResourceLimits.requireNotZero("CPU time limit", limit));
+        node.timeout().ifPresent(timeout -> ResourceLimits.requireNotZero("timeout", timeout));
     }
 
     /**
@@ -133,7 +135,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      *
      * @param maxCpuTime the most CPU time the script may use, a whole number of seconds
      * @return the new options
-     * @throws IllegalArgumentException if the limit is negative or not a whole number of seconds
+     * @throws IllegalArgumentException if the limit is not positive or not a whole number of seconds
      */
     public Code maxCpuTime(Duration maxCpuTime) {
         return new Code(language, script, pythonPath, nodePath, maxMemoryMb,
@@ -157,6 +159,7 @@ public record Code(CodeLanguage language, String script, Optional<String> python
      *
      * @param node the options every node has
      * @return the new options
+     * @throws IllegalArgumentException if the timeout is zero, which the server refuses for a script
      */
     @Override
     public Code node(NodeOptions node) {

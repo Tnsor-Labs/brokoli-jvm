@@ -80,13 +80,30 @@ class CodeTest {
 
     @Test
     void refusesLimitsTheServerCannotTakeAsBashDoes() {
-        assertThat(Code.python(SCRIPT).maxMemoryMb(1).maxCpuTime(Duration.ZERO).maxMemoryMb()).hasValue(1);
+        assertThat(Code.python(SCRIPT).maxMemoryMb(1).maxMemoryMb()).hasValue(1);
         assertThatThrownBy(() -> Code.python(SCRIPT).maxMemoryMb(0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("memory limit 0 MB is not positive");
         assertThatThrownBy(() -> Code.python(SCRIPT).maxCpuTime(Duration.ofMillis(1500)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("CPU time limit PT1.5S is not a whole number of seconds, which the server takes");
+    }
+
+    @Test
+    void refusesAZeroCpuTimeAndAZeroTimeoutWhichTheServerRefusesOnlyForAScript() {
+        Code shortest = Code.python(SCRIPT).maxCpuTime(Duration.ofSeconds(1)).timeout(Duration.ofSeconds(1));
+
+        assertThat(shortest.maxCpuTime()).contains(Duration.ofSeconds(1));
+        assertThat(shortest.node().timeout()).contains(Duration.ofSeconds(1));
+        assertThatThrownBy(() -> Code.python(SCRIPT).maxCpuTime(Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CPU time limit PT0S is not positive");
+        assertThatThrownBy(() -> Code.typescript(SCRIPT).timeout(Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("timeout PT0S is not positive");
+        assertThatThrownBy(() -> Code.python(SCRIPT).node(NodeOptions.defaults().timeout(Duration.ZERO)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("timeout PT0S is not positive");
     }
 
     private static JsonNode config(Pipeline p) {

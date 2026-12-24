@@ -11,6 +11,12 @@ Every entry names its owner.
 
 ### Fixed
 
+- **A zero CPU time or timeout on a `code` node** -- @DarzVadckawy.
+  `Code` took a `maxCpuTime` and a `timeout` of zero, and the server
+  refused the pipeline when it was saved. Both are now refused while the
+  pipeline is built, as a memory limit of zero is. No other node changes:
+  there the server reads a zero as not set.
+
 - **The formats of a `sinkFile`** -- @DarzVadckawy. The Javadoc of
   `SinkFile` said it writes Parquet and compresses the file. Core writes
   CSV, JSON or SQL, writes any other format as JSON, and does not read
