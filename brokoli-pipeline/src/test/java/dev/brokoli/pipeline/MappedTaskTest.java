@@ -77,6 +77,26 @@ class MappedTaskTest {
     }
 
     @Test
+    void runsATaskThatOutputsArtifactsOncePerItem() {
+        Pipeline p = Pipeline.builder("Reports").project(project).build();
+        DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
+
+        p.task(MappedTaskTest.class, "report", NodeMap.over(customers).key("id"));
+        p.task(MappedTaskTest.class, "files", NodeMap.over(customers));
+
+        JsonNode nodes = JSON.readTree(p.toJson()).path("nodes");
+        assertThat(nodes.get(1).path("config").path("map")).isEqualTo(JSON.readTree("""
+                {"over":"customers_1","key":"id"}"""));
+        assertThat(nodes.get(1).path("interface").path("outputs").path("result").path("value"))
+                .isEqualTo(JSON.readTree(ARTIFACT));
+        assertThat(nodes.get(2).path("config").path("map")).isEqualTo(JSON.readTree("""
+                {"over":"customers_1"}"""));
+        assertThat(nodes.get(2).path("interface").path("outputs").path("result").path("value"))
+                .isEqualTo(JSON.readTree(collection(ARTIFACT)));
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
     void refusesATaskTheServerCannotRunOncePerItemAndLeavesThePipelineAsItWas() {
         Pipeline p = Pipeline.builder("Scores").project(project).build();
         DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
@@ -89,18 +109,11 @@ class MappedTaskTest {
                     .hasMessage("task " + name + ": " + TASK_CLASS + "." + method + " declares no input port, but a task"
                             + " that runs once per item receives each item as its input");
         }
-        for (String method : List.of("report", "files")) {
-            String name = method.equals("report") ? "Report" : "Files";
-            assertThatThrownBy(() -> p.task(MappedTaskTest.class, method, NodeMap.over(customers)))
-                    .isInstanceOf(PipelineException.class)
-                    .hasMessage("task " + name + ": " + TASK_CLASS + "." + method + " outputs an artifact on the port"
-                            + " result, but a task that runs once per item can only output datasets");
-        }
         assertThat(p.toJson()).isEqualTo(before);
         assertThat(p.taskBundles()).isEmpty();
 
         p.task(MappedTaskTest.class, "noop");
-        p.task(MappedTaskTest.class, "report");
+        p.task(MappedTaskTest.class, "emit");
         assertThat(p.taskBundles()).hasSize(2);
     }
 

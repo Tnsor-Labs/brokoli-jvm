@@ -722,16 +722,20 @@ public final class Pipeline {
      * its whole input, as {@link NodeMap} says, and is otherwise the node {@link #task(Class, String, NodeRef...)}
      * adds. Each run's input holds one item.
      *
+     * <p>If the task outputs an artifact, or a collection of artifacts, the node's output has one row per file, and its
+     * {@code map_key} column names the item the file came from: the item's value of the map's key, or its position from
+     * 0 if the map has no key. A server older than 0.29.0 refuses such a node when the pipeline is saved.
+     *
      * @param taskClass the class that declares the method
      * @param method the method's name, such as {@code "scoreCustomer"}
      * @param map the collection the task runs once per item of, such as {@code NodeMap.over(customers)}
      * @param inputs the other nodes the task runs after, if any
      * @return the node
      * @throws PipelineException if the pipeline has no task project, the project has no such task, the task declares
-     *         no input port or outputs an artifact, which the server refuses for a task that runs once per item, an
-     *         input or a collection belongs to another pipeline, is a condition that routes branches, or is a sink, a
-     *         notify or a migrate, which the server refuses an edge from, or the task declares a parameter that
-     *         another task of the pipeline declares differently
+     *         no input port, which the server refuses for a task that runs once per item, an input or a collection
+     *         belongs to another pipeline, is a condition that routes branches, or is a sink, a notify or a migrate,
+     *         which the server refuses an edge from, or the task declares a parameter that another task of the
+     *         pipeline declares differently
      * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
      *         a cap core applies on upload
      * @throws NullPointerException if a value is {@code null}
