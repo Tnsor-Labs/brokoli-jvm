@@ -160,7 +160,7 @@ Every entry names its owner.
 
 ### Changed
 
-- **`CORE_REF` is now core v0.32.0** -- @hc12r. The vendored IR 2.3
+- **`CORE_REF` is now core v0.32.1** -- @hc12r. The vendored IR 2.3
   schema gains `when_paused` on a dependency rule, which this SDK does not
   write yet (#120).
 
