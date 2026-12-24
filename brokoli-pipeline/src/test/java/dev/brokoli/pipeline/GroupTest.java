@@ -292,15 +292,16 @@ class GroupTest {
     }
 
     @Test
-    void findsNoSourceWhenOnlyANodeInAGroupIsOneAsThePythonSdkDoes() {
+    void findsNoNodeToStartWithWhenOnlyANodeInAGroupIsOneAsThePythonSdkDoes() {
         Pipeline p = Pipeline.builder("Tables").build();
-        NodeRef names = p.code("Names", Code.python(SCRIPT));
+        NodeRef names = p.transform("Names", Transform.options());
 
         p.group("Per name", Group.options(NodeMap.over(names)),
                 g -> g.sourceDb("Read", SourceDb.options().query("SELECT 1")));
 
-        assertThat(p.validate()).containsExactly("pipeline Tables has no source, a node that reads data without an"
-                + " input such as a source, a dbt or a migrate, and the server refuses a pipeline without one");
+        assertThat(p.validate()).containsExactly("pipeline Tables has no node to start with, such as a source, a"
+                + " dbt, a migrate, or a code, bash or wait that no edge leads to, and the server refuses a pipeline"
+                + " without one");
     }
 
     @Test
