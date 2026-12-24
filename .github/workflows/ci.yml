@@ -39,6 +39,7 @@ jobs:
           java-version: ${{ matrix.java }}
           distribution: 'temurin'
           cache: 'maven'
+          cache-read-only: ${{ matrix.java != '17' }}
 
       - name: Download core ${{ env.CORE_VERSION }}
         run: |
@@ -76,6 +77,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: 'maven'
+          cache-read-only: true
 
       - name: Compile the examples
         run: ./mvnw -B -pl examples -am -DskipTests compile
@@ -101,6 +103,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
           cache: 'maven'
+          cache-read-only: true
 
       - name: Install GNU time
         run: |

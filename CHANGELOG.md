@@ -11,11 +11,19 @@ Every entry names its owner.
 
 ### Fixed
 
+- **One job saves the Maven cache** -- @DarzVadckawy. Every Java job
+  saved `~/.m2/repository` under the same key, and the first to finish won.
+  That was the one that only compiles the examples, so the cache had 7 MB
+  of the 82 MB a build needs, and every other job downloaded the rest
+  from Maven Central on every run, which refused some of them with a 429.
+  Only `Verify on JDK 17` saves it now, and the other jobs restore it.
+
 - **A zero CPU time or timeout on a `code` node** -- @DarzVadckawy.
   `Code` took a `maxCpuTime` and a `timeout` of zero, and the server
   refused the pipeline when it was saved. Both are now refused while the
   pipeline is built, as a memory limit of zero is. No other node changes:
-  there the server reads a zero as not set.
+  a `wait` already refused a zero timeout, and for the rest the server
+  reads a zero as not set.
 
 - **The formats of a `sinkFile`** -- @DarzVadckawy. The Javadoc of
   `SinkFile` said it writes Parquet and compresses the file. Core writes
