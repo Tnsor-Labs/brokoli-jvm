@@ -11,6 +11,13 @@ Every entry names its owner.
 
 ### Fixed
 
+- **A mapped `task` that outputs artifacts** -- @DarzVadckawy. The
+  builder refused a `task` with a `NodeMap` that outputs an artifact or a
+  collection of artifacts. Core runs one since v0.29.0, so the builder
+  writes it. Its output has one row per file, and the `map_key` column
+  names the item each file came from. An older server refuses it when the
+  pipeline is saved. `CORE_REF` is now core v0.31.0.
+
 - **One job saves the Maven cache** -- @DarzVadckawy. Every Java job
   saved `~/.m2/repository` under the same key, and the first to finish won.
   That was the one that only compiles the examples, so the cache had 7 MB
@@ -201,10 +208,9 @@ Every entry names its owner.
   edge from each collection, and that edge into a mapped source is taken
   as core takes it. A map core cannot read, an `${item...}` reference in
   a node that runs once, a mapped `sourceApi` that checkpoints or paces
-  several items at once, and a mapped `task` with no input port or an
-  artifact output are refused while the pipeline is built. The
-  `node_map` pipeline of `python-reference/` renders byte for byte as the
-  Python SDK renders it.
+  several items at once, and a mapped `task` with no input port are
+  refused while the pipeline is built. The `node_map` pipeline of
+  `python-reference/` renders byte for byte as the Python SDK renders it.
 
 - **migrate and dbt nodes, and the edges the server refuses** --
   @DarzVadckawy. `migrate` copies the rows a query returns from one

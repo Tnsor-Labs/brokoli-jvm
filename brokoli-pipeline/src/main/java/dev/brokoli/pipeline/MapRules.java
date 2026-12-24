@@ -188,20 +188,6 @@ final class MapRules {
             throw new PipelineException(task + " declares no input port, but a task that runs once per item"
                     + " receives each item as its input");
         }
-        for (Map.Entry<String, JsonNode> port : nodeInterface.path(IrFields.OUTPUTS).properties()) {
-            if (storesBytes(port.getValue().path(IrFields.VALUE))) {
-                throw new PipelineException(task + " outputs an artifact on the port " + port.getKey() + ", but a"
-                        + " task that runs once per item can only output datasets");
-            }
-        }
-    }
-
-    private static boolean storesBytes(JsonNode value) {
-        return switch (value.path(IrFields.KIND).asString("")) {
-            case IrFields.ARTIFACT -> true;
-            case IrFields.COLLECTION -> storesBytes(value.path(IrFields.ITEMS));
-            default -> false;
-        };
     }
 
     private static Optional<String> firstItemReference(JsonNode value, String path) {

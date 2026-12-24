@@ -292,13 +292,9 @@ final class CoreRefusals {
 
     private static Stream<RefusalCase> mappedTasks(TaskProject project) {
         return Stream.of(
-                changed("a mapped task with no input port", () -> mappedTask(project, "score"),
-                        ir -> ((ObjectNode) node(ir, "score_1").path("interface")).putObject("inputs"),
-                        () -> mappedTask(project, "emit")),
-                changed("a mapped task with an artifact output", () -> mappedTask(project, "score"),
-                        ir -> ((ObjectNode) node(ir, "score_1").path("interface").path("outputs").path("result"))
-                                .putObject("value").put("kind", "artifact").putArray("media_types").add("text/csv"),
-                        () -> mappedTask(project, "report")));
+                changed("a mapped task with an artifact output and no input port", () -> mappedTask(project, "report"),
+                        ir -> ((ObjectNode) node(ir, "report_1").path("interface")).putObject("inputs"),
+                        () -> mappedTask(project, "emit")));
     }
 
     private static Pipeline mappedTask(TaskProject project, String method) {

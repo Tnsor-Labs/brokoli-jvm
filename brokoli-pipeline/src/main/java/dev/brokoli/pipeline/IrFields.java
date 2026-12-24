@@ -176,10 +176,7 @@ final class IrFields {
     static final String MAX_ITEMS = "max_items";
     static final String ON_ITEM_FAILURE = "on_item_failure";
     static final String INPUTS = "inputs";
-    static final String OUTPUTS = "outputs";
     static final String VALUE = "value";
-    static final String ARTIFACT = "artifact";
-    static final String COLLECTION = "collection";
 
     private IrFields() {
     }
