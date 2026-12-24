@@ -85,25 +85,21 @@ class SinkDbTest {
                 .hasMessage("the key columns [id] are only written for an upsert, but the mode is append");
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "snowflake://acct/shop, APPEND, a Snowflake database",
-            "oracle://db:1521/orcl, OVERWRITE, an Oracle database",
-            "databricks://token@host/sql, APPEND, a Databricks database",
-            "redshift://cluster:5439/dev, UPSERT, a Redshift database",
-            "clickhouse://db:9000/events, UPSERT, a ClickHouse database"})
-    void refusesTheUriOfADatabaseTheServerDoesNotWriteToAndLeavesThePipelineAsItWas(String uri, WriteMode mode,
-            String database) {
+    @Test
+    void refusesAnUpsertIntoAClickHouseUriAndLeavesThePipelineAsItWas() {
         Pipeline p = Pipeline.builder("Load").build();
         DatasetRef rows = p.sourceDb("Orders", SourceDb.options().query("SELECT 1"));
+        SinkDb options = SinkDb.options().table("t").uri("clickhouse://db:9000/events").upsert("id");
+        String refusal = "sink_db Load: the URI is a ClickHouse database, which has no upsert: a ReplacingMergeTree"
+                + " table removes duplicate rows only when it merges; append into one instead";
         String before = p.toJson();
 
-        assertThatThrownBy(() -> p.sinkDb("Load", rows, written(SinkDb.options().table("t").uri(uri), mode)))
+        assertThatThrownBy(() -> p.sinkDb("Load", rows, options))
                 .isInstanceOf(PipelineException.class)
-                .hasMessageStartingWith("sink_db Load: the URI is " + database + ", which ");
-        assertThatThrownBy(() -> p.sinkDb("Load", written(SinkDb.options().table("t").uri(uri), mode)))
+                .hasMessage(refusal);
+        assertThatThrownBy(() -> p.sinkDb("Load", options))
                 .isInstanceOf(PipelineException.class)
-                .hasMessageStartingWith("sink_db Load: the URI is " + database + ", which ");
+                .hasMessage(refusal);
         assertThat(p.toJson()).isEqualTo(before);
     }
 
@@ -114,12 +110,16 @@ class SinkDbTest {
             "postgres://db:5432/shop, UPSERT",
             "mysql://db:3306/shop, UPSERT",
             "bigquery://project/shop, UPSERT",
-            "Snowflake://acct/shop, APPEND",
-            "' snowflake://acct/shop', APPEND",
-            "databricks:/token@host/sql, APPEND",
-            "oracle, APPEND",
+            "snowflake://acct/shop, APPEND",
+            "oracle://db:1521/orcl, OVERWRITE",
+            "databricks://token@host/sql, APPEND",
+            "redshift://cluster:5439/dev, UPSERT",
+            "ClickHouse://db:9000/events, UPSERT",
+            "' clickhouse://db:9000/events', UPSERT",
+            "clickhouse:/db:9000/events, UPSERT",
+            "clickhouse, UPSERT",
             "'${secret.warehouse_uri}', UPSERT"})
-    void writesAUriWhoseSchemeIsNotOneTheServerRefusesAsTheServerReadsIt(String uri, WriteMode mode) {
+    void writesEveryOtherUriAndLeavesItToTheServer(String uri, WriteMode mode) {
         Pipeline p = Pipeline.builder("Load").build();
         DatasetRef rows = p.sourceDb("Orders", SourceDb.options().query("SELECT 1"));
 
@@ -138,30 +138,6 @@ class SinkDbTest {
 
         assertThat(config(p).toString()).isEqualTo("""
                 {"table":"t","mode":"upsert","conn_id":"snowflake","key_columns":["id"]}""");
-    }
-
-    @Test
-    void givesTheServersReasonForEachDatabaseItDoesNotWriteTo() {
-        Pipeline p = Pipeline.builder("Load").build();
-
-        assertThatThrownBy(() -> p.sinkDb("Load", SinkDb.options().uri("snowflake://acct/shop")))
-                .hasMessage("sink_db Load: the URI is a Snowflake database, which the server only queries, because"
-                        + " none of its writes has been proven on Snowflake yet");
-        assertThatThrownBy(() -> p.sinkDb("Load", SinkDb.options().uri("oracle://db:1521/orcl")))
-                .hasMessage("sink_db Load: the URI is an Oracle database, which the server only reads from, because"
-                        + " the SQL it writes is not yet the SQL Oracle takes");
-        assertThatThrownBy(() -> p.sinkDb("Load", SinkDb.options().uri("databricks://token@host/sql")))
-                .hasMessage("sink_db Load: the URI is a Databricks database, which the server only reads from,"
-                        + " because its Databricks driver has no transactions to leave nothing behind when a write"
-                        + " fails; read from it with sourceDb and write elsewhere");
-        assertThatThrownBy(() -> p.sinkDb("Load", SinkDb.options().uri("redshift://cluster:5439/dev")))
-                .hasMessage("sink_db Load: the URI is a Redshift database, which the server only reads from,"
-                        + " because it loads rows with COPY FROM STDIN and upserts with INSERT ... ON CONFLICT, and"
-                        + " Redshift has neither");
-        assertThatThrownBy(() -> p.sinkDb("Load", SinkDb.options().uri("clickhouse://db:9000/events").upsert("id")))
-                .hasMessage("sink_db Load: the URI is a ClickHouse database, which has no upsert: a"
-                        + " ReplacingMergeTree table removes duplicate rows only when it merges; append into one"
-                        + " instead");
     }
 
     private static SinkDb written(SinkDb options, WriteMode mode) {

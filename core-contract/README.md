@@ -36,7 +36,7 @@ The `core` of a case is the core function that refuses it. `ValidatePipeline` ru
 
 | Core function | What it refuses |
 | --- | --- |
-| `RefuseUnearnedWrite` | a `migrate` into Oracle or Databricks, and an upsert by a `migrate` into ClickHouse |
+| `RefuseUnearnedWrite` | an upsert by a `migrate` into ClickHouse |
 | `parseWaitCondition` | a `wait` without the path, URL or pipeline id of its condition, or with a duration that is not Go's or not positive |
 | `FetchPaginatedResumable` | an offset, cursor or next link pagination without what its strategy needs |
 

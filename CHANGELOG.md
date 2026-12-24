@@ -36,9 +36,10 @@ Every entry names its owner.
 - **The formats and the compression of a `sinkFile`** -- @DarzVadckawy.
   The Javadoc of `SinkFile` said it writes Parquet. Core writes CSV, JSON
   or SQL. Since v0.31.0 it refuses any other format, which it wrote as
-  JSON before, and compresses the file with `gzip`, where it ignored
-  `compress` before. The Javadoc now says so. JVM-ADR-005 now says both
-  SDKs refuse an edge into a source when the pipeline is validated.
+  JSON before. It also compresses the file when `compress` is `gzip`, and
+  refuses any other compression, where it ignored `compress` before. The
+  Javadoc now says so. JVM-ADR-005 now says both SDKs refuse an edge into
+  a source when the pipeline is validated.
 
 - **JVM-ADR-005 on a `sinkApi` body with no `"{{rows}}"`** --
   @DarzVadckawy. It said both SDKs leave such a body to the server. Both
@@ -92,13 +93,14 @@ Every entry names its owner.
   pin. CONTRIBUTING lists it with the other consequences of `main` being
   the default branch.
 
-- **Database writes the server refuses by their URI** -- @DarzVadckawy.
-  `sinkDb` and `migrate` refuse a URI of a database the server does not
-  write to, with its reason: Snowflake, Oracle, Databricks and Redshift,
-  and ClickHouse for an upsert. Before, the builder wrote such a pipeline,
-  and the server refused it on deploy or, for a `migrate` into Oracle,
-  Databricks, or ClickHouse for an upsert, each time the node ran. A
-  connection is not checked, since only the server knows its database.
+- **An upsert into the URI of a ClickHouse database** -- @DarzVadckawy.
+  `sinkDb` and `migrate` refuse it, because ClickHouse has no upsert.
+  Before, the builder wrote such a pipeline, and the server refused it on
+  deploy or, for a `migrate`, each time the node ran. A database the
+  server does not write to yet, such as Snowflake, is left to the server,
+  as both SDKs leave it, so this SDK does not refuse it once the server
+  takes it. A connection is not checked, since only the server knows its
+  database.
 
 - **Item references where the server puts them** -- @DarzVadckawy. A
   mapped `sourceApi` refuses an `${item...}` reference anywhere but the

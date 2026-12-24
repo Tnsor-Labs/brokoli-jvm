@@ -14,7 +14,6 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static dev.brokoli.pipeline.RefusalCase.PAGINATE;
-import static dev.brokoli.pipeline.RefusalCase.VALIDATE;
 import static dev.brokoli.pipeline.RefusalCase.WAIT;
 import static dev.brokoli.pipeline.RefusalCase.WRITE;
 import static dev.brokoli.pipeline.RefusalCase.changed;
@@ -446,30 +445,11 @@ final class CoreRefusals {
 
     private static Stream<RefusalCase> databaseWrites() {
         return Stream.of(
-                sinkDb("Snowflake", "snowflake://account/shop"),
-                sinkDb("Oracle", "oracle://db/shop"),
-                sinkDb("Databricks", "databricks://host/shop"),
-                sinkDb("Redshift", "redshift://db/shop"),
                 text("an upsert by a sink_db into ClickHouse", POSTGRES, "clickhouse://db/shop", uri -> shop(p ->
                         read(p).then(p.sinkDb("Load", SinkDb.options().table("t").uri(uri).upsert("id"))))),
-                migrateInto("Snowflake", VALIDATE, "snowflake://account/shop"),
-                migrateInto("Redshift", VALIDATE, "redshift://db/shop"),
-                migrateInto("Oracle", WRITE, "oracle://db/shop"),
-                migrateInto("Databricks", WRITE, "databricks://host/shop"),
                 text("an upsert by a migrate into ClickHouse", WRITE, POSTGRES, "clickhouse://db/shop",
                         uri -> shop(p -> p.migrate("Copy", Migrate.options().sourceConnId("oltp").query("SELECT 1")
                                 .table("t").targetUri(uri).upsert("id")))));
-    }
-
-    private static RefusalCase sinkDb(String database, String uri) {
-        return text("a write by a sink_db into " + database, POSTGRES, uri, target -> shop(p ->
-                read(p).then(p.sinkDb("Load", SinkDb.options().table("t").uri(target)))));
-    }
-
-    private static RefusalCase migrateInto(String database, String core, String uri) {
-        return text("a write by a migrate into " + database, core, POSTGRES, uri, target -> shop(p ->
-                p.migrate("Copy", Migrate.options().sourceConnId("oltp").query("SELECT 1").table("t")
-                        .targetUri(target))));
     }
 
     private static Stream<RefusalCase> partitions() {
