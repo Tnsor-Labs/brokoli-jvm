@@ -122,11 +122,18 @@ class TaskNodeTest {
     }
 
     @Test
-    void reportsAPipelineThatStartsWithATaskAsCoreV0320Does() {
-        Pipeline p = Pipeline.builder("Scores").project(project).build();
-        p.task(TaskNodeTest.class, "noop");
+    void takesAPipelineThatStartsWithATaskOnlyWhenTheTaskHasNoInputPort() {
+        Pipeline noInput = Pipeline.builder("Scores").project(project).build();
+        NodeRef noop = noInput.task(TaskNodeTest.class, "noop");
+        assertThat(noInput.validate()).isEmpty();
 
-        assertThat(p.validate()).singleElement().asString().startsWith("pipeline Scores has no node to start with");
+        noop.then(noInput.transform("Clean", Transform.options()));
+        assertThat(noInput.validate()).isEmpty();
+
+        Pipeline input = Pipeline.builder("Scores").project(project).build();
+        input.task(TaskNodeTest.class, "score");
+        assertThat(input.validate()).singleElement().asString()
+                .startsWith("pipeline Scores has no node to start with");
     }
 
     @Test

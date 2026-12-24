@@ -154,9 +154,12 @@ Every entry names its owner.
 - **A pipeline that starts with a `code`, `bash` or `wait`** -- @hc12r.
   `Pipeline.validate()` said such a pipeline has no source. Core accepts
   it since v0.32.0, so `validate()` does too, if no edge leads to the
-  node. An older server refuses it when the pipeline is saved. A pipeline
-  that starts with a `task` is still reported, because core v0.32.0
-  refuses it (#125).
+  node. An older server refuses it when the pipeline is saved.
+
+- **A pipeline that starts with a `task`** -- @hc12r. `validate()`
+  reported it. Core accepts it since v0.32.1 when the task's method takes
+  no dataset, so `validate()` does too. A task that takes one and has no
+  edge into it is still reported.
 
 ### Changed
 
