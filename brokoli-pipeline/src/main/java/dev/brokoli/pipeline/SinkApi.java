@@ -12,6 +12,7 @@ import java.util.OptionalInt;
  * <pre>{@code
  * SinkApi.options().url("/events").connId("events_api").batchSize(200)
  * SinkApi.options().url("/events").body(Map.of("source", "brokoli", "events", "{{rows}}"))
+ * SinkApi.options().url("https://api.example.com/${item.region}").map(NodeMap.over(orders).groupBy("region"))
  * }</pre>
  *
  * @param url the URL the rows go to, empty unless set; the server refuses a {@code sink_api} without one
@@ -26,11 +27,12 @@ import java.util.OptionalInt;
  * @param authUser the user the requests authenticate as with HTTP Basic, which only comes with
  *        {@link #authPassword()}
  * @param authPassword the password the requests authenticate with, which only comes with {@link #authUser()}
+ * @param map the collection the node sends its requests once per item of, if set
  * @param node the options every node has
  */
 public record SinkApi(String url, String method, Map<String, String> headers, Optional<Object> body,
         Optional<String> connId, OptionalInt batchSize, Optional<String> authUser, Optional<String> authPassword,
-        NodeOptions node)
+        Optional<NodeMap> map, NodeOptions node)
         implements WithPool<SinkApi> {
 
     private static final String POST = "POST";
@@ -46,6 +48,7 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      * @param batchSize the rows per request, if set
      * @param authUser the Basic user, if set
      * @param authPassword the Basic password, if set
+     * @param map the collection the node sends its requests once per item of, if set
      * @param node the options every node has
      * @throws IllegalArgumentException if the batch size is not positive, or only one of the user and the password
      *         is set
@@ -60,6 +63,7 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
         Objects.requireNonNull(batchSize, "batchSize");
         Objects.requireNonNull(authUser, "authUser");
         Objects.requireNonNull(authPassword, "authPassword");
+        Objects.requireNonNull(map, "map");
         Objects.requireNonNull(node, "node");
         batchSize.ifPresent(size -> {
             if (size <= 0) {
@@ -73,14 +77,14 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
     }
 
     /**
-     * The default options: no URL, {@code POST}, no headers, body, connection, batch size or credentials, and
+     * The default options: no URL, {@code POST}, no headers, body, connection, batch size, credentials or map, and
      * {@link NodeOptions#defaults()}.
      *
      * @return the default options
      */
     public static SinkApi options() {
         return new SinkApi("", POST, Map.of(), Optional.empty(), Optional.empty(), OptionalInt.empty(),
-                Optional.empty(), Optional.empty(), NodeOptions.defaults());
+                Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -91,7 +95,7 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      * @return the new options
      */
     public SinkApi url(String url) {
-        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, node);
+        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, map, node);
     }
 
     /**
@@ -101,7 +105,7 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      * @return the new options
      */
     public SinkApi method(String method) {
-        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, node);
+        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, map, node);
     }
 
     /**
@@ -111,7 +115,7 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      * @return the new options
      */
     public SinkApi headers(Map<String, String> headers) {
-        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, node);
+        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, map, node);
     }
 
     /**
@@ -124,7 +128,7 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      */
     public SinkApi body(Object body) {
         return new SinkApi(url, method, headers, Optional.of(Objects.requireNonNull(body, "body")), connId,
-                batchSize, authUser, authPassword, node);
+                batchSize, authUser, authPassword, map, node);
     }
 
     /**
@@ -136,7 +140,7 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      */
     public SinkApi connId(String connId) {
         return new SinkApi(url, method, headers, body, Optional.of(Objects.requireNonNull(connId, "connId")),
-                batchSize, authUser, authPassword, node);
+                batchSize, authUser, authPassword, map, node);
     }
 
     /**
@@ -147,7 +151,8 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      * @throws IllegalArgumentException if the batch size is not positive
      */
     public SinkApi batchSize(int batchSize) {
-        return new SinkApi(url, method, headers, body, connId, OptionalInt.of(batchSize), authUser, authPassword, node);
+        return new SinkApi(url, method, headers, body, connId, OptionalInt.of(batchSize), authUser, authPassword, map,
+                node);
     }
 
     /**
@@ -160,7 +165,20 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
     public SinkApi basicAuth(String user, String password) {
         return new SinkApi(url, method, headers, body, connId, batchSize,
                 Optional.of(Objects.requireNonNull(user, "user")),
-                Optional.of(Objects.requireNonNull(password, "password")), node);
+                Optional.of(Objects.requireNonNull(password, "password")), map, node);
+    }
+
+    /**
+     * These options with requests per item of a collection, whose rows are the node's input. A request reads the item's
+     * columns as {@code ${item.region}}, only in the path or query of a full URL, a header value or a value of the
+     * body. {@link Pipeline#sinkApi(String, SinkApi)} refuses such a reference in any other place.
+     *
+     * @param map the collection, such as {@code NodeMap.over(orders).groupBy("region")}
+     * @return the new options
+     */
+    public SinkApi map(NodeMap map) {
+        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword,
+                Optional.of(Objects.requireNonNull(map, "map")), node);
     }
 
     /**
@@ -171,6 +189,6 @@ public record SinkApi(String url, String method, Map<String, String> headers, Op
      */
     @Override
     public SinkApi node(NodeOptions node) {
-        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, node);
+        return new SinkApi(url, method, headers, body, connId, batchSize, authUser, authPassword, map, node);
     }
 }

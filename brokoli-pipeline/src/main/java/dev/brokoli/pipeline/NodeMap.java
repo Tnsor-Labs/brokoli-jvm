@@ -10,13 +10,14 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * The collection a {@code code}, {@code source_db}, {@code source_api} or {@code task} node runs once per item of,
- * instead of once over its whole input: each item is one row of another node's output, and runs as its own instance
- * with its own status. Start from the collection:
+ * The collection a {@code code}, {@code source_db}, {@code source_api}, {@code task} or sink node runs once per item
+ * of, instead of once over its whole input: each item is one row of another node's output, and runs as its own
+ * instance with its own status. Start from the collection:
  *
  * <pre>{@code
  * NodeMap.over(customers).key("id").maxParallel(8)
  * NodeMap.zip("customer", customers).and("region", regions).onItemFailure(OnItemFailure.SKIP)
+ * NodeMap.over(orders).groupBy("region", "day")
  * }</pre>
  *
  * <p>A {@code source_db} query and a {@code source_api} request read the item's columns as {@code ${item.id}}; a
@@ -27,36 +28,45 @@ import java.util.stream.Stream;
  * many run at once unless {@link #maxItems(int)} and {@link #maxParallel(int)} say otherwise, up to limits it sets, and
  * refuses a map above them when the pipeline is saved.
  *
+ * <p>A {@code sink_file}, {@code sink_db} or {@code sink_api} writes the rows of its map's collection, in parts. With
+ * {@link #groupBy(String...)}, each distinct value of those columns is an item, which writes all of its rows; without
+ * it, each row is an item. A server older than 0.29.0 refuses a sink with a map when the pipeline is saved.
+ *
  * @param collection the one collection the items come from, unless the collections are zipped
  * @param zipped the zipped collections, in the order given, unless the map is over one collection
  * @param key the item column whose value names the item, so a retry runs the same items; without it, items are
  *        named by position
+ * @param groupBy the columns whose values split a sink's input into items, and name them, which only a sink has;
+ *        empty unless set
  * @param maxItems the most items the node may fan out into, unless empty
  * @param maxParallel how many items run at once, unless empty
  * @param onItemFailure what a failed item does to the node, {@link OnItemFailure#FAIL} on the server unless set
  */
-public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optional<String> key, OptionalInt maxItems,
-        OptionalInt maxParallel, Optional<OnItemFailure> onItemFailure) {
+public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optional<String> key, List<String> groupBy,
+        OptionalInt maxItems, OptionalInt maxParallel, Optional<OnItemFailure> onItemFailure) {
 
     private static final int MIN_COUNT = 1;
 
     /**
-     * Creates the map, with a copy of the zipped collections.
+     * Creates the map, with a copy of the zipped collections and of the columns.
      *
      * @param collection the one collection, if not zipped
      * @param zipped the zipped collections, if not over one collection
      * @param key the item column that names the item, if set
+     * @param groupBy the columns that split a sink's input into items, if any
      * @param maxItems the most items, if set
      * @param maxParallel how many items run at once, if set
      * @param onItemFailure what a failed item does, if set
      * @throws IllegalArgumentException if there is both one collection and zipped collections or neither, two zipped
-     *         collections have the same name, the key is blank, or the max items or the max parallel is less than 1
-     * @throws NullPointerException if a value, or a zipped collection, is {@code null}
+     *         collections have the same name, the key or a column is blank, a column is given twice, there are both a
+     *         key and columns, or the max items or the max parallel is less than 1
+     * @throws NullPointerException if a value, a zipped collection or a column is {@code null}
      */
     public NodeMap {
         Objects.requireNonNull(collection, "collection");
         zipped = List.copyOf(zipped);
         Objects.requireNonNull(key, "key");
+        groupBy = List.copyOf(groupBy);
         Objects.requireNonNull(maxItems, "maxItems");
         Objects.requireNonNull(maxParallel, "maxParallel");
         Objects.requireNonNull(onItemFailure, "onItemFailure");
@@ -74,6 +84,11 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
         key.filter(String::isBlank).ifPresent(blank -> {
             throw new IllegalArgumentException("the item key \"" + blank + "\" is blank");
         });
+        requireColumnsOnce(groupBy);
+        if (key.isPresent() && !groupBy.isEmpty()) {
+            throw new IllegalArgumentException("a map has the key " + key.get() + " or the groupBy columns " + groupBy
+                    + ", not both, because the values of the columns name the items");
+        }
         maxItems.ifPresent(count -> requireAtLeastOne("max items", count));
         maxParallel.ifPresent(count -> requireAtLeastOne("max parallel", count));
     }
@@ -86,7 +101,7 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
      */
     public static NodeMap over(NodeRef collection) {
         return new NodeMap(Optional.of(Objects.requireNonNull(collection, "collection")), List.of(), Optional.empty(),
-                OptionalInt.empty(), OptionalInt.empty(), Optional.empty());
+                List.of(), OptionalInt.empty(), OptionalInt.empty(), Optional.empty());
     }
 
     /**
@@ -98,7 +113,7 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
      */
     public static NodeMap zip(String name, NodeRef collection) {
         return new NodeMap(Optional.empty(), List.of(new Zipped(name, collection)), Optional.empty(),
-                OptionalInt.empty(), OptionalInt.empty(), Optional.empty());
+                List.of(), OptionalInt.empty(), OptionalInt.empty(), Optional.empty());
     }
 
     /**
@@ -117,7 +132,7 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
         }
         List<Zipped> more = new ArrayList<>(zipped);
         more.add(new Zipped(name, collection));
-        return new NodeMap(this.collection, more, key, maxItems, maxParallel, onItemFailure);
+        return new NodeMap(this.collection, more, key, groupBy, maxItems, maxParallel, onItemFailure);
     }
 
     /**
@@ -127,8 +142,26 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
      * @return the new map
      */
     public NodeMap key(String key) {
-        return new NodeMap(collection, zipped, Optional.of(Objects.requireNonNull(key, "key")), maxItems, maxParallel,
-                onItemFailure);
+        return new NodeMap(collection, zipped, Optional.of(Objects.requireNonNull(key, "key")), groupBy, maxItems,
+                maxParallel, onItemFailure);
+    }
+
+    /**
+     * This map with the columns whose values split a sink's input into items: each distinct value, or combination of
+     * values, is one item, which writes all of its rows. The values name the item, so a map has these columns or a
+     * {@link #key(String)}, not both. A row with no value in one of them fails the node. Any other node than a sink
+     * is refused with such a map when it is added to the pipeline.
+     *
+     * @param columns the columns, such as {@code "region"}
+     * @return the new map
+     * @throws IllegalArgumentException if there is no column, a column is blank or given twice, or the map has a key
+     * @throws NullPointerException if a column is {@code null}
+     */
+    public NodeMap groupBy(String... columns) {
+        if (columns.length == 0) {
+            throw new IllegalArgumentException("groupBy needs a column to split the input by");
+        }
+        return new NodeMap(collection, zipped, key, List.of(columns), maxItems, maxParallel, onItemFailure);
     }
 
     /**
@@ -138,7 +171,7 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
      * @return the new map
      */
     public NodeMap maxItems(int maxItems) {
-        return new NodeMap(collection, zipped, key, OptionalInt.of(maxItems), maxParallel, onItemFailure);
+        return new NodeMap(collection, zipped, key, groupBy, OptionalInt.of(maxItems), maxParallel, onItemFailure);
     }
 
     /**
@@ -148,7 +181,7 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
      * @return the new map
      */
     public NodeMap maxParallel(int maxParallel) {
-        return new NodeMap(collection, zipped, key, maxItems, OptionalInt.of(maxParallel), onItemFailure);
+        return new NodeMap(collection, zipped, key, groupBy, maxItems, OptionalInt.of(maxParallel), onItemFailure);
     }
 
     /**
@@ -158,12 +191,24 @@ public record NodeMap(Optional<NodeRef> collection, List<Zipped> zipped, Optiona
      * @return the new map
      */
     public NodeMap onItemFailure(OnItemFailure onItemFailure) {
-        return new NodeMap(collection, zipped, key, maxItems, maxParallel,
+        return new NodeMap(collection, zipped, key, groupBy, maxItems, maxParallel,
                 Optional.of(Objects.requireNonNull(onItemFailure, "onItemFailure")));
     }
 
     List<NodeRef> collections() {
         return Stream.concat(collection.stream(), zipped.stream().map(Zipped::collection)).toList();
+    }
+
+    private static void requireColumnsOnce(List<String> columns) {
+        Set<String> given = new HashSet<>();
+        for (String column : columns) {
+            if (column.isBlank()) {
+                throw new IllegalArgumentException("the groupBy column \"" + column + "\" is blank");
+            }
+            if (!given.add(column)) {
+                throw new IllegalArgumentException("the groupBy columns have " + column + " twice");
+            }
+        }
     }
 
     private static void requireAtLeastOne(String setting, int count) {

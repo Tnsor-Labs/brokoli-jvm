@@ -125,17 +125,24 @@ public final class Pipeline {
      * Adds a {@code source_file} node, which reads a file.
      *
      * @param name the node's name, such as {@code "Read"}
-     * @param options the file to read, its format and the node's options
+     * @param options the file to read, its format, what happens to it after the run and the node's options
      * @return the node
-     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws PipelineException if the options pick a file and the path ends in a slash or has a wildcard in a
+     *         directory, or the file moves to the directory it is read from or moves in a group, which the server
+     *         refuses, or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef sourceFile(String name, SourceFile options) {
+        Objects.requireNonNull(name, "name");
+        SourceFileRules.requireReadable(name, options, Optional.ofNullable(openGroups.peek()));
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.PATH, options.path());
         config.put(IrFields.FORMAT, options.format());
         writeSchema(config, options.schema());
         options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
+        options.pick().ifPresent(pick -> config.put(IrFields.PICK, pick.irValue()));
+        options.afterRead().ifPresent(afterRead -> config.putObject(IrFields.AFTER_READ)
+                .put(IrFields.MOVE_TO, afterRead.moveTo()));
         options.node().writeRetriesAndTimeout(config);
         options.node().writePool(config);
         return dataset(add(IrFields.SOURCE_FILE, name, config, null, List.of(), options.node()), options.schema());
@@ -172,12 +179,16 @@ public final class Pipeline {
     }
 
     /**
-     * Adds a {@code sink_file} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one.
+     * Adds a {@code sink_file} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one, and so does a map.
      *
      * @param name the node's name, such as {@code "Write"}
-     * @param options the file to write, its format and the node's options
+     * @param options the file to write, its format, the map and the node's options
      * @return the node
-     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws PipelineException if an option has an {@code ${item...}} reference and the options have no map; the
+     *         options have a map and the path has no such reference, or another option has one, which the server
+     *         refuses, or the map zips collections, or its collection belongs to another pipeline, is a condition that
+     *         routes branches, or is a sink, a notify or a migrate, which the server refuses an edge from; or the node
+     *         key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkFile(String name, SinkFile options) {
@@ -189,11 +200,12 @@ public final class Pipeline {
      *
      * @param name the node's name, such as {@code "Write"}
      * @param input the node whose output it writes
-     * @param options the file to write, its format and the node's options
+     * @param options the file to write, its format, the map and the node's options
      * @return the node
-     * @throws PipelineException if the input belongs to another pipeline, is a condition that routes branches, or is a
-     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException as {@link #sinkFile(String, SinkFile)} throws it; if the input belongs to another
+     *         pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the server
+     *         refuses an edge from; or if the options have a map over another node than the input, whose rows the
+     *         server would not write
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkFile(String name, NodeRef input, SinkFile options) {
@@ -325,13 +337,17 @@ public final class Pipeline {
     }
 
     /**
-     * Adds a {@code sink_db} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one.
+     * Adds a {@code sink_db} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one, and so does a map.
      *
      * @param name the node's name, such as {@code "Load"}
-     * @param options the table, how it is written, the database and the node's options
+     * @param options the table, how it is written, the database, the map and the node's options
      * @return the node
      * @throws PipelineException if the URI is of a ClickHouse database and the mode is an upsert, which ClickHouse
-     *         does not have; or the node key is the id of another node of the pipeline
+     *         does not have; an option has an {@code ${item...}} reference, which a {@code sink_db} does not take; the
+     *         options have a map and are not an upsert, or create or truncate the table, which the server refuses, or
+     *         the map zips collections, or its collection belongs to another pipeline, is a condition that routes
+     *         branches, or is a sink, a notify or a migrate, which the server refuses an edge from; or the node key is
+     *         the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkDb(String name, SinkDb options) {
@@ -343,12 +359,12 @@ public final class Pipeline {
      *
      * @param name the node's name, such as {@code "Load"}
      * @param input the node whose output it writes
-     * @param options the table, how it is written, the database and the node's options
+     * @param options the table, how it is written, the database, the map and the node's options
      * @return the node
-     * @throws PipelineException if the URI is of a ClickHouse database and the mode is an upsert, which ClickHouse
-     *         does not have; the input belongs to another pipeline, is a condition that routes branches, or is a
-     *         sink, a notify or a migrate, which the server refuses an edge from; or the node key is the id of
-     *         another node of the pipeline
+     * @throws PipelineException as {@link #sinkDb(String, SinkDb)} throws it; if the input belongs to another
+     *         pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the server
+     *         refuses an edge from; or if the options have a map over another node than the input, whose rows the
+     *         server would not write
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkDb(String name, NodeRef input, SinkDb options) {
@@ -398,13 +414,17 @@ public final class Pipeline {
     }
 
     /**
-     * Adds a {@code sink_api} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one.
+     * Adds a {@code sink_api} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one, and so does a map.
      *
      * @param name the node's name, such as {@code "Push"}
-     * @param options the endpoint, how the rows are sent and the node's options
+     * @param options the endpoint, how the rows are sent, the map and the node's options
      * @return the node
      * @throws PipelineException if the body has a value with no JSON form, or no value {@code "{{rows}}"}, which the
-     *         server refuses, or the node key is the id of another node of the pipeline
+     *         server refuses; an option has an {@code ${item...}} reference and the options have no map; the options
+     *         have a map and such a reference anywhere but the path or query of a full URL, a header value or a value
+     *         of the body, which the server refuses, or the map zips collections, or its collection belongs to another
+     *         pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the server
+     *         refuses an edge from; or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkApi(String name, SinkApi options) {
@@ -416,12 +436,12 @@ public final class Pipeline {
      *
      * @param name the node's name, such as {@code "Push"}
      * @param input the node whose output it sends
-     * @param options the endpoint, how the rows are sent and the node's options
+     * @param options the endpoint, how the rows are sent, the map and the node's options
      * @return the node
-     * @throws PipelineException if the body has a value with no JSON form, or no value {@code "{{rows}}"}, which the
-     *         server refuses, the input belongs to another pipeline, is a condition that routes branches, or is a
-     *         sink, a notify or a migrate, which the server refuses an edge from, or the node key is the id of another
-     *         node of the pipeline
+     * @throws PipelineException as {@link #sinkApi(String, SinkApi)} throws it; if the input belongs to another
+     *         pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the server
+     *         refuses an edge from; or if the options have a map over another node than the input, whose rows the
+     *         server would not write
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkApi(String name, NodeRef input, SinkApi options) {
@@ -950,6 +970,7 @@ public final class Pipeline {
     }
 
     private NodeRef sinkFile(String name, List<NodeRef> inputs, SinkFile options) {
+        Objects.requireNonNull(name, "name");
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.PATH, options.path());
         config.put(IrFields.FORMAT, options.format());
@@ -957,7 +978,9 @@ public final class Pipeline {
         options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
         options.node().writeRetriesAndTimeout(config);
         options.node().writePool(config);
-        return new NodeRef(add(IrFields.SINK_FILE, name, config, null, inputs, options.node()), this);
+        SinkMapRules.requireWritable(IrFields.SINK_FILE, name, config, inputs, options.map());
+        List<NodeRef> from = MapRules.withCollections(inputs, config, options.map());
+        return new NodeRef(add(IrFields.SINK_FILE, name, config, null, from, options.node()), this);
     }
 
     private NodeRef bash(String name, List<NodeRef> inputs, Bash options) {
@@ -1000,7 +1023,9 @@ public final class Pipeline {
         options.createTable().ifPresent(createTable -> config.put(IrFields.CREATE_TABLE, createTable));
         options.tableEngine().ifPresent(engine -> config.put(IrFields.TABLE_ENGINE, engine));
         options.node().writePool(config);
-        return new NodeRef(add(IrFields.SINK_DB, name, config, null, inputs, options.node()), this);
+        SinkMapRules.requireWritable(IrFields.SINK_DB, name, config, inputs, options.map());
+        List<NodeRef> from = MapRules.withCollections(inputs, config, options.map());
+        return new NodeRef(add(IrFields.SINK_DB, name, config, null, from, options.node()), this);
     }
 
     private NodeRef sinkApi(String name, List<NodeRef> inputs, SinkApi options) {
@@ -1017,7 +1042,9 @@ public final class Pipeline {
         options.authPassword().ifPresent(password -> config.put(IrFields.AUTH_PASSWORD, password));
         options.node().writeRetriesAndTimeout(config);
         options.node().writePool(config);
-        return new NodeRef(add(IrFields.SINK_API, name, config, null, inputs, options.node()), this);
+        SinkMapRules.requireWritable(IrFields.SINK_API, name, config, inputs, options.map());
+        List<NodeRef> from = MapRules.withCollections(inputs, config, options.map());
+        return new NodeRef(add(IrFields.SINK_API, name, config, null, from, options.node()), this);
     }
 
     private NodeRef code(String name, List<NodeRef> inputs, Code options) {
@@ -1140,6 +1167,7 @@ public final class Pipeline {
     private String add(String type, String nodeName, ObjectNode config, JsonNode nodeInterface,
             List<NodeRef> inputs, NodeOptions options) {
         Objects.requireNonNull(nodeName, "name");
+        SinkMapRules.requireGroupedSink(type, nodeName, config);
         inputs.forEach(this::requireOwn);
         String id = options.nodeKey().map(this::requireFreeKey)
                 .orElseGet(() -> NodeIds.base(nodeName) + SEPARATOR + nextCounter(nodeName));

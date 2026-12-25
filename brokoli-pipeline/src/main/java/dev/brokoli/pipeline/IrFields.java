@@ -173,8 +173,12 @@ final class IrFields {
     static final String MAP = "map";
     static final String OVER = "over";
     static final String KEY = "key";
+    static final String GROUP_BY = "group_by";
     static final String MAX_ITEMS = "max_items";
     static final String ON_ITEM_FAILURE = "on_item_failure";
+    static final String PICK = "pick";
+    static final String AFTER_READ = "after_read";
+    static final String MOVE_TO = "move_to";
     static final String INPUTS = "inputs";
     static final String VALUE = "value";
 

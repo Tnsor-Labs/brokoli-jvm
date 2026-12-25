@@ -20,11 +20,12 @@ import java.util.Optional;
  * @param truncate whether an overwrite clears the table with {@code TRUNCATE} instead of {@code DELETE}, if set
  * @param createTable whether the server creates the table from the input's columns when it does not exist, if set
  * @param tableEngine the engine of a table the server creates on ClickHouse, if set
+ * @param map the collection the node upserts once per item of, if set
  * @param node the options every node has
  */
 public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Optional<String> connId,
         Optional<String> uri, Optional<Boolean> truncate, Optional<Boolean> createTable, Optional<String> tableEngine,
-        NodeOptions node) implements WithPool<SinkDb> {
+        Optional<NodeMap> map, NodeOptions node) implements WithPool<SinkDb> {
 
     /**
      * Creates the options, with a copy of the key columns.
@@ -37,6 +38,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @param truncate whether an overwrite truncates, if set
      * @param createTable whether the server creates the table, if set
      * @param tableEngine the engine of a created ClickHouse table, if set
+     * @param map the collection the node upserts once per item of, if set
      * @param node the options every node has
      * @throws IllegalArgumentException if the mode is an upsert with no key columns, or another mode with key
      *         columns
@@ -51,6 +53,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
         Objects.requireNonNull(truncate, "truncate");
         Objects.requireNonNull(createTable, "createTable");
         Objects.requireNonNull(tableEngine, "tableEngine");
+        Objects.requireNonNull(map, "map");
         Objects.requireNonNull(node, "node");
         if (mode == WriteMode.UPSERT && keyColumns.isEmpty()) {
             throw new IllegalArgumentException("an upsert needs the key columns it matches rows on; give them with"
@@ -63,14 +66,14 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
     }
 
     /**
-     * The default options: no table, {@link WriteMode#APPEND}, no connection or URI, and
+     * The default options: no table, {@link WriteMode#APPEND}, no connection, URI or map, and
      * {@link NodeOptions#defaults()}.
      *
      * @return the default options
      */
     public static SinkDb options() {
         return new SinkDb("", WriteMode.APPEND, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), NodeOptions.defaults());
+                Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -80,7 +83,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @return the new options
      */
     public SinkDb table(String table) {
-        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, node);
+        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, map, node);
     }
 
     /**
@@ -96,7 +99,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
             throw new IllegalArgumentException("an upsert needs the key columns it matches rows on; give them with"
                     + " upsert(\"id\") instead of mode(WriteMode.UPSERT)");
         }
-        return new SinkDb(table, mode, List.of(), connId, uri, truncate, createTable, tableEngine, node);
+        return new SinkDb(table, mode, List.of(), connId, uri, truncate, createTable, tableEngine, map, node);
     }
 
     /**
@@ -110,7 +113,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb upsert(String... keyColumns) {
         return new SinkDb(table, WriteMode.UPSERT, List.of(keyColumns), connId, uri, truncate, createTable,
-                tableEngine, node);
+                tableEngine, map, node);
     }
 
     /**
@@ -121,7 +124,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb connId(String connId) {
         return new SinkDb(table, mode, keyColumns, Optional.of(Objects.requireNonNull(connId, "connId")), uri,
-                truncate, createTable, tableEngine, node);
+                truncate, createTable, tableEngine, map, node);
     }
 
     /**
@@ -135,7 +138,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb uri(String uri) {
         return new SinkDb(table, mode, keyColumns, connId, Optional.of(Objects.requireNonNull(uri, "uri")),
-                truncate, createTable, tableEngine, node);
+                truncate, createTable, tableEngine, map, node);
     }
 
     /**
@@ -147,7 +150,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb truncate(boolean truncate) {
         return new SinkDb(table, mode, keyColumns, connId, uri, Optional.of(truncate), createTable, tableEngine,
-                node);
+                map, node);
     }
 
     /**
@@ -158,7 +161,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb createTable(boolean createTable) {
         return new SinkDb(table, mode, keyColumns, connId, uri, truncate, Optional.of(createTable), tableEngine,
-                node);
+                map, node);
     }
 
     /**
@@ -169,7 +172,21 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb tableEngine(String tableEngine) {
         return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable,
-                Optional.of(Objects.requireNonNull(tableEngine, "tableEngine")), node);
+                Optional.of(Objects.requireNonNull(tableEngine, "tableEngine")), map, node);
+    }
+
+    /**
+     * These options with an upsert per item of a collection, whose rows are the node's input. The items commit one by
+     * one, so {@link Pipeline#sinkDb(String, SinkDb)} refuses any other mode, which a resumed run would write twice,
+     * and a sink that creates or truncates the table, or has an {@code ${item...}} reference in any option. The node
+     * fails when two items have a row with the same key columns.
+     *
+     * @param map the collection, such as {@code NodeMap.over(orders).groupBy("region")}
+     * @return the new options
+     */
+    public SinkDb map(NodeMap map) {
+        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine,
+                Optional.of(Objects.requireNonNull(map, "map")), node);
     }
 
     /**
@@ -180,6 +197,6 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     @Override
     public SinkDb node(NodeOptions node) {
-        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, node);
+        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, map, node);
     }
 }

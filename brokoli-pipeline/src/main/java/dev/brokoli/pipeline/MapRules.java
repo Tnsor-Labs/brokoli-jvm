@@ -56,11 +56,19 @@ final class MapRules {
     static void requireRequestMapped(String name, JsonNode config, Optional<NodeMap> map) {
         String node = IrFields.SOURCE_API + " " + name + ": ";
         if (map.isEmpty()) {
-            firstItemReference(config, "").ifPresent(path -> {
-                throw new PipelineException(node + path + " has an ${item...} reference" + MAP_IT);
-            });
-            return;
+            requireNoItemReference(node, config);
+        } else {
+            requireItemPositions(node, config);
         }
+    }
+
+    static void requireNoItemReference(String node, JsonNode config) {
+        firstItemReference(config, "").ifPresent(path -> {
+            throw new PipelineException(node + path + " has an ${item...} reference" + MAP_IT);
+        });
+    }
+
+    static void requireItemPositions(String node, JsonNode config) {
         for (Map.Entry<String, JsonNode> property : sorted(config)) {
             itemPositionError(property.getKey(), property.getValue()).ifPresent(error -> {
                 throw new PipelineException(node + error);
@@ -73,7 +81,7 @@ final class MapRules {
             case IrFields.MAP -> Optional.empty();
             case IrFields.URL -> urlItemPositionError(value.asString(""));
             case IrFields.HEADERS, IrFields.PARAMS -> nameItemPositionError(key, value);
-            case IrFields.BODY -> bodyItemPositionError(value);
+            case IrFields.BODY, IrFields.BODY_TEMPLATE -> bodyItemPositionError(key, value);
             default -> firstItemReference(value, key).map(path -> path + " has an ${item...} reference, but item"
                     + " values can only be in the url's path or query, a headers or params value, or a JSON body");
         };
@@ -113,12 +121,12 @@ final class MapRules {
                         + " be a value");
     }
 
-    private static Optional<String> bodyItemPositionError(JsonNode body) {
+    private static Optional<String> bodyItemPositionError(String key, JsonNode body) {
         if (body.isString() && hasItemReference(body.stringValue())) {
             return Optional.of("the body is text, and an item value cannot be put safely in text whose format the"
                     + " server does not know; give the body as a JSON object or array");
         }
-        return fieldNameItemReference(body, IrFields.BODY).map(path -> "an item value cannot name a field, as in "
+        return fieldNameItemReference(body, key).map(path -> "an item value cannot name a field, as in "
                 + path + "; it can only be a value");
     }
 
@@ -152,7 +160,7 @@ final class MapRules {
         return properties;
     }
 
-    private static boolean hasItemReference(String text) {
+    static boolean hasItemReference(String text) {
         return ITEM_REFERENCE.matcher(text).find();
     }
 
@@ -190,7 +198,7 @@ final class MapRules {
         }
     }
 
-    private static Optional<String> firstItemReference(JsonNode value, String path) {
+    static Optional<String> firstItemReference(JsonNode value, String path) {
         if (value.isString()) {
             return hasItemReference(value.stringValue()) ? Optional.of(path) : Optional.empty();
         }
@@ -225,6 +233,11 @@ final class MapRules {
             map.zipped().forEach(zipped -> over.put(zipped.name(), zipped.collection().nodeId()));
         }
         map.key().ifPresent(key -> json.put(IrFields.KEY, key));
+        if (map.groupBy().size() == 1) {
+            json.put(IrFields.GROUP_BY, map.groupBy().get(0));
+        } else if (!map.groupBy().isEmpty()) {
+            map.groupBy().forEach(json.putArray(IrFields.GROUP_BY)::add);
+        }
         map.maxItems().ifPresent(count -> json.put(IrFields.MAX_ITEMS, count));
         map.maxParallel().ifPresent(count -> json.put(IrFields.MAX_PARALLEL, count));
         map.onItemFailure().ifPresent(policy -> json.put(IrFields.ON_ITEM_FAILURE, policy.irValue()));

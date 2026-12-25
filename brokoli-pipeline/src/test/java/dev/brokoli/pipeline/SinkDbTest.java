@@ -80,7 +80,8 @@ class SinkDbTest {
     @Test
     void refusesKeyColumnsForAModeThatIsNotAnUpsert() {
         assertThatThrownBy(() -> new SinkDb("orders", WriteMode.APPEND, List.of("id"), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults()))
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                NodeOptions.defaults()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("the key columns [id] are only written for an upsert, but the mode is append");
     }

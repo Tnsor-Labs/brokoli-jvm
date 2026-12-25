@@ -44,6 +44,7 @@ class PythonReferenceTest {
                 Arguments.of("api", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::api),
                 Arguments.of("node_map", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::nodeMap),
                 Arguments.of("group", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::group),
+                Arguments.of("files_and_sinks", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::filesAndSinks),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -299,6 +300,27 @@ class PythonReferenceTest {
                 .collect(Collect.LIST), g -> g.code("Load",
                         Code.python("output_data = {'columns': ['part'], 'rows': rows}")));
         p.sinkDb("Sink two", perPart, SinkDb.options().table("all_parts").connId("warehouse"));
+        return p;
+    }
+
+    private static Pipeline filesAndSinks() {
+        Pipeline p = Pipeline.builder("Files and sinks").pipelineId("files-and-sinks").build();
+        DatasetRef orders = p.sourceFile("Orders", SourceFile.options()
+                .path("inbound/orders_*.csv")
+                .connId("partner")
+                .pick(FilePick.NEWEST)
+                .afterRead(AfterRead.moveTo("archive/")));
+        p.sinkFile("Per day", orders, SinkFile.options()
+                .path("orders/${item.region}/${item.day}.csv")
+                .map(NodeMap.over(orders).groupBy("region", "day").maxParallel(8)));
+        p.sinkApi("Per region", orders, SinkApi.options()
+                .url("https://api.example.com/${item.region}")
+                .map(NodeMap.over(orders).groupBy("region")));
+        p.sinkDb("Upsert", orders, SinkDb.options()
+                .table("orders")
+                .connId("db")
+                .upsert("id")
+                .map(NodeMap.over(orders).key("id")));
         return p;
     }
 

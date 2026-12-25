@@ -260,6 +260,19 @@ class NodeMapTest {
         assertThat(Code.python("output_data = rows").map(map).pythonPath("/usr/bin/python3").maxMemoryMb(256)
                 .maxCpuTime(Duration.ofSeconds(30)).retries(1).map()).contains(map);
         assertThat(Code.typescript("output_data = rows").map(map).nodePath("/usr/bin/node").map()).contains(map);
+        assertThat(SinkFile.options().map(map).path("/out.csv").format("json").compress("gzip").connId("lake")
+                .retries(1).map()).contains(map);
+        assertThat(SinkApi.options().map(map).url("https://api.example.com").method("PUT")
+                .headers(Map.of("Accept", "application/json")).body("{{rows}}").connId("api").batchSize(5)
+                .basicAuth("user", "password").retries(1).map()).contains(map);
+        assertThat(SinkDb.options().map(map).table("t").mode(WriteMode.OVERWRITE).upsert("id").connId("shop")
+                .uri("postgres://db/shop").truncate(false).createTable(false).tableEngine("MergeTree").retries(1)
+                .map()).contains(map);
+        NodeMap grouped = NodeMap.over(customers(p)).groupBy("region", "day");
+        assertThat(grouped.maxItems(5).maxParallel(2).onItemFailure(OnItemFailure.SKIP).groupBy())
+                .containsExactly("region", "day");
+        assertThat(NodeMap.zip("a", customers(p)).groupBy("region").and("b", customers(p)).groupBy())
+                .containsExactly("region");
     }
 
     @Test
@@ -268,11 +281,11 @@ class NodeMapTest {
         DatasetRef customers = customers(p);
 
         assertThatThrownBy(() -> new NodeMap(Optional.of(customers), List.of(new NodeMap.Zipped("c", customers)),
-                Optional.empty(), OptionalInt.empty(), OptionalInt.empty(), Optional.empty()))
+                Optional.empty(), List.of(), OptionalInt.empty(), OptionalInt.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a map runs over one collection or over zipped collections, not both");
-        assertThatThrownBy(() -> new NodeMap(Optional.empty(), List.of(), Optional.empty(), OptionalInt.empty(),
-                OptionalInt.empty(), Optional.empty()))
+        assertThatThrownBy(() -> new NodeMap(Optional.empty(), List.of(), Optional.empty(), List.of(),
+                OptionalInt.empty(), OptionalInt.empty(), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("a map needs the collection its items come from");
         assertThatThrownBy(() -> NodeMap.zip("", customers))
@@ -288,6 +301,23 @@ class NodeMapTest {
         assertThatThrownBy(() -> NodeMap.over(customers).key(" "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("the item key \" \" is blank");
+        assertThatThrownBy(() -> NodeMap.over(customers).groupBy(new String[0]))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("groupBy needs a column to split the input by");
+        assertThatThrownBy(() -> NodeMap.over(customers).groupBy("region", " "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("the groupBy column \" \" is blank");
+        assertThatThrownBy(() -> NodeMap.over(customers).groupBy("region", "day", "region"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("the groupBy columns have region twice");
+        String both = "a map has the key id or the groupBy columns [region], not both, because the values of the"
+                + " columns name the items";
+        assertThatThrownBy(() -> NodeMap.over(customers).key("id").groupBy("region"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(both);
+        assertThatThrownBy(() -> NodeMap.over(customers).groupBy("region").key("id"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(both);
         for (int count : new int[] {0, -1}) {
             assertThatThrownBy(() -> NodeMap.over(customers).maxItems(count))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -318,6 +348,8 @@ class NodeMapTest {
         assertThatThrownBy(() -> NodeMap.over(customers).key(null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("key");
+        assertThatThrownBy(() -> NodeMap.over(customers).groupBy("region", null))
+                .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> NodeMap.over(customers).onItemFailure(null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("onItemFailure");

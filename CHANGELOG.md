@@ -169,12 +169,25 @@ Every entry names its owner.
 
 ### Added
 
+- **The newest file, moving it after the read, and sinks that run once per
+  item** -- @DarzVadckawy. `SourceFile.pick(FilePick.NEWEST)` makes the
+  file name in the path a pattern and reads the file modified last among
+  those that match. `SourceFile.afterRead(AfterRead.moveTo("archive/"))`
+  moves the file once every node of the run has succeeded. `SinkFile`,
+  `SinkDb` and `SinkApi` take a `map`, and `NodeMap.groupBy("region")`
+  makes one item of each value of a column: one file, upsert or request
+  per region. What core refuses for them is refused while the pipeline is
+  built, and so is a mapped sink with another input than the node its map
+  is over, whose rows core would not write. An `${item...}` reference in a
+  sink without a map is now refused too, as core does. All of it needs core
+  v0.29.0: an older server refuses a mapped sink, and does not read the
+  pick and the move.
+
 - **The Python reference for files and mapped sinks** -- @DarzVadckawy.
   `python-reference/` now has the `files_and_sinks` pipeline, with the
   rendering and digest the Python SDK gives it: a `source_file` with a
   `pick` and an `after_read`, and a `map` on each of the three sinks. It
-  pins brokoli-sdk 0.13.0. No other rendering changed. The builder cannot
-  write these options yet (#110).
+  pins brokoli-sdk 0.13.0. No other rendering changed.
 
 - **A check of the refusals copied from core** -- @DarzVadckawy. The
   builder refuses many pipelines core refuses, and each rule is copied by
