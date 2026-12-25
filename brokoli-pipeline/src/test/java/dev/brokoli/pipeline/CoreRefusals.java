@@ -37,7 +37,7 @@ final class CoreRefusals {
 
     static List<RefusalCase> all(TaskProject project) {
         return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), maps(),
-                        mappedSinks(), files(), mappedTasks(project), groups(), configs(), schemas(), databaseWrites(),
+                        mappedSinks(), files(), tasks(project), groups(), configs(), schemas(), databaseWrites(),
                         partitions(), waits(), paginations())
                 .flatMap(Function.identity())
                 .toList();
@@ -392,11 +392,21 @@ final class CoreRefusals {
         });
     }
 
-    private static Stream<RefusalCase> mappedTasks(TaskProject project) {
+    private static Stream<RefusalCase> tasks(TaskProject project) {
         return Stream.of(
+                changed("a task with an input port that no edge leads to", () -> firstTask(project, "emit"),
+                        ir -> ((ObjectNode) node(ir, "emit_1").path("interface")).putObject("inputs")
+                                .putObject("input").putObject("value").put("kind", "dataset"),
+                        () -> firstTask(project, "score")),
                 changed("a mapped task with an artifact output and no input port", () -> mappedTask(project, "report"),
                         ir -> ((ObjectNode) node(ir, "report_1").path("interface")).putObject("inputs"),
                         () -> mappedTask(project, "emit")));
+    }
+
+    private static Pipeline firstTask(TaskProject project, String method) {
+        Pipeline p = Pipeline.builder("Shop").project(project).build();
+        p.task(MappedTaskTest.class, method);
+        return p;
     }
 
     private static Pipeline mappedTask(TaskProject project, String method) {

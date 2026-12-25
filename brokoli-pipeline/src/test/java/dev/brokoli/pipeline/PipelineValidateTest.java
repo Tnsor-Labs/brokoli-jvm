@@ -11,7 +11,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PipelineValidateTest {
 
     private static final String NO_START = "pipeline Shop has no node to start with, such as a source, a dbt, a"
-            + " migrate, or a code, bash or wait that no edge leads to, and the server refuses a pipeline without one";
+            + " migrate, a task with no input port, or a code, bash or wait that no edge leads to, and the server refuses a"
+            + " pipeline without one";
     private static final String NO_EDGE = " has no edge, and the server refuses a node with no edge in a pipeline of"
             + " more than one node, a migrate excepted";
 
