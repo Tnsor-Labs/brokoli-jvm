@@ -209,6 +209,25 @@ final class CoreRefusals {
                         () -> joined(users, orders, onIds.collisionPolicy(CollisionPolicy.ALIAS))),
                 text("a join with a blank alias", "o", " ",
                         alias -> joined(users, orders, onIds.rightAlias(alias))),
+                edge("a join with three inputs",
+                        () -> shop(p -> {
+                            orders(p).then(log(p));
+                            p.join("Merge", read(p), customers(p, "Others"), onIds);
+                        }),
+                        "orders_1", "merge_1",
+                        () -> shop(p -> orders(p).then(p.join("Merge", read(p), customers(p, "Others"), onIds)))),
+                changed("a join of a node with itself",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            DatasetRef orderRows = orders(p);
+                            orderRows.then(log(p));
+                            p.join("Merge", read, orderRows, onIds);
+                        }),
+                        ir -> ((ArrayNode) ir.path("edges")).remove(2),
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            p.join("Merge", read, read, onIds);
+                        })),
                 changed("a union of one input",
                         () -> shop(p -> {
                             DatasetRef read = read(p);
@@ -530,6 +549,25 @@ final class CoreRefusals {
                             partial.remove("rules");
                             return gated(partial);
                         }),
+                edge("a contract_gate with two inputs",
+                        () -> shop(p -> {
+                            orders(p).then(log(p));
+                            p.contractGate("Check", read(p), ContractGate.options().contract(contract()));
+                        }),
+                        "orders_1", "check_1",
+                        () -> shop(p -> orders(p).then(
+                                p.contractGate("Check", read(p), ContractGate.options().contract(contract()))))),
+                changed("a contract_gate with no input",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            read.then(p.transform("Clean", CLEAN));
+                            p.contractGate("Check", read, ContractGate.options().contract(contract())).then(log(p));
+                        }),
+                        ir -> ((ArrayNode) ir.path("edges")).remove(1),
+                        () -> shop(p -> {
+                            read(p).then(p.transform("Clean", CLEAN));
+                            p.contractGate("Check", ContractGate.options().contract(contract())).then(log(p));
+                        })),
                 changed("a rename rule with no mapping", () -> cleaned(RENAME),
                         ir -> ((ObjectNode) config(ir, "clean_1").path("rules").get(0)).remove("mapping"),
                         () -> cleaned(Map.of("type", "rename"))),

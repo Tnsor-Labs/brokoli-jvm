@@ -126,8 +126,8 @@ class ApplyPipelinesTest {
 
         assertThatThrownBy(() -> others.then(applied))
                 .isInstanceOf(PipelineException.class)
-                .hasMessage("the server refuses the edge others_1 -> apply_1: node apply_1 (type apply_pipelines) has"
-                        + " exactly one input, and definitions_1 is it");
+                .hasMessage("the edge others_1 -> apply_1 is one too many: node apply_1 (type apply_pipelines) takes"
+                        + " exactly 1 input, and it already has definitions_1");
         assertThatThrownBy(() -> gate.when(applied))
                 .isInstanceOf(PipelineException.class)
                 .hasMessageStartingWith("condition branch target apply_1 already has an input from definitions_1");

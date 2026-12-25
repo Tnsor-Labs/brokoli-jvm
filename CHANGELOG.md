@@ -161,6 +161,14 @@ Every entry names its owner.
   no dataset, so `validate()` does too. A task that takes one and has no
   edge into it is still reported.
 
+- **A `join` or `contract_gate` with a wrong number of inputs** --
+  @DarzVadckawy. The builder wrote a `join` with a third input, a `join`
+  of a node with itself and a `contract_gate` with a second input, and
+  the server refused the pipeline when it was saved. In a group the
+  server saved it, and the run ignored the extra input. The call that
+  draws the extra edge is now refused, and `validate()` reports a
+  `contract_gate` with no input.
+
 ### Changed
 
 - **`CORE_REF` is now core v0.32.1** -- @hc12r. The vendored IR 2.3

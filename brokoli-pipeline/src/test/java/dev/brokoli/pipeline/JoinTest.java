@@ -94,6 +94,57 @@ class JoinTest {
                 .hasMessage("a join node runs in no pool, but its options have the pool compute");
     }
 
+    @Test
+    void refusesAThirdInputAndTakesTheSameOneTwice() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef users = p.sourceDb("Users", SourceDb.options().query("SELECT * FROM users"));
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+        DatasetRef others = p.sourceDb("Others", SourceDb.options().query("SELECT * FROM others"));
+        ConditionRef gate = p.conditionNode("Any", others, Condition.options().expression("row_count > 0"));
+        DatasetRef joined = p.join("Enrich", users, orders, Join.options().on("id"));
+        String before = p.toJson();
+
+        assertThatThrownBy(() -> others.then(joined))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("the edge others_1 -> enrich_1 is one too many: node enrich_1 (type join) takes exactly 2"
+                        + " inputs, and it already has users_1 and orders_1");
+        assertThatThrownBy(() -> gate.when(joined))
+                .isInstanceOf(PipelineException.class)
+                .hasMessageStartingWith("condition branch target enrich_1 already has an input from orders_1, users_1");
+        users.then(joined);
+        orders.then(joined);
+        assertThat(p.toJson()).isEqualTo(before);
+    }
+
+    @Test
+    void refusesOneNodeAsBothInputsAndLeavesThePipelineAsItWas() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef users = p.sourceDb("Users", SourceDb.options().query("SELECT * FROM users"));
+        String before = p.toJson();
+
+        assertThatThrownBy(() -> p.join("Managers", users, users, Join.options().on("manager_id", "id")))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("join Managers reads only users_1; core runs a join of exactly two different inputs, so"
+                        + " give one side its own node that reads the same rows");
+        assertThat(p.toJson()).isEqualTo(before);
+    }
+
+    @Test
+    void refusesAThirdInputInAGroupToo() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef shops = p.sourceDb("Shops", SourceDb.options().query("SELECT * FROM shops"));
+
+        assertThatThrownBy(() -> p.group("Per shop", Group.options(NodeMap.over(shops)), g -> {
+            NodeRef read = g.code("Read", Code.python("output_data = rows"));
+            NodeRef left = read.then(g.code("Left", Code.python("output_data = rows")));
+            NodeRef right = read.then(g.code("Right", Code.python("output_data = rows")));
+            read.then(g.join("Merge", left, right, Join.options().on("id")));
+        }))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("the edge read_1 -> merge_1 is one too many: node merge_1 (type join) takes exactly 2"
+                        + " inputs, and it already has left_1 and right_1");
+    }
+
     private static JsonNode config(Join options) {
         Pipeline p = Pipeline.builder("Shop").build();
         DatasetRef left = p.sourceDb("Left", SourceDb.options().query("SELECT 1"));

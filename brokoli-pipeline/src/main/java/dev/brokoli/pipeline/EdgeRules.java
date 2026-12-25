@@ -13,6 +13,8 @@ final class EdgeRules {
 
     private static final Set<String> NO_OUTGOING_EDGES = Set.of(IrFields.SINK_FILE, IrFields.SINK_DB,
             IrFields.SINK_API, IrFields.NOTIFY, IrFields.MIGRATE);
+    private static final Map<String, Integer> EXACT_INPUTS = Map.of(IrFields.JOIN, 2, IrFields.CONTRACT_GATE, 1,
+            IrFields.APPLY_PIPELINES, 1);
     static final String ARROW = " -> ";
 
     private EdgeRules() {
@@ -29,15 +31,14 @@ final class EdgeRules {
         }
     }
 
-    static void requireOneInput(String from, String to, String toType, List<Edge> edges) {
-        if (!toType.equals(IrFields.APPLY_PIPELINES)) {
-            return;
+    static void requireInputLeft(String from, String to, String toType, List<Edge> edges) {
+        List<String> inputs = edges.stream().filter(edge -> edge.to().equals(to)).map(Edge::from).toList();
+        int exact = EXACT_INPUTS.getOrDefault(toType, Integer.MAX_VALUE);
+        if (inputs.size() >= exact && !inputs.contains(from)) {
+            throw new PipelineException("the edge " + from + ARROW + to + " is one too many: node " + to + " (type "
+                    + toType + ") takes exactly " + exact + (exact == 1 ? " input" : " inputs")
+                    + ", and it already has " + String.join(" and ", inputs));
         }
-        edges.stream().filter(edge -> edge.to().equals(to) && !edge.from().equals(from)).findFirst()
-                .ifPresent(edge -> {
-                    throw new PipelineException("the server refuses the edge " + from + ARROW + to + ": node " + to
-                            + " (type " + toType + ") has exactly one input, and " + edge.from() + " is it");
-                });
     }
 
     static void requireAcyclic(String from, String to, List<Edge> edges) {

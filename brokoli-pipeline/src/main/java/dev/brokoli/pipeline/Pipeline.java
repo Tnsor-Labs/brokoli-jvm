@@ -282,10 +282,11 @@ public final class Pipeline {
      * @param options the key columns, the join type, the collision policy and the node's options
      * @return the node
      * @throws PipelineException if an input belongs to another pipeline, is a condition that routes branches, or is a
-     *         sink, a notify or a migrate, which the server refuses an edge from, the node key is the id of another
-     *         node of the pipeline, or both inputs declare a schema and a key is not a column of its side's schema, the
-     *         keys' declared types differ with neither being {@code unknown}, the error collision policy meets a right
-     *         column the left input has too, or a right column's name in the output is already taken
+     *         sink, a notify or a migrate, which the server refuses an edge from, both inputs are the same node, which
+     *         core refuses, the node key is the id of another node of the pipeline, or both inputs declare a schema and
+     *         a key is not a column of its side's schema, the keys' declared types differ with neither being
+     *         {@code unknown}, the error collision policy meets a right column the left input has too, or a right
+     *         column's name in the output is already taken
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef join(String name, NodeRef left, NodeRef right, Join options) {
@@ -294,6 +295,10 @@ public final class Pipeline {
         Objects.requireNonNull(right, "right");
         requireOwn(left);
         requireOwn(right);
+        if (left.nodeId().equals(right.nodeId())) {
+            throw new PipelineException("join " + name + " reads only " + left.nodeId() + "; core runs a join of"
+                    + " exactly two different inputs, so give one side its own node that reads the same rows");
+        }
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.JOIN_TYPE, options.type().irValue());
         config.put(IrFields.LEFT_KEY, options.leftKey());
@@ -618,7 +623,8 @@ public final class Pipeline {
     }
 
     /**
-     * Adds a {@code contract_gate} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one.
+     * Adds a {@code contract_gate} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one. It takes
+     * exactly one, and {@link #validate()} reports a node outside every group that has none.
      *
      * @param name the node's name, such as {@code "Orders contract"}
      * @param options the contract and the node's options
@@ -938,14 +944,14 @@ public final class Pipeline {
 
     /**
      * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
-     * refuse them: a pipeline with no node, with no node to start with, or with more than one node where a node other
-     * than a {@code migrate} has no edge. A pipeline can start with a node that reads data without an input, such as a
-     * source, a {@code dbt} or a {@code migrate}, or with a {@code code}, {@code bash} or {@code wait} that no edge
-     * leads to, which a server older than 0.32.0 refuses. It can also start with a {@code task} whose method takes no
-     * dataset, which a server older than 0.32.1 refuses. Only the nodes outside every group count, as in the Python
-     * SDK: the nodes of a group are checked when the group is added. Every other problem the builder knows of is
-     * refused by the call that makes it. A pipeline with no problem here can still be refused for what only the server
-     * knows, such as a connection it does not have.
+     * refuse them: a pipeline with no node, with a {@code contract_gate} that has no input, with no node to start with,
+     * or with more than one node where a node other than a {@code migrate} has no edge. A pipeline can start with a
+     * node that reads data without an input, such as a source, a {@code dbt} or a {@code migrate}, or with a
+     * {@code code}, {@code bash} or {@code wait} that no edge leads to, which a server older than 0.32.0 refuses. It
+     * can also start with a {@code task} whose method takes no dataset, which a server older than 0.32.1 refuses. Only
+     * the nodes outside every group count, as in the Python SDK: the nodes of a group are checked when the group is
+     * added. Every other problem the builder knows of is refused by the call that makes it. A pipeline with no problem
+     * here can still be refused for what only the server knows, such as a connection it does not have.
      *
      * @return the problems, in the order the server reports them, or an empty list
      */
@@ -956,6 +962,10 @@ public final class Pipeline {
         }
         List<String> problems = new ArrayList<>();
         Set<String> fed = edges.stream().map(Edge::to).collect(Collectors.toSet());
+        outside.stream()
+                .filter(node -> node.type().equals(IrFields.CONTRACT_GATE) && !fed.contains(node.id()))
+                .forEach(node -> problems.add("node " + node.id() + " has no input, and the server refuses a"
+                        + " contract_gate without exactly one"));
         if (outside.stream().noneMatch(node -> Capabilities.isSource(node.type())
                 || node.runsWithoutInput() && !fed.contains(node.id()))) {
             problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, a"
@@ -982,7 +992,7 @@ public final class Pipeline {
         requireOwn(to);
         requireSameGroup(from.nodeId(), to.nodeId(), groupOf(to.nodeId()));
         EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to), mappedOver(to));
-        EdgeRules.requireOneInput(from.nodeId(), to.nodeId(), typeOf(to), edges);
+        EdgeRules.requireInputLeft(from.nodeId(), to.nodeId(), typeOf(to), edges);
         EdgeRules.requireAcyclic(from.nodeId(), to.nodeId(), edges);
         connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
     }
