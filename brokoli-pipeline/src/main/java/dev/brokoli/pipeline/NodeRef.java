@@ -37,7 +37,8 @@ public class NodeRef {
      *         source, a dbt or a migrate that does not run once per item of this node, the target is this node or
      *         reaches it, so the edge would close a cycle, or the two nodes are not in the same {@link Group}, or not
      *         both outside every group; or the target is a join that has its two inputs, or a condition, a
-     *         contract_gate or an apply_pipelines that has its one input
+     *         contract_gate or an apply_pipelines that has its one input, unless it is in a group: there the branches
+     *         of a condition can meet in it, and adding the group refuses the input too many if the group has no branch
      */
     public <T extends NodeRef> T then(T target) {
         pipeline.edge(this, target);

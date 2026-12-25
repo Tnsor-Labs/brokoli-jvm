@@ -177,6 +177,14 @@ Every entry names its owner.
   second input is refused on the call that draws it, in every IR version
   and in a group, because the run ignored it without an error.
 
+- **Branches of a group that meet in a `contract_gate`** --
+  @DarzVadckawy. An item takes only one branch of a `condition`, so both
+  branches can lead to one `contract_gate`, and core runs that. The
+  builder counted both edges and refused the second. In a group with a
+  branch it now writes them. In a group without one, a second input of a
+  `contract_gate` or a `condition` is still refused, when the group is
+  added.
+
 ### Changed
 
 - **`CORE_REF` is now core v0.32.1** -- @hc12r. The vendored IR 2.3
