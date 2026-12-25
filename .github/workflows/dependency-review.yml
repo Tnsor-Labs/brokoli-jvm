@@ -9,7 +9,7 @@ jobs:
       contents: read
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     # dependency-review-action fails hard ("Dependency review is not
     # supported on this repository...") when Dependency graph is not
@@ -30,4 +30,4 @@ jobs:
 
     - name: Dependency Review
       if: steps.dep-review.outputs.enabled == 'true'
-      uses: actions/dependency-review-action@v3
+      uses: actions/dependency-review-action@v5

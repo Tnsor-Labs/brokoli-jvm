@@ -11,6 +11,12 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The workflows use current GitHub Actions** -- @DarzVadckawy. Every
+  job warned about Node 20, which GitHub no longer runs, and the CodeQL job
+  about a version that is deprecated in December 2026. `checkout`,
+  `upload-artifact`, `setup-python` and `setup-go` are now v7,
+  `dependency-review-action` is v5 and `codeql-action` is v4 everywhere.
+
 - **CI downloads less from Maven Central, and waits longer when it is
   refused** -- @DarzVadckawy. The integration builds of
   `brokoli-maven-plugin` used versions of three Maven plugins that no
