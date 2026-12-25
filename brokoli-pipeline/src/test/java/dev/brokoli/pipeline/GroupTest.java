@@ -4,7 +4,11 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,6 +17,12 @@ class GroupTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String SCRIPT = "output_data = {'columns': columns, 'rows': rows}";
+    private static final Code SAME_ROWS = Code.python("output_data = rows");
+    private static final Map<String, Object> CONTRACT = Map.of(
+            "ir_version", "1.0",
+            "contract", Map.of("id", "orders", "version", "1"),
+            "input", Map.of("kind", "record-stream"),
+            "rules", List.of());
 
     @Test
     void writesTheGroupWithItsNodesTheirEdgesAndHowItCollectsAsIr23() {
@@ -116,6 +126,105 @@ class GroupTest {
         assertThat(ir.path("nodes").get(1).path("edges").toString()).isEqualTo("""
                 [{"from":"read_1","to":"big_1"},{"from":"big_1","to":"load_1","condition":true}]""");
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void letsTheBranchesOfAConditionMeetInAContractGateWhicheverEdgesAreDrawnFirst() {
+        for (boolean branchesFirst : new boolean[] {true, false}) {
+            Pipeline p = Pipeline.builder("Shop").build();
+            DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+            p.group("Each", Group.options(NodeMap.over(orders)), g -> {
+                ConditionRef big = g.conditionNode("Big", g.code("First", SAME_ROWS),
+                        Condition.options().expression("row_count > 0"));
+                NodeRef left = g.code("Left", SAME_ROWS);
+                NodeRef right = g.code("Right", SAME_ROWS);
+                DatasetRef check = g.contractGate("Check", ContractGate.options().contract(CONTRACT));
+                if (branchesFirst) {
+                    big.when(left);
+                    big.otherwise(right);
+                }
+                left.then(check);
+                right.then(check);
+                if (!branchesFirst) {
+                    big.when(left);
+                    big.otherwise(right);
+                }
+            });
+            assertThat(p.validate()).isEmpty();
+            assertThat(JSON.readTree(p.toJson()).path("nodes").get(1).path("edges").valueStream()
+                    .map(JsonNode::toString))
+                    .containsExactlyInAnyOrder("""
+                            {"from":"first_1","to":"big_1"}""", """
+                            {"from":"big_1","to":"left_1","condition":true}""", """
+                            {"from":"big_1","to":"right_1","condition":false}""", """
+                            {"from":"left_1","to":"check_1"}""", """
+                            {"from":"right_1","to":"check_1"}""");
+        }
+    }
+
+    @Test
+    void refusesASecondInputOfANodeThatTakesOneInAGroupWithNoBranchAndLeavesThePipelineAsItWas() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+        orders.then(p.conditionNode("Outside", Condition.options().expression("row_count > 0")))
+                .when(p.sinkFile("Write", SinkFile.options().path("/out/orders.csv")));
+        String before = p.toJson();
+
+        List<Function<Pipeline, NodeRef>> targets = List.of(
+                g -> g.contractGate("Check", ContractGate.options().contract(CONTRACT)),
+                g -> g.conditionNode("Check", Condition.options().expression("row_count > 0")));
+        List<String> types = List.of("contract_gate", "condition");
+        for (int i = 0; i < targets.size(); i++) {
+            Function<Pipeline, NodeRef> target = targets.get(i);
+            assertThatThrownBy(() -> p.group("Each", Group.options(NodeMap.over(orders)),
+                    g -> meet(g, target.apply(g))))
+                    .isInstanceOf(PipelineException.class)
+                    .hasMessage("the edge right_1 -> check_1 is one too many: node check_1 (type " + types.get(i)
+                            + ") takes exactly 1 input, and it already has left_1");
+            assertThat(p.toJson()).isEqualTo(before);
+        }
+    }
+
+    @Test
+    void refusesASecondInputDrawnOnceAGroupWithNoBranchIsAdded() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+        List<NodeRef> inner = new ArrayList<>();
+        p.group("Each", Group.options(NodeMap.over(orders)), g -> {
+            NodeRef first = g.code("First", SAME_ROWS);
+            NodeRef last = first.then(g.code("Second", SAME_ROWS))
+                    .then(g.contractGate("Check", ContractGate.options().contract(CONTRACT)));
+            inner.addAll(List.of(first, last));
+        });
+
+        assertThatThrownBy(() -> inner.get(0).then(inner.get(1)))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("the edge first_1 -> check_1 is one too many: node check_1 (type contract_gate) takes"
+                        + " exactly 1 input, and it already has second_1");
+    }
+
+    @Test
+    void refusesAThirdInputOfAJoinInAGroupWithABranch() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+
+        assertThatThrownBy(() -> p.group("Each", Group.options(NodeMap.over(orders)), g -> {
+            NodeRef first = g.code("First", SAME_ROWS);
+            g.conditionNode("Big", first, Condition.options().expression("row_count > 0"))
+                    .when(g.code("Left", SAME_ROWS));
+            NodeRef right = first.then(g.code("Right", SAME_ROWS));
+            NodeRef other = first.then(g.code("Other", SAME_ROWS));
+            first.then(g.join("Merge", right, other, Join.options().on("id")));
+        }))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("the edge first_1 -> merge_1 is one too many: node merge_1 (type join) takes exactly 2"
+                        + " inputs, and it already has right_1 and other_1");
+    }
+
+    private static void meet(Pipeline g, NodeRef target) {
+        NodeRef first = g.code("First", SAME_ROWS);
+        first.then(g.code("Left", SAME_ROWS)).then(target);
+        first.then(g.code("Right", SAME_ROWS)).then(target);
     }
 
     @Test

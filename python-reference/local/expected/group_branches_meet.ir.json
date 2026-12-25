@@ -1,0 +1,157 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "orders_1",
+      "to": "per_shop_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.3",
+  "name": "Order checks",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "query_result",
+        "conn_id": "shop",
+        "query": "SELECT shop, total FROM orders"
+      },
+      "id": "orders_1",
+      "name": "Orders",
+      "type": "source_db"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "collect": "union",
+      "config": {
+        "map": {
+          "key": "shop",
+          "over": "orders_1"
+        }
+      },
+      "edges": [
+        {
+          "from": "first_1",
+          "to": "big_1"
+        },
+        {
+          "condition": true,
+          "from": "big_1",
+          "to": "left_1"
+        },
+        {
+          "condition": false,
+          "from": "big_1",
+          "to": "right_1"
+        },
+        {
+          "from": "left_1",
+          "to": "check_1"
+        },
+        {
+          "from": "right_1",
+          "to": "check_1"
+        }
+      ],
+      "id": "per_shop_1",
+      "name": "Per shop",
+      "nodes": [
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "expression": "row_count > 0"
+          },
+          "id": "big_1",
+          "name": "Big",
+          "type": "condition"
+        },
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "contract": {
+              "contract": {
+                "id": "orders",
+                "version": "1"
+              },
+              "input": {
+                "kind": "record-stream"
+              },
+              "ir_version": "1.0",
+              "rules": [
+                {
+                  "id": "unique-shop",
+                  "kind": "stream",
+                  "on_breach": {
+                    "action": "reject"
+                  },
+                  "path": "$.shop",
+                  "predicate": {
+                    "op": "unique"
+                  }
+                }
+              ]
+            }
+          },
+          "id": "check_1",
+          "name": "Check",
+          "type": "contract_gate"
+        },
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "language": "python",
+            "script": "output_data = rows"
+          },
+          "id": "first_1",
+          "name": "First",
+          "type": "code"
+        },
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "language": "python",
+            "script": "output_data = rows"
+          },
+          "id": "left_1",
+          "name": "Left",
+          "type": "code"
+        },
+        {
+          "capabilities": [
+            "compute"
+          ],
+          "config": {
+            "language": "python",
+            "script": "output_data = rows"
+          },
+          "id": "right_1",
+          "name": "Right",
+          "type": "code"
+        }
+      ],
+      "type": "group"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "order-checks",
+  "schedule": "",
+  "tags": []
+}

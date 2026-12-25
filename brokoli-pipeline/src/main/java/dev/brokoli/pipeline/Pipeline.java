@@ -626,7 +626,8 @@ public final class Pipeline {
 
     /**
      * Adds a {@code contract_gate} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one. It takes
-     * exactly one, and {@link #validate()} reports a node outside every group that has none.
+     * exactly one, and {@link #validate()} reports a node outside every group that has none. In a {@link Group} the
+     * branches of a condition can meet in it, because an item takes only one of them.
      *
      * @param name the node's name, such as {@code "Orders contract"}
      * @param options the contract and the node's options
@@ -865,9 +866,10 @@ public final class Pipeline {
      * @throws PipelineException if a collection belongs to another pipeline, is in another group than the group, or is
      *         a condition that routes branches, a sink, a notify or a migrate, which the server refuses an edge from,
      *         the node key is the id of another node of the pipeline, the body adds no node, or the group's nodes do
-     *         not include exactly one with no input from the group and exactly one with no output to it; the body's
-     *         own calls throw it for an edge between a node of the group and a node outside it, and for a node of the
-     *         group that runs once per item and is not a group
+     *         not include exactly one with no input from the group and exactly one with no output to it, or a condition
+     *         or a contract_gate of the group has more than one input and no condition of the group routes a branch;
+     *         the body's own calls throw it for an edge between a node of the group and a node outside it, and for a
+     *         node of the group that runs once per item and is not a group
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef group(String name, Group options, Consumer<Pipeline> body) {
@@ -889,6 +891,7 @@ public final class Pipeline {
                 openGroups.pop();
             }
             requireOneFirstAndOneLast(id);
+            requireNoInputTooManyWithoutABranch(id);
             Optional<String> enclosing = groupOf(id);
             collections.forEach(collection -> {
                 requireSameGroup(collection.nodeId(), id, enclosing);
@@ -1003,7 +1006,9 @@ public final class Pipeline {
         requireOwn(to);
         requireSameGroup(from.nodeId(), to.nodeId(), groupOf(to.nodeId()));
         EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to), mappedOver(to));
-        EdgeRules.requireInputLeft(from.nodeId(), to.nodeId(), typeOf(to), edges);
+        if (!branchesMayMeetIn(to)) {
+            EdgeRules.requireInputLeft(from.nodeId(), to.nodeId(), typeOf(to), edges);
+        }
         EdgeRules.requireAcyclic(from.nodeId(), to.nodeId(), edges);
         connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
     }
@@ -1282,6 +1287,27 @@ public final class Pipeline {
                     + ", and a group's nodes have edges only to nodes of the same group; the group gets its input"
                     + " from its map, and the nodes after it read its output");
         }
+    }
+
+    private boolean branchesMayMeetIn(NodeRef target) {
+        return !typeOf(target).equals(IrFields.JOIN) && groupOf(target.nodeId())
+                .filter(group -> openGroups.contains(group) || routesABranch(group)).isPresent();
+    }
+
+    private boolean routesABranch(String group) {
+        return edges.stream().anyMatch(edge -> edge.condition().isPresent()
+                && groupOf(edge.from()).equals(Optional.of(group)));
+    }
+
+    private void requireNoInputTooManyWithoutABranch(String group) {
+        if (routesABranch(group)) {
+            return;
+        }
+        List<Edge> drawn = new ArrayList<>();
+        edges.stream().filter(edge -> groupOf(edge.to()).equals(Optional.of(group))).forEach(edge -> {
+            EdgeRules.requireInputLeft(edge.from(), edge.to(), nodes.get(edge.to()).type(), drawn);
+            drawn.add(edge);
+        });
     }
 
     private void requireOneFirstAndOneLast(String group) {

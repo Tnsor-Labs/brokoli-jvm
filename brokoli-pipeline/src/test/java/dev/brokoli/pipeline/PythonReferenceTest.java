@@ -59,7 +59,9 @@ class PythonReferenceTest {
                         (Supplier<Pipeline>) PythonReferenceTest::migrateDbtOptionsStandalone),
                 Arguments.of("sink_api_body", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::sinkApiBody),
                 Arguments.of("apply_pipelines_defaults", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::applyPipelinesDefaults));
+                        (Supplier<Pipeline>) PythonReferenceTest::applyPipelinesDefaults),
+                Arguments.of("group_branches_meet", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::groupBranchesMeet));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -338,6 +340,33 @@ class PythonReferenceTest {
                 .maxNodes(20)
                 .allowEmpty(false)
                 .runOnInputChange(true));
+        return p;
+    }
+
+    private static Pipeline groupBranchesMeet() {
+        Code sameRows = Code.python("output_data = rows");
+        Pipeline p = Pipeline.builder("Order checks").pipelineId("order-checks").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options()
+                .query("SELECT shop, total FROM orders")
+                .connId("shop"));
+        p.group("Per shop", Group.options(NodeMap.over(orders).key("shop")), g -> {
+            ConditionRef big = g.conditionNode("Big", g.code("First", sameRows),
+                    Condition.options().expression("row_count > 0"));
+            NodeRef left = big.when(g.code("Left", sameRows));
+            NodeRef right = big.otherwise(g.code("Right", sameRows));
+            DatasetRef check = g.contractGate("Check", ContractGate.options().contract(Map.of(
+                    "ir_version", "1.0",
+                    "contract", Map.of("id", "orders", "version", "1"),
+                    "input", Map.of("kind", "record-stream"),
+                    "rules", List.of(Map.of(
+                            "id", "unique-shop",
+                            "kind", "stream",
+                            "path", "$.shop",
+                            "predicate", Map.of("op", "unique"),
+                            "on_breach", Map.of("action", "reject"))))));
+            left.then(check);
+            right.then(check);
+        });
         return p;
     }
 
