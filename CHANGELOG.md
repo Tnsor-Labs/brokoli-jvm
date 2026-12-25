@@ -193,12 +193,22 @@ Every entry names its owner.
 
 ### Added
 
+- **Copies of only what changed** -- @DarzVadckawy. `Migrate` has the
+  options for incremental copies, change data capture, new columns,
+  deleted rows and refused rows, with the names of both SDKs:
+  `cursorColumn`, `cursorNullPolicy`, `cdcMaxBatch`, `driftPolicy`,
+  `deletePolicy` and `routeRejects`. `cdc("public.orders", "id")` takes
+  the source table and the key columns, which it cannot do without. The
+  combinations both SDKs refuse are refused while the pipeline is built,
+  and so are a `cdc` and a delete policy into the URI of a ClickHouse
+  database, which has no upsert. All of it needs core v0.29.0: an older
+  server ignores the options and copies everything.
+
 - **The Python reference for the new `migrate` options** --
   @DarzVadckawy. `python-reference/` now has the `migrate_changes`
   pipeline, with the rendering and digest the Python SDK gives it. It
   copies new rows by a cursor column in one node and follows a table's
-  changes in another. No other rendering changed. The builder cannot
-  write these options yet (#116).
+  changes in another. No other rendering changed.
 
 - **Pipelines that make pipelines** -- @DarzVadckawy.
   `Pipeline.applyPipelines(name, input, options)` adds an

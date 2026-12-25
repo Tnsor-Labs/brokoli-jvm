@@ -224,7 +224,25 @@ models.then(p.notify("Done", Notify.webhook("https://hooks.example.com/dbt")));
 
 A partition splits the copy into ranges of one column that run in parallel, made with `MigratePartition.numeric` or `MigratePartition.date`; a date boundary is RFC 3339 text, written as given, or an `OffsetDateTime` or an `Instant`, written as the Python SDK writes a `datetime`. A partitioned copy must be an upsert whose key columns hold the partition column, into a table that already exists. A `dbt`'s `vars` given as a map are written as the Python SDK writes them, as compact JSON with sorted keys and only ASCII characters.
 
-An upsert by a `sinkDb` or `migrate` into the URI of a ClickHouse database is refused while the pipeline is built, because ClickHouse has no upsert. The builder writes the URI of every other database, and the server refuses the ones it does not write to yet: as of v0.31.0, Snowflake, Oracle, Databricks and Redshift, and BigQuery for an upsert. It does so when the pipeline is saved, except for a `migrate` into Oracle or Databricks, or an upsert by a `migrate` into BigQuery, which fails when the node runs. A connection is not checked, since only the server knows its database.
+A `migrate` reads its whole query on every run, unless it copies only what changed:
+
+```java
+p.migrate("New orders", Migrate.options()
+        .sourceConnId("crm").targetConnId("dwh")
+        .query("SELECT * FROM orders").table("orders")
+        .upsert("id")
+        .cursorColumn("updated_at")
+        .cursorNullPolicy(CursorNullPolicy.STOP));
+p.migrate("Follow customers", Migrate.options()
+        .sourceConnId("crm").targetConnId("dwh")
+        .table("customers")
+        .cdc("public.customers", "id")
+        .deletePolicy(DeletePolicy.SOFT_DELETE));
+```
+
+`cursorColumn` reads the rows at or past the largest value the last run saw in that column, so the copy must be an upsert, and it does not see a row deleted at the source. `cdc` does: it copies a PostgreSQL table once and then follows its change log, and it takes the table and its key columns. `deletePolicy` keeps a row that left the source and marks it in `__brokoli_deleted_at`. `driftPolicy` says what happens to a column the source gained, for a copy with `createTable(true)`, and `routeRejects(true)` writes the rows the target refuses to a table of their own and goes on. A cursor column cannot go with a `cdc` or a delete policy, and a partition with none of the three. All of these need core v0.29.0: an older server ignores them and copies everything.
+
+An upsert by a `sinkDb` or `migrate` into the URI of a ClickHouse database is refused while the pipeline is built, because ClickHouse has no upsert, and so is a `migrate` with a `cdc` or a delete policy, which both need one. The builder writes the URI of every other database, and the server refuses the ones it does not write to yet: as of v0.31.0, Snowflake, Oracle, Databricks and Redshift, and BigQuery for an upsert. It does so when the pipeline is saved, except for a `migrate` into Oracle or Databricks, or an upsert by a `migrate` into BigQuery, which fails when the node runs. A connection is not checked, since only the server knows its database.
 
 A `code`, `sourceDb`, `sourceApi` or `task` node can run once per item of a collection, the rows of another node's output, instead of once over its whole input:
 

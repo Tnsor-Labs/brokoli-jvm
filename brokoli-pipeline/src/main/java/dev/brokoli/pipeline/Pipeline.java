@@ -702,24 +702,24 @@ public final class Pipeline {
      * The server refuses an edge to or from a {@code migrate}, so the node stands alone.
      *
      * @param name the node's name, such as {@code "Copy events"}
-     * @param options the source, the query, the target table, how it is written, the partition and the node's
-     *        options
+     * @param options the source, the query, the target table, how it is written, what each run reads, the partition
+     *        and the node's options
      * @return the node
-     * @throws PipelineException if the target URI is of a ClickHouse database and the mode is an upsert, which
-     *         ClickHouse does not have; the options have a partition and are not an upsert whose key columns hold
-     *         the partition column, or create the table, which the server refuses because a retried range could
-     *         duplicate rows; or the node key is the id of another node of the pipeline
+     * @throws PipelineException if the target URI is of a ClickHouse database and the copy is an upsert, a cdc or has a
+     *         delete policy, which all need the upsert ClickHouse does not have; the options have a cursor column and
+     *         are not an upsert, or are a cdc or have a delete policy; they have a delete policy and no key columns;
+     *         they have a partition and are not an upsert whose key columns hold the partition column, create the
+     *         table, which the server refuses because a retried range could duplicate rows, or have a cursor column,
+     *         a cdc or a delete policy; or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef migrate(String name, Migrate options) {
         Objects.requireNonNull(name, "name");
-        DatabaseWrites.requireWritable(IrFields.MIGRATE + " " + name, "the target URI", options.targetUri(),
-                options.mode());
-        options.partition().ifPresent(partition -> requirePartitionedUpsert(name, options, partition));
+        MigrateRules.requireAllowed(name, options);
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.SOURCE_URI, options.sourceUri());
         config.put(IrFields.DEST_URI, options.targetUri());
-        config.put(IrFields.SOURCE_QUERY, options.query());
+        config.put(IrFields.SOURCE_QUERY, sourceQuery(options));
         config.put(IrFields.DEST_TABLE, options.table());
         config.put(IrFields.MODE, options.mode().irValue());
         options.sourceConnId().ifPresent(connId -> config.put(IrFields.SOURCE_CONN_ID, connId));
@@ -730,6 +730,7 @@ public final class Pipeline {
         options.dialect().ifPresent(dialect -> config.put(IrFields.DIALECT, dialect));
         options.chunkSize().ifPresent(size -> config.put(IrFields.CHUNK_SIZE, size));
         options.createTable().ifPresent(createTable -> config.put(IrFields.CREATE_TABLE, createTable));
+        writeChanges(options, config);
         options.node().writeRetriesAndTimeout(config);
         options.partition().ifPresent(partition -> config.set(IrFields.PARTITION, partitionJson(partition)));
         options.node().writePool(config);
@@ -1185,20 +1186,26 @@ public final class Pipeline {
                 });
     }
 
-    private static void requirePartitionedUpsert(String name, Migrate options, MigratePartition partition) {
-        if (options.mode() != WriteMode.UPSERT) {
-            throw new PipelineException("migrate " + name + ": a partitioned copy must be an upsert, so a"
-                    + " retried range cannot duplicate rows, but the mode is " + options.mode().irValue()
-                    + "; give the key columns with upsert(\"" + partition.column() + "\")");
-        }
-        if (options.keyColumns().stream().noneMatch(partition.column()::equalsIgnoreCase)) {
-            throw new PipelineException("migrate " + name + ": the partition column " + partition.column()
-                    + " must be one of the key columns " + options.keyColumns());
-        }
-        if (options.createTable().orElse(false)) {
-            throw new PipelineException("migrate " + name + ": a partitioned copy writes into a table that"
-                    + " already exists, so it cannot create the table");
-        }
+    private static String sourceQuery(Migrate options) {
+        return options.query().isEmpty()
+                ? options.sourceTable().map(table -> "SELECT * FROM " + table).orElse("")
+                : options.query();
+    }
+
+    private static void writeChanges(Migrate options, ObjectNode config) {
+        options.cursorColumn().ifPresent(column -> {
+            config.put(IrFields.INCREMENTAL, true);
+            config.put(IrFields.CURSOR_COLUMN, column);
+        });
+        options.cursorNullPolicy().ifPresent(policy -> config.put(IrFields.CURSOR_NULL_POLICY, policy.irValue()));
+        options.driftPolicy().ifPresent(policy -> config.put(IrFields.DRIFT_POLICY, policy.irValue()));
+        options.deletePolicy().ifPresent(policy -> config.put(IrFields.DELETE_POLICY, policy.irValue()));
+        options.routeRejects().ifPresent(route -> config.put(IrFields.ROUTE_REJECTS, route));
+        options.sourceTable().ifPresent(table -> {
+            config.put(IrFields.CDC, true);
+            config.put(IrFields.SOURCE_TABLE, table);
+        });
+        options.cdcMaxBatch().ifPresent(changes -> config.put(IrFields.CDC_MAX_BATCH, changes));
     }
 
     private static ObjectNode partitionJson(MigratePartition partition) {

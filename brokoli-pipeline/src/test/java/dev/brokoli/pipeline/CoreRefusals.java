@@ -38,7 +38,7 @@ final class CoreRefusals {
     static List<RefusalCase> all(TaskProject project) {
         return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), maps(),
                         mappedSinks(), files(), tasks(project), groups(), applies(), configs(), schemas(),
-                        databaseWrites(), partitions(), waits(), paginations())
+                        databaseWrites(), partitions(), changes(), waits(), paginations())
                 .flatMap(Function.identity())
                 .toList();
     }
@@ -711,6 +711,30 @@ final class CoreRefusals {
                         () -> partitioned(byId, options -> options.upsert("id").createTable(false)),
                         ir -> config(ir, "copy_1").put("create_table", true),
                         () -> partitioned(byId, options -> options.upsert("id").createTable(true))));
+    }
+
+    private static Stream<RefusalCase> changes() {
+        MigratePartition byId = MigratePartition.numeric("id", 1L, 100L);
+        return Stream.of(
+                changed("a copy with a cursor column that appends",
+                        () -> shop(p -> migrate(p, Migrate.options().upsert("id").cursorColumn("updated_at"))),
+                        ir -> config(ir, "copy_1").put("mode", "append").remove("key_columns"),
+                        () -> shop(p -> migrate(p, Migrate.options().cursorColumn("updated_at")))),
+                text("a cursor column that is no simple name", "updated_at", "o.updated_at",
+                        column -> shop(p -> migrate(p, Migrate.options().upsert("id").cursorColumn(column)))),
+                changed("a partitioned copy with a cursor column",
+                        () -> partitioned(byId, options -> options.upsert("id")),
+                        ir -> config(ir, "copy_1").put("incremental", true).put("cursor_column", "id"),
+                        () -> partitioned(byId, options -> options.upsert("id").cursorColumn("id"))),
+                changed("a partitioned cdc",
+                        () -> partitioned(byId, options -> options.upsert("id")),
+                        ir -> config(ir, "copy_1").put("cdc", true).put("source_table", "public.orders"),
+                        () -> partitioned(byId, options -> options.upsert("id").cdc("public.orders", "id"))),
+                changed("a partitioned copy with a delete policy",
+                        () -> partitioned(byId, options -> options.upsert("id")),
+                        ir -> config(ir, "copy_1").put("delete_policy", "soft_delete"),
+                        () -> partitioned(byId, options -> options.upsert("id")
+                                .deletePolicy(DeletePolicy.SOFT_DELETE))));
     }
 
     private static ObjectNode partition(ObjectNode ir) {

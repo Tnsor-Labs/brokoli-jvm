@@ -118,6 +118,44 @@ This does: `migrate` copies the rows the query returns from `oltp` into the `eve
 
 What core does: it runs one query per range, writes each range as an upsert, and retries a failed range on its own. A partitioned copy must be an upsert whose key columns include the partition column, into a table that already exists, so a retried range cannot duplicate rows. The builder refuses the invalid combinations before you deploy. A `migrate` reads no other node's output, so it stands alone and draws no edges.
 
+## A migrate that copies only what changed
+
+```java
+import dev.brokoli.pipeline.CursorNullPolicy;
+import dev.brokoli.pipeline.Migrate;
+import dev.brokoli.pipeline.Pipeline;
+
+public final class ChangesOnly {
+
+    public static void main(String[] args) {
+        Pipeline p = Pipeline.builder("Shop copy").schedule("*/15 * * * *").build();
+
+        p.migrate("New orders", Migrate.options()
+                .sourceConnId("shop")
+                .targetConnId("dwh")
+                .query("SELECT * FROM orders")
+                .table("orders")
+                .upsert("id")
+                .createTable(true)
+                .cursorColumn("updated_at")
+                .cursorNullPolicy(CursorNullPolicy.STOP));
+
+        p.migrate("Follow customers", Migrate.options()
+                .sourceConnId("shop")
+                .targetConnId("dwh")
+                .table("customers")
+                .createTable(true)
+                .cdc("public.customers", "id"));
+
+        System.out.println(p.toJson());
+    }
+}
+```
+
+This does: `New orders` copies the whole query once, and from then on only the rows at or past the largest `updated_at` it has seen. `cursorNullPolicy(CursorNullPolicy.STOP)` fails the run if a row has no `updated_at`, because a later run would never read it. `Follow customers` copies the `public.customers` table once, and from then on applies the inserts, updates and deletes in its change log. `cdc` takes the table and its key columns, and needs no query.
+
+What core does: it reads the rows at the last value again, so a copy with a cursor column must be an upsert, and it does not see a row deleted at the source. For a `cdc` the source must be PostgreSQL with `wal_level=logical`, and the role must own the table and be allowed to replicate. The run keeps its place in a replication slot, which makes the source keep its log until the next run, also while the pipeline is off. Both need core v0.29.0: an older server ignores these options and copies everything.
+
 ## A sink API with a body template
 
 ```java
