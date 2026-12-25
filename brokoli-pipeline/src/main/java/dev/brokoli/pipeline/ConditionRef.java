@@ -12,7 +12,7 @@ package dev.brokoli.pipeline;
  * gate.otherwise(p.notify("Nothing", Notify.webhook("https://hooks.example/x")));
  * }</pre>
  *
- * <p>Once a condition routes a branch, as in the Python SDK, it must keep exactly one input, every edge from it is a
+ * <p>A condition takes exactly one input. Once it routes a branch, as in the Python SDK, every edge from it is a
  * branch, and no other condition is upstream or downstream of it. A pipeline whose condition routes a branch is
  * written as IR 2.1, which core's conditional routing needs.
  */

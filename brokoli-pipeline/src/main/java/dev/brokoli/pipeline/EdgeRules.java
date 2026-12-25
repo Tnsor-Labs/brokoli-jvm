@@ -14,7 +14,7 @@ final class EdgeRules {
     private static final Set<String> NO_OUTGOING_EDGES = Set.of(IrFields.SINK_FILE, IrFields.SINK_DB,
             IrFields.SINK_API, IrFields.NOTIFY, IrFields.MIGRATE);
     private static final Map<String, Integer> EXACT_INPUTS = Map.of(IrFields.JOIN, 2, IrFields.CONTRACT_GATE, 1,
-            IrFields.APPLY_PIPELINES, 1);
+            IrFields.CONDITION, 1, IrFields.APPLY_PIPELINES, 1);
     static final String ARROW = " -> ";
 
     private EdgeRules() {

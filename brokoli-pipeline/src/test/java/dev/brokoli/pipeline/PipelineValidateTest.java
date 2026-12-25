@@ -71,6 +71,60 @@ class PipelineValidateTest {
     }
 
     @Test
+    void reportsAConditionThatRoutesNoBranchOnlyInAnIrVersionWhoseServerRefusesIt() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders").connId("shop"));
+        orders.then(p.conditionNode("Plain", Condition.options().expression("row_count > 0")))
+                .then(p.sinkFile("Write", SinkFile.options().path("/out/orders.csv")));
+        orders.then(p.conditionNode("Blank", Condition.options()));
+        assertThat(p.validate()).isEmpty();
+
+        p.conditionNode("Routes", orders, Condition.options().expression("row_count > 9"))
+                .when(p.sinkFile("Many", SinkFile.options().path("/out/many.csv")));
+        assertThat(p.validate()).containsExactly(noBranch("2.1"), noExpression("2.1"));
+
+        eachOrder(p, orders);
+        assertThat(p.validate()).containsExactly(noBranch("2.3"), noExpression("2.3"));
+    }
+
+    @Test
+    void reportsAConditionWithNoInputInEveryIrVersion() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders").connId("shop"));
+        orders.then(p.sinkFile("Write", SinkFile.options().path("/out/orders.csv")));
+        ConditionRef gate = p.conditionNode("Gate", Condition.options().expression("row_count > 0"));
+        gate.then(p.sinkFile("Log", SinkFile.options().path("/out/log.csv")));
+
+        assertThat(p.validate()).containsExactly("node gate_1 has no input, and a condition takes exactly one");
+        orders.then(gate);
+        assertThat(p.validate()).isEmpty();
+    }
+
+    @Test
+    void doesNotReportAConditionInAGroupAsTheServerDoesNot() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders").connId("shop"));
+        p.group("Per order", Group.options(NodeMap.over(orders)), g -> g.conditionNode("Gate", Condition.options())
+                .then(g.code("Load", Code.python("output_data = rows"))));
+
+        assertThat(p.validate()).isEmpty();
+    }
+
+    private static void eachOrder(Pipeline p, DatasetRef orders) {
+        p.group("Per order", Group.options(NodeMap.over(orders)),
+                g -> g.code("Load", Code.python("output_data = rows")));
+    }
+
+    private static String noBranch(String irVersion) {
+        return "the edge plain_1 -> write_1 leaves a condition and is no branch, and the server refuses that in a"
+                + " pipeline of IR " + irVersion + "; draw it with when() or otherwise()";
+    }
+
+    private static String noExpression(String irVersion) {
+        return "condition blank_1 has no expression, and the server refuses that in a pipeline of IR " + irVersion;
+    }
+
+    @Test
     void refusesAnEdgeThatClosesACycleAndLeavesThePipelineAsItWas() {
         Pipeline p = Pipeline.builder("Shop").build();
         DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders").connId("shop"));
@@ -95,10 +149,8 @@ class PipelineValidateTest {
     @Test
     void refusesABranchThatClosesACycle() {
         Pipeline p = Pipeline.builder("Shop").build();
-        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders").connId("shop"));
-        ConditionRef gate = orders.then(p.conditionNode("Gate", Condition.options().expression("rows > 0")));
         NodeRef back = p.code("Back", Code.python("output_data = rows"));
-        back.then(gate);
+        ConditionRef gate = back.then(p.conditionNode("Gate", Condition.options().expression("rows > 0")));
 
         assertThatThrownBy(() -> gate.when(back))
                 .isInstanceOf(PipelineException.class)

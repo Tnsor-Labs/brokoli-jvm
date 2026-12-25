@@ -79,33 +79,30 @@ class ConditionRefTest {
     }
 
     @Test
-    void refusesABranchFromAConditionWithoutExactlyOneInput() {
+    void refusesABranchFromAConditionWithNoInput() {
         Pipeline p = Pipeline.builder("Guarded").build();
-        DatasetRef a = p.sourceFile("Read A", SourceFile.options().path("/a.csv"));
-        DatasetRef b = p.sourceFile("Read B", SourceFile.options().path("/b.csv"));
         ConditionRef alone = p.conditionNode("Alone", ANY_ROWS);
-        ConditionRef twice = p.conditionNode("Twice", a, ANY_ROWS);
-        b.then(twice);
 
         assertThatThrownBy(() -> alone.when(p.sinkFile("Load", SinkFile.options().path("/out.csv"))))
                 .isInstanceOf(PipelineException.class)
                 .hasMessage("condition alone_1 must have exactly one input to route branches, not 0");
-        assertThatThrownBy(() -> twice.when(p.sinkFile("Load", SinkFile.options().path("/out.csv"))))
-                .isInstanceOf(PipelineException.class)
-                .hasMessage("condition twice_1 must have exactly one input to route branches, not 2");
     }
 
     @Test
-    void refusesASecondInputOnceTheConditionRoutesABranch() {
+    void refusesASecondInputWhetherOrNotTheConditionRoutesABranchAndTakesTheSameOneTwice() {
         Pipeline p = Pipeline.builder("Guarded").build();
         DatasetRef a = p.sourceFile("Read A", SourceFile.options().path("/a.csv"));
         DatasetRef b = p.sourceFile("Read B", SourceFile.options().path("/b.csv"));
         ConditionRef gate = p.conditionNode("Any Rows", a, ANY_ROWS);
-        gate.when(p.sinkFile("Load", SinkFile.options().path("/out.csv")));
+        String oneTooMany = "the edge read_b_1 -> any_rows_1 is one too many: node any_rows_1 (type condition) takes"
+                + " exactly 1 input, and it already has read_a_1";
 
-        assertThatThrownBy(() -> b.then(gate))
-                .isInstanceOf(PipelineException.class)
-                .hasMessage("condition any_rows_1 must have exactly one input to route branches, not 2");
+        assertThatThrownBy(() -> b.then(gate)).isInstanceOf(PipelineException.class).hasMessage(oneTooMany);
+        a.then(gate);
+        assertThat(JSON.readTree(p.toJson()).path("edges")).hasSize(1);
+
+        gate.when(p.sinkFile("Load", SinkFile.options().path("/out.csv")));
+        assertThatThrownBy(() -> b.then(gate)).isInstanceOf(PipelineException.class).hasMessage(oneTooMany);
         assertThat(JSON.readTree(p.toJson()).path("edges")).hasSize(2);
     }
 

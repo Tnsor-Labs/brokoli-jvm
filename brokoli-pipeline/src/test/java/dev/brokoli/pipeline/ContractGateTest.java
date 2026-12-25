@@ -85,7 +85,7 @@ class ContractGateTest {
         DatasetRef check = p.contractGate("Check", ContractGate.options().contract(contract()));
         check.then(p.sinkFile("Write", SinkFile.options().path("/out/orders.csv")));
         assertThat(p.validate()).containsExactly(
-                "node check_1 has no input, and the server refuses a contract_gate without exactly one");
+                "node check_1 has no input, and a contract_gate takes exactly one");
 
         orders.then(check);
         assertThat(p.validate()).isEmpty();
