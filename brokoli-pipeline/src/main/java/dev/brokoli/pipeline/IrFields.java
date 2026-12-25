@@ -179,6 +179,12 @@ final class IrFields {
     static final String PICK = "pick";
     static final String AFTER_READ = "after_read";
     static final String MOVE_TO = "move_to";
+    static final String APPLY_PIPELINES = "apply_pipelines";
+    static final String APPLY = "apply";
+    static final String MAX_PIPELINES = "max_pipelines";
+    static final String MAX_NODES = "max_nodes";
+    static final String ALLOW_EMPTY = "allow_empty";
+    static final String RUN_ON_INPUT_CHANGE = "run_on_input_change";
     static final String INPUTS = "inputs";
     static final String VALUE = "value";
 

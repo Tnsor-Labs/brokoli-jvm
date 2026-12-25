@@ -650,6 +650,45 @@ public final class Pipeline {
     }
 
     /**
+     * Adds an {@code apply_pipelines} node, which creates, updates and retires pipelines to match the definitions in
+     * its input. The input has one row for each pipeline, with two columns: {@code key}, which names the pipeline from
+     * one run to the next, and {@code pipeline}, its definition as {@link #toJson()} returns it. A pipeline whose key
+     * is no longer in the input is paused and kept.
+     *
+     * <pre>{@code
+     * DatasetRef definitions = p.sourceFile("Definitions", SourceFile.options().path("/data/pipelines.json")
+     *         .format("json"));
+     * p.applyPipelines("Apply", definitions, ApplyPipelines.options().apply(ApplyMode.AUTO));
+     * }</pre>
+     *
+     * <p>A run acts with the permissions of the person who last saved this pipeline. The node's output has a row for
+     * each pipeline, with the columns {@code key}, {@code pipeline_id}, {@code name}, {@code action} and
+     * {@code detail}. A server older than 0.30.0 refuses the node when the pipeline is saved.
+     *
+     * @param name the node's name, such as {@code "Apply"}
+     * @param input the node whose output defines the pipelines
+     * @param options who applies the changes, the limits and the node key
+     * @return the node
+     * @throws PipelineException if the node is added in a group, or the pipeline already has an
+     *         {@code apply_pipelines}, which the server refuses; the input belongs to another pipeline, is a condition
+     *         that routes branches, or is a sink, a notify or a migrate, which the server refuses an edge from; or the
+     *         node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef applyPipelines(String name, NodeRef input, ApplyPipelines options) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(input, "input");
+        requireTheOnlyApplier(name);
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.APPLY, options.apply().irValue());
+        options.maxPipelines().ifPresent(count -> config.put(IrFields.MAX_PIPELINES, count));
+        options.maxNodes().ifPresent(count -> config.put(IrFields.MAX_NODES, count));
+        options.allowEmpty().ifPresent(allowed -> config.put(IrFields.ALLOW_EMPTY, allowed));
+        options.runOnInputChange().ifPresent(runs -> config.put(IrFields.RUN_ON_INPUT_CHANGE, runs));
+        return new DatasetRef(add(IrFields.APPLY_PIPELINES, name, config, null, List.of(input), options.node()), this);
+    }
+
+    /**
      * Adds a {@code migrate} node, which copies the rows a query returns from one database into a table of another.
      * The server refuses an edge to or from a {@code migrate}, so the node stands alone.
      *
@@ -943,6 +982,7 @@ public final class Pipeline {
         requireOwn(to);
         requireSameGroup(from.nodeId(), to.nodeId(), groupOf(to.nodeId()));
         EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to), mappedOver(to));
+        EdgeRules.requireOneInput(from.nodeId(), to.nodeId(), typeOf(to), edges);
         EdgeRules.requireAcyclic(from.nodeId(), to.nodeId(), edges);
         connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
     }
@@ -1103,6 +1143,20 @@ public final class Pipeline {
         config.set(IrFields.CONTRACT, contract);
         options.node().writeRetriesAndTimeout(config);
         return new DatasetRef(add(IrFields.CONTRACT_GATE, name, config, null, inputs, options.node()), this);
+    }
+
+    private void requireTheOnlyApplier(String name) {
+        String node = IrFields.APPLY_PIPELINES + " " + name + ": ";
+        if (!openGroups.isEmpty()) {
+            throw new PipelineException(node + "it is in group " + openGroups.peek() + ", which the server refuses"
+                    + " because the node applies every pipeline its input defines at once; add it outside the group");
+        }
+        nodes.values().stream().filter(other -> other.type().equals(IrFields.APPLY_PIPELINES)).findFirst()
+                .ifPresent(other -> {
+                    throw new PipelineException(node + "pipeline " + this.name + " already has the apply_pipelines "
+                            + other.id() + ", and the server refuses a second, because each would retire the pipelines"
+                            + " the other made");
+                });
     }
 
     private static void requirePartitionedUpsert(String name, Migrate options, MigratePartition partition) {

@@ -169,10 +169,20 @@ Every entry names its owner.
 
 ### Added
 
+- **Pipelines that make pipelines** -- @DarzVadckawy.
+  `Pipeline.applyPipelines(name, input, options)` adds an
+  `apply_pipelines` node, which creates, updates and retires pipelines to
+  match its input: a row for each, with its `key` and its definition.
+  `ApplyMode.REVIEW`, the default, leaves the changes to a person, and
+  `ApplyMode.AUTO` makes them. `maxPipelines`, `maxNodes`, `allowEmpty`
+  and `runOnInputChange` are written as both SDKs write them. A second
+  such node, one in a group and one with two inputs are refused while the
+  pipeline is built, as core refuses them. It needs core v0.30.0.
+
 - **The Python reference for pipelines that make pipelines** --
   @DarzVadckawy. `python-reference/` now has the `apply_pipelines`
   pipeline, with the rendering and digest the Python SDK gives it. No
-  other rendering changed. The builder cannot write the node yet (#112).
+  other rendering changed.
 
 - **The newest file, moving it after the read, and sinks that run once per
   item** -- @DarzVadckawy. `SourceFile.pick(FilePick.NEWEST)` makes the
