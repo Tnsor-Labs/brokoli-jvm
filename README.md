@@ -296,7 +296,7 @@ p.sinkFile("Runs", report, SinkFile.options()
         .path("/data/runs.sql").format("sql").table("runs").dialect("postgres").createTable(true));
 ```
 
-The called pipeline has a run of its own and reads each parameter as text, as `${param.day}`. The node fails when that run fails, is cancelled or has not finished after 24 hours. Its output is one row with `child_run_id`, `pipeline_id` and `status`, and not the data of the called pipeline. An edge into a `call` only makes it wait for the node before it, and a `call` beside other nodes needs no edge; a server older than v0.32.0 refuses both. In a `group` the server accepts a `call`, but up to v0.32.1 the run fails once the called pipeline has finished.
+The called pipeline has a run of its own and reads each parameter as text, as `${param.day}`. The node fails when that run fails, is cancelled or has not finished after 24 hours. Its output is one row with `child_run_id`, `pipeline_id` and `status`, and not the data of the called pipeline. An edge into a `call` only makes it wait for the node before it, and a `call` beside other nodes needs no edge; a server older than v0.32.0 refuses both. In a `group` a `call` or a `wait` holds back only its own item. This needs core v0.33.0: on an older server the run fails when it goes on after the wait.
 
 A pipeline can also depend on others as a whole. A gate holds it back, and a trigger starts it:
 
@@ -321,7 +321,7 @@ DatasetRef orders = report.plugin("Orders", Plugin.source("source_acme", "orders
 report.plugin("Save", orders, Plugin.sink("sink_acme", "orders_copy"));
 ```
 
-The type and the stream are the ones the plugin declares, and it has to be installed on the server before the deploy. There is also `Plugin.transform(type)`, which both other SDKs have, but a server up to v0.32.1 runs only the sources and sinks of a plugin and refuses it.
+The type and the stream are the ones the plugin declares, and it has to be installed on the server before the deploy. `Plugin.transform(type)` makes new rows from the ones of its input, and has no stream. It needs core v0.33.0: an older server runs only the sources and sinks of a plugin and refuses it.
 
 An `applyPipelines` creates, updates and retires pipelines to match the rows it is given, for one pipeline per customer, table or site:
 

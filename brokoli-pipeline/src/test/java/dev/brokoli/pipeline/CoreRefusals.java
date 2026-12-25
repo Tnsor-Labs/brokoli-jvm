@@ -541,7 +541,54 @@ final class CoreRefusals {
                             Pipeline p = grouped(g -> inner[0] = g.code("Read", script()));
                             inner[0].then(log(p));
                             return p;
-                        }));
+                        }),
+                oneInputMoreInGroup("a join with three inputs in a group", "merge_1", item ->
+                        item.group().join("Merge", item.read(), item.left(), Join.options().on("id"))),
+                oneInputMoreInGroup("a contract_gate with two inputs in a group", "check_1", item ->
+                        item.group().contractGate("Check", item.left(), ContractGate.options().contract(contract()))),
+                oneInputMoreInGroup("a condition with two inputs in a group", "gate_1", item ->
+                        gate(item.group(), item.left(), ANY_ROWS)),
+                changed("a contract_gate in a group where two edges meet that are no branches",
+                        () -> grouped(g -> meetAfterGate(g, ConditionRef::when, ConditionRef::otherwise)),
+                        ir -> node(ir, "per_customer_1").path("edges").values()
+                                .forEach(edge -> ((ObjectNode) edge).remove("condition")),
+                        () -> grouped(g -> meetAfterGate(g, NodeRef::then, NodeRef::then))));
+    }
+
+    private static RefusalCase oneInputMoreInGroup(String name, String to, Function<ItemNodes, NodeRef> node) {
+        return changed(name, () -> grouped(g -> readBeside(g, node, false)),
+                ir -> node(ir, "per_customer_1").withArray("edges").addObject().put("from", "right_1").put("to", to),
+                () -> grouped(g -> readBeside(g, node, true)));
+    }
+
+    private static void readBeside(Pipeline g, Function<ItemNodes, NodeRef> node, boolean rightToNode) {
+        NodeRef read = g.code("Read", script());
+        NodeRef left = g.code("Left", script());
+        NodeRef right = g.code("Right", script());
+        NodeRef load = g.code("Load", script());
+        read.then(left);
+        read.then(right);
+        NodeRef added = node.apply(new ItemNodes(g, read, left));
+        if (rightToNode) {
+            right.then(added);
+        }
+        added.then(load);
+        right.then(load);
+    }
+
+    private static void meetAfterGate(Pipeline g, BiConsumer<ConditionRef, NodeRef> toLeft,
+            BiConsumer<ConditionRef, NodeRef> toRight) {
+        ConditionRef gate = gate(g, g.code("Read", script()), ANY_ROWS);
+        NodeRef left = g.code("Left", script());
+        NodeRef right = g.code("Right", script());
+        toLeft.accept(gate, left);
+        toRight.accept(gate, right);
+        NodeRef check = g.contractGate("Check", ContractGate.options().contract(contract()));
+        left.then(check);
+        right.then(check);
+    }
+
+    private record ItemNodes(Pipeline group, NodeRef read, NodeRef left) {
     }
 
     private static void triangle(Pipeline g, boolean readToCheck, boolean checkToLoad) {

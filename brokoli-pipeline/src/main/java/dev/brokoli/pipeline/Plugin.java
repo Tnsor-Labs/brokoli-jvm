@@ -87,8 +87,8 @@ public record Plugin(PluginKind kind, String type, Optional<String> stream, Map<
     }
 
     /**
-     * The options of a node that makes a new output from its input. The server, up to 0.32.1, runs only the sources and
-     * the sinks of a plugin, and refuses a transform as an unsupported type also when the plugin is installed.
+     * The options of a node that makes a new output from its input. A server older than 0.33.0 runs only the sources
+     * and the sinks of a plugin, and refuses a transform as an unsupported type also when the plugin is installed.
      *
      * @param type the node type the plugin declares, such as {@code "acme_clean"}
      * @return the options

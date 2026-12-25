@@ -19,6 +19,9 @@ import java.util.OptionalInt;
  * seconds, such as {@code "300s"} or {@code "500ms"}, or a Go duration such as {@code "4h"}, written as given. A
  * {@code wait} has no retries or pool, as in the Python SDK.
  *
+ * <p>In a {@link Group} a {@code wait} holds back only its own item. This needs a server 0.33.0 or newer: on an older
+ * one the run fails when it goes on after the wait.
+ *
  * @param condition what the node waits for
  * @param path the path or glob a {@link WaitCondition#FILE_EXISTS} wait looks for
  * @param url the URL an {@link WaitCondition#HTTP} wait requests
