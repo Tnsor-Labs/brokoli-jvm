@@ -169,6 +169,11 @@ Every entry names its owner.
 
 ### Added
 
+- **The Python reference for pipelines that make pipelines** --
+  @DarzVadckawy. `python-reference/` now has the `apply_pipelines`
+  pipeline, with the rendering and digest the Python SDK gives it. No
+  other rendering changed. The builder cannot write the node yet (#112).
+
 - **The newest file, moving it after the read, and sinks that run once per
   item** -- @DarzVadckawy. `SourceFile.pick(FilePick.NEWEST)` makes the
   file name in the path a pattern and reads the file modified last among

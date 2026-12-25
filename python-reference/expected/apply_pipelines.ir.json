@@ -1,0 +1,50 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "definitions_1",
+      "to": "apply_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Shop loads",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "allow_empty": false,
+        "apply": "auto",
+        "max_nodes": 20,
+        "max_pipelines": 200,
+        "run_on_input_change": true
+      },
+      "id": "apply_1",
+      "name": "Apply",
+      "type": "apply_pipelines"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "json",
+        "path": "/data/pipelines.json"
+      },
+      "id": "definitions_1",
+      "name": "Definitions",
+      "type": "source_file"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "shops",
+  "schedule": "",
+  "tags": []
+}
