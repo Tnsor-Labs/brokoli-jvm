@@ -90,6 +90,8 @@ The invoker IT `run-on-core` in `brokoli-maven-plugin` builds a task project wit
 BROKOLI_E2E_SERVER=http://127.0.0.1:8080 BROKOLI_E2E_API_KEY=<key> ./mvnw verify '-Dinvoker.test=*'
 ```
 
+The builds of both invoker ITs read only the local Maven repository, never Maven Central, so that they download nothing in CI. A Maven plugin they use needs the version the main build uses. One the main build does not run, such as `maven-install-plugin`, also goes into `extraArtifacts` in `brokoli-maven-plugin/pom.xml`.
+
 To take a newer core release, change `CORE_VERSION` and `CORE_SHA256` together, with the sha256 from the release's `checksums.txt`.
 
 ## Benchmarks

@@ -42,6 +42,24 @@
             </plugin>
 
             <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>@maven-surefire-plugin.version@</version>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>@maven-jar-plugin.version@</version>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-install-plugin</artifactId>
+                <version>@maven-install-plugin.version@</version>
+            </plugin>
+
+            <plugin>
                 <groupId>dev.brokoli</groupId>
                 <artifactId>brokoli-maven-plugin</artifactId>
                 <version>@project.version@</version>

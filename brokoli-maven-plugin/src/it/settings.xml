@@ -11,7 +11,7 @@
             </activation>
             <repositories>
                 <repository>
-                    <id>local.central</id>
+                    <id>central</id>
                     <url>@localRepositoryUrl@</url>
                     <releases>
                         <enabled>true</enabled>
@@ -23,7 +23,7 @@
             </repositories>
             <pluginRepositories>
                 <pluginRepository>
-                    <id>local.central</id>
+                    <id>central</id>
                     <url>@localRepositoryUrl@</url>
                     <releases>
                         <enabled>true</enabled>
