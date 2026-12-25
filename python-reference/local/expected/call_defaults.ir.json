@@ -1,0 +1,135 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "regions_1",
+      "to": "orders_1"
+    },
+    {
+      "from": "regions_1",
+      "to": "report"
+    },
+    {
+      "from": "orders_1",
+      "to": "report"
+    },
+    {
+      "from": "report",
+      "to": "runs_1"
+    },
+    {
+      "from": "report",
+      "to": "plain_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {
+    "on_failure": {
+      "enabled": true,
+      "type": "webhook",
+      "url": "https://hooks.example/run"
+    },
+    "on_node_failure": {
+      "enabled": false,
+      "extra": {
+        "channel": "#etl"
+      },
+      "type": "slack",
+      "url": "https://hooks.slack.example/x"
+    }
+  },
+  "ir_version": "2.0",
+  "name": "Nightly",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "pipeline_id": "clean-up"
+      },
+      "id": "clean_up_1",
+      "name": "Clean up",
+      "type": "call"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "params": {
+          "big": "1180591620717411303424",
+          "days": "[1, \"x\", null, {\"a\": \"\\u00e9\", \"b\": [true, 1e-05]}]",
+          "empty": "",
+          "nested": "{}",
+          "none": "null",
+          "note": "a \"b\" é",
+          "off": "false",
+          "rate": "0.5",
+          "whole": "3.0"
+        },
+        "pipeline_id": "load-orders"
+      },
+      "id": "orders_1",
+      "name": "Orders",
+      "type": "call"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "create_table": false,
+        "format": "sql",
+        "path": "/data/plain.sql"
+      },
+      "id": "plain_1",
+      "name": "Plain",
+      "type": "sink_file"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "pipeline_id": "load-regions"
+      },
+      "id": "regions_1",
+      "name": "Regions",
+      "type": "call"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "pipeline_id": "build-report"
+      },
+      "id": "report",
+      "name": "Report",
+      "type": "call"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "format": "sql",
+        "path": "/data/runs.sql"
+      },
+      "id": "runs_1",
+      "name": "Runs",
+      "type": "sink_file"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "nightly",
+  "schedule": "",
+  "tags": []
+}

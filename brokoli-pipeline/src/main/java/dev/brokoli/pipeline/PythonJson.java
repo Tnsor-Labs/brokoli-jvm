@@ -22,8 +22,16 @@ final class PythonJson {
     }
 
     static String dumps(JsonNode value) {
+        return dumps(value, ",", ":");
+    }
+
+    static String dumpsSpaced(JsonNode value) {
+        return dumps(value, ", ", ": ");
+    }
+
+    private static String dumps(JsonNode value, String comma, String colon) {
         StringBuilder json = new StringBuilder();
-        write(value, json);
+        write(value, json, comma, colon);
         return json.toString();
     }
 
@@ -67,24 +75,24 @@ final class PythonJson {
         return digits + "0".repeat(point - digits.length()) + POINT + "0";
     }
 
-    private static void write(JsonNode value, StringBuilder json) {
+    private static void write(JsonNode value, StringBuilder json, String comma, String colon) {
         if (value.isObject()) {
             List<Map.Entry<String, JsonNode>> properties = new ArrayList<>(value.properties());
             properties.sort(Map.Entry.comparingByKey(Utf8.ORDER));
             json.append('{');
             for (int i = 0; i < properties.size(); i++) {
-                json.append(i == 0 ? "" : ",");
+                json.append(i == 0 ? "" : comma);
                 string(properties.get(i).getKey(), json);
-                json.append(':');
-                write(properties.get(i).getValue(), json);
+                json.append(colon);
+                write(properties.get(i).getValue(), json, comma, colon);
             }
             json.append('}');
         } else if (value.isArray()) {
             json.append('[');
             int i = 0;
             for (JsonNode item : value.values()) {
-                json.append(i++ == 0 ? "" : ",");
-                write(item, json);
+                json.append(i++ == 0 ? "" : comma);
+                write(item, json, comma, colon);
             }
             json.append(']');
         } else if (value.isString()) {

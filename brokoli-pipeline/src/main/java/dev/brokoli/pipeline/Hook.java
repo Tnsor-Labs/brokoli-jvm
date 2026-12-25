@@ -5,9 +5,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A call the server makes when a run of the pipeline starts, succeeds or fails: it posts the run's event as JSON
- * to the hook's URL. A hook is given to {@link Pipeline.Builder#onStart(Hook)},
- * {@link Pipeline.Builder#onSuccess(Hook)} or {@link Pipeline.Builder#onFailure(Hook)}:
+ * A call the server makes when a run of the pipeline starts, succeeds or fails, or a node of it fails: it posts the
+ * event as JSON to the hook's URL. A hook is given to {@link Pipeline.Builder#onStart(Hook)},
+ * {@link Pipeline.Builder#onSuccess(Hook)}, {@link Pipeline.Builder#onFailure(Hook)} or
+ * {@link Pipeline.Builder#onNodeFailure(Hook)}:
  *
  * <pre>{@code
  * Hook.slack("https://hooks.slack.com/services/T0/B0/x").extra(Map.of("channel", "#etl"))

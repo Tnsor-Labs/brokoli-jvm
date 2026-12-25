@@ -193,11 +193,21 @@ Every entry names its owner.
 
 ### Added
 
+- **A pipeline that runs another one** -- @DarzVadckawy.
+  `Pipeline.call(name, options)` adds a `call` node, which runs another
+  pipeline as a step and waits for it to succeed:
+  `Call.pipeline("load-orders").params(Map.of("batch", 20261014))`. It
+  needs core v0.26.0. An edge into a `call`, and one with no edge beside
+  other nodes, need v0.32.0. `onNodeFailure` sets the hook the server
+  calls when a node fails after its retries, which needs v0.20.0.
+  `SinkFile` has the options of an SQL file: `table`, `dialect`,
+  `createTable` and `batchSize`.
+
 - **The Python reference for the `call` node** -- @DarzVadckawy.
   `python-reference/` now has the `call` pipeline, with the rendering and
   digest the Python SDK gives it: a `call` with parameters, the
   `on_node_failure` hook and a `sink_file` that writes SQL. No other
-  rendering changed. The builder cannot write these yet (#119).
+  rendering changed.
 
 - **Copies of only what changed** -- @DarzVadckawy. `Migrate` has the
   options for incremental copies, change data capture, new columns,

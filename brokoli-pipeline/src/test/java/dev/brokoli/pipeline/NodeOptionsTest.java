@@ -95,8 +95,10 @@ class NodeOptionsTest {
         assertThat(SourceFile.options().path("/in.csv").format("json").connId("lake").node(pooled))
                 .isEqualTo(new SourceFile("/in.csv", "json", Optional.of("lake"), Optional.empty(),
                         Optional.empty(), Optional.empty(), pooled));
-        assertThat(SinkFile.options().path("/out.csv").compress("gzip").connId("lake").node(pooled))
-                .isEqualTo(new SinkFile("/out.csv", "csv", Optional.of("gzip"), Optional.of("lake"),
+        assertThat(SinkFile.options().path("/out.sql").format("sql").compress("gzip").connId("lake").table("orders")
+                .dialect("mysql").createTable(true).batchSize(50).node(pooled))
+                .isEqualTo(new SinkFile("/out.sql", "sql", Optional.of("gzip"), Optional.of("lake"),
+                        Optional.of("orders"), Optional.of("mysql"), Optional.of(true), OptionalInt.of(50),
                         Optional.empty(), pooled));
         assertThat(Bash.options().command("./run.sh").workingDir("/jobs").env(Map.of("A", "1")).maxMemoryMb(64)
                 .maxCpuTime(Duration.ofSeconds(9)).node(pooled))

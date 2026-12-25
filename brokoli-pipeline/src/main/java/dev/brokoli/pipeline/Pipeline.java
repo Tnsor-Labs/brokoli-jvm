@@ -62,7 +62,8 @@ public final class Pipeline {
             IrFields.INPUT, IrFields.RULES);
     private static final String SEPARATOR = "_";
     private static final List<String> HOOK_EVENTS = List.of(IrFields.ON_START, IrFields.ON_SUCCESS,
-            IrFields.ON_FAILURE);
+            IrFields.ON_FAILURE, IrFields.ON_NODE_FAILURE);
+    private static final Set<String> NEED_NO_EDGE = Set.of(IrFields.MIGRATE, IrFields.CALL);
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
     private static final JsonMapper WRITER = JsonMapper.builder().build();
@@ -625,6 +626,27 @@ public final class Pipeline {
     }
 
     /**
+     * Adds a {@code call} node, which runs another pipeline as a step and waits for it to succeed. It reads no other
+     * node's output: {@link NodeRef#then(NodeRef)} draws an edge into it to make it start after another node, or from
+     * it to a node that starts when the called pipeline has succeeded. Without an edge it starts with the run.
+     *
+     * @param name the node's name, such as {@code "Load orders"}
+     * @param options the pipeline to run, its parameters and the node key
+     * @return the node, whose output is one row about the called pipeline's run
+     * @throws PipelineException if the node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef call(String name, Call options) {
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.PIPELINE_ID, options.pipelineId());
+        if (!options.params().isEmpty()) {
+            ObjectNode params = config.putObject(IrFields.PARAMS);
+            new TreeMap<>(options.params()).forEach(params::put);
+        }
+        return new DatasetRef(add(IrFields.CALL, name, config, null, List.of(), options.node()), this);
+    }
+
+    /**
      * Adds a {@code contract_gate} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one. It takes
      * exactly one, and {@link #validate()} reports a node outside every group that has none. In a {@link Group} the
      * branches of a condition can meet in it, because an item takes only one of them.
@@ -951,11 +973,12 @@ public final class Pipeline {
     /**
      * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
      * refuse them: a pipeline with no node, with a {@code contract_gate} or a {@code condition} that has no input, with
-     * no node to start with, or with more than one node where a node other than a {@code migrate} has no edge. A
-     * pipeline can start with a node that reads data without an input, such as a source, a {@code dbt} or a
-     * {@code migrate}, or with a {@code code}, {@code bash} or {@code wait} that no edge leads to, which a server older
-     * than 0.32.0 refuses. It can also start with a {@code task} whose method takes no dataset, which a server older
-     * than 0.32.1 refuses. Only the nodes outside every group count, as in the Python SDK: the nodes of a group are
+     * no node to start with, or with more than one node where a node other than a {@code migrate} or a {@code call}
+     * has no edge. A server older than 0.32.0 refuses such a {@code call} too. A pipeline can start with a node that
+     * reads data without an input, such as a source, a {@code dbt} or a {@code migrate}, with a {@code call} that no
+     * edge leads to, or with such a {@code code}, {@code bash} or {@code wait}, which a server older than 0.32.0
+     * refuses. It can also start with a {@code task} whose method takes no dataset, which a server older than 0.32.1
+     * refuses. Only the nodes outside every group count, as in the Python SDK: the nodes of a group are
      * checked when the group is added. Every other problem the builder knows of is refused by the call that makes it. A
      * pipeline with no problem here can still be refused for what only the server knows, such as a connection it does
      * not have.
@@ -984,8 +1007,8 @@ public final class Pipeline {
         if (outside.stream().noneMatch(node -> Capabilities.isSource(node.type())
                 || node.runsWithoutInput() && !fed.contains(node.id()))) {
             problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, a"
-                    + " task with no input port, or a code, bash or wait that no edge leads to, and the server refuses a"
-                    + " pipeline without one");
+                    + " task with no input port, or a code, bash, wait or call that no edge leads to, and the server"
+                    + " refuses a pipeline without one");
         }
         if (outside.size() > 1) {
             Set<String> connected = new HashSet<>();
@@ -994,11 +1017,15 @@ public final class Pipeline {
                 connected.add(edge.to());
             });
             outside.stream()
-                    .filter(node -> !node.type().equals(IrFields.MIGRATE) && !connected.contains(node.id()))
+                    .filter(node -> !NEED_NO_EDGE.contains(node.type()) && !connected.contains(node.id()))
                     .forEach(node -> problems.add("node " + node.id() + " has no edge, and the server refuses a node"
-                            + " with no edge in a pipeline of more than one node, a migrate excepted"));
+                            + " with no edge in a pipeline of more than one node, a migrate or a call excepted"));
         }
         return List.copyOf(problems);
+    }
+
+    String pipelineId() {
+        return pipelineId;
     }
 
     void edge(NodeRef from, NodeRef to) {
@@ -1043,6 +1070,10 @@ public final class Pipeline {
         config.put(IrFields.FORMAT, options.format());
         options.compress().ifPresent(compress -> config.put(IrFields.COMPRESS, compress));
         options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
+        options.table().ifPresent(table -> config.put(IrFields.TABLE, table));
+        options.dialect().ifPresent(dialect -> config.put(IrFields.DIALECT, dialect));
+        options.createTable().ifPresent(create -> config.put(IrFields.CREATE_TABLE, create));
+        options.batchSize().ifPresent(rows -> config.put(IrFields.BATCH_SIZE, rows));
         options.node().writeRetriesAndTimeout(config);
         options.node().writePool(config);
         SinkMapRules.requireWritable(IrFields.SINK_FILE, name, config, inputs, options.map());
@@ -1775,6 +1806,30 @@ public final class Pipeline {
          */
         public Builder onFailure(String url) {
             return onFailure(Hook.webhook(url));
+        }
+
+        /**
+         * Sets the hook the server calls when a node fails after its retries, unless the run was cancelled. The run
+         * then fails too, and calls the hook of {@link #onFailure(Hook)}. A server older than 0.20.0 never calls it.
+         *
+         * @param hook the hook
+         * @return this builder
+         * @throws NullPointerException if the hook is {@code null}
+         */
+        public Builder onNodeFailure(Hook hook) {
+            return hook(IrFields.ON_NODE_FAILURE, hook);
+        }
+
+        /**
+         * Sets the URL the server posts to when a node fails after its retries, as {@link Hook#webhook(String)}.
+         *
+         * @param url the URL, such as {@code "https://hooks.example/node"}
+         * @return this builder
+         * @throws IllegalArgumentException if the URL is empty
+         * @throws NullPointerException if the URL is {@code null}
+         */
+        public Builder onNodeFailure(String url) {
+            return onNodeFailure(Hook.webhook(url));
         }
 
         /**

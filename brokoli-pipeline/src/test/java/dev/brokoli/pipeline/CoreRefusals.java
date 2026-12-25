@@ -48,6 +48,11 @@ final class CoreRefusals {
                 start("code", p -> p.code("Start", Code.python("output_data = rows"))),
                 start("bash", p -> p.bash("Start", Bash.options().command("echo ready"))),
                 start("wait", p -> p.wait("Start", Wait.fileExists("/in/ready"))),
+                start("call", p -> p.call("Start", Call.pipeline("load-orders"))),
+                text("a call with no pipeline", "load-orders", "", id -> shop(p -> {
+                    read(p).then(p.call("After", Call.pipeline(id)));
+                    p.call("Alone", Call.pipeline("clean-up"));
+                })),
                 changed("a pipeline with no node", () -> shop(CoreRefusals::read),
                         ir -> ir.putArray("nodes"),
                         () -> shop(p -> { })),
