@@ -193,6 +193,13 @@ Every entry names its owner.
 
 ### Added
 
+- **The Python reference for dependency rules and plugin nodes** --
+  @DarzVadckawy. `python-reference/` now has the `dependencies` pipeline,
+  with the rendering and digest the Python SDK gives it: dependencies with
+  a state, a time limit and a trigger, default parameters, a pipeline that
+  is not enabled, and two nodes of a plugin. No other rendering changed.
+  The builder cannot write these yet (#120).
+
 - **A pipeline that runs another one** -- @DarzVadckawy.
   `Pipeline.call(name, options)` adds a `call` node, which runs another
   pipeline as a step and waits for it to succeed:
