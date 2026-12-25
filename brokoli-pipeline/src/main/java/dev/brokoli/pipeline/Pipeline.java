@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -78,6 +79,9 @@ public final class Pipeline {
     private final String slaTimezone;
     private final List<String> tags;
     private final List<String> dependsOn;
+    private final List<Dependency> dependencyRules;
+    private final Map<String, String> params;
+    private final boolean enabled;
     private final boolean webhook;
     private final Map<String, Hook> hooks;
     private final TaskProject project;
@@ -103,7 +107,10 @@ public final class Pipeline {
         this.slaDeadline = builder.slaDeadline;
         this.slaTimezone = builder.slaTimezone;
         this.tags = builder.tags;
-        this.dependsOn = builder.dependsOn;
+        this.dependsOn = List.copyOf(builder.dependsOn);
+        this.dependencyRules = List.copyOf(builder.dependencyRules);
+        this.params = builder.params;
+        this.enabled = builder.enabled;
         this.webhook = builder.webhook;
         this.hooks = new LinkedHashMap<>();
         HOOK_EVENTS.stream()
@@ -639,11 +646,40 @@ public final class Pipeline {
     public DatasetRef call(String name, Call options) {
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.PIPELINE_ID, options.pipelineId());
-        if (!options.params().isEmpty()) {
-            ObjectNode params = config.putObject(IrFields.PARAMS);
-            new TreeMap<>(options.params()).forEach(params::put);
-        }
+        putStrings(config, IrFields.PARAMS, options.params());
         return new DatasetRef(add(IrFields.CALL, name, config, null, List.of(), options.node()), this);
+    }
+
+    /**
+     * Adds a node that a plugin on the server provides, with no input yet; {@link NodeRef#then(NodeRef)} gives a sink
+     * or a transform one.
+     *
+     * @param name the node's name, such as {@code "Orders"}
+     * @param options what the node does, its type, its stream, the plugin's settings and the node key
+     * @return the node
+     * @throws PipelineException if a setting has a value with no JSON form, or the node key is the id of another node
+     *         of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef plugin(String name, Plugin options) {
+        return plugin(name, List.of(), options);
+    }
+
+    /**
+     * Adds a node that a plugin on the server provides and that reads another node's output.
+     *
+     * @param name the node's name, such as {@code "Save"}
+     * @param input the node whose output it reads
+     * @param options what the node does, its type, its stream, the plugin's settings and the node key
+     * @return the node
+     * @throws PipelineException if the node is a source, which reads no other node's output; if the input belongs to
+     *         another pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the
+     *         server refuses an edge from; if a setting has a value with no JSON form; or if the node key is the id of
+     *         another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public DatasetRef plugin(String name, NodeRef input, Plugin options) {
+        return plugin(name, List.of(input), options);
     }
 
     /**
@@ -918,7 +954,7 @@ public final class Pipeline {
             Optional<String> enclosing = groupOf(id);
             collections.forEach(collection -> {
                 requireSameGroup(collection.nodeId(), id, enclosing);
-                EdgeRules.requireAllowed(collection.nodeId(), typeOf(collection), id, IrFields.GROUP, Set.of());
+                EdgeRules.requireAllowed(collection.nodeId(), typeOf(collection), id, IrFields.GROUP, false);
             });
             connect(conditions, collections.stream().map(collection -> Edge.plain(collection.nodeId(), id)).toList());
             return dataset(id, Optional.empty());
@@ -1004,7 +1040,7 @@ public final class Pipeline {
                 .filter(node -> ADDED_BEFORE_THEIR_ONE_INPUT.contains(node.type()) && !fed.contains(node.id()))
                 .forEach(node -> problems.add("node " + node.id() + " has no input, and a " + node.type()
                         + " takes exactly one"));
-        if (outside.stream().noneMatch(node -> Capabilities.isSource(node.type())
+        if (outside.stream().noneMatch(node -> node.isSource()
                 || node.runsWithoutInput() && !fed.contains(node.id()))) {
             problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, a"
                     + " task with no input port, or a code, bash, wait or call that no edge leads to, and the server"
@@ -1033,7 +1069,8 @@ public final class Pipeline {
         requireOwn(from);
         requireOwn(to);
         requireSameGroup(from.nodeId(), to.nodeId(), groupOf(to.nodeId()));
-        EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to), mappedOver(to));
+        EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to),
+                nodes.get(to.nodeId()).takesNoEdgeFrom(from));
         if (!branchesMayMeetIn(to)) {
             EdgeRules.requireInputLeft(from.nodeId(), to.nodeId(), typeOf(to), edges);
         }
@@ -1047,7 +1084,7 @@ public final class Pipeline {
         requireOwn(target);
         requireSameGroup(gate.nodeId(), target.nodeId(), groupOf(target.nodeId()));
         EdgeRules.requireAllowed(gate.nodeId(), typeOf(gate), target.nodeId(), typeOf(target),
-                mappedOver(target));
+                nodes.get(target.nodeId()).takesNoEdgeFrom(gate));
         EdgeRules.requireAcyclic(gate.nodeId(), target.nodeId(), edges);
         ConditionalRouting.requireBranchTarget(gate.nodeId(), target.nodeId(), conditions, edges);
         connect(conditions, List.of(new Edge(gate.nodeId(), target.nodeId(), Optional.of(selected))));
@@ -1061,6 +1098,15 @@ public final class Pipeline {
         }
         options.node().writeRetriesAndTimeout(config);
         return new DatasetRef(add(IrFields.TRANSFORM, name, config, null, inputs, options.node()), this);
+    }
+
+    private DatasetRef plugin(String name, List<NodeRef> inputs, Plugin options) {
+        Objects.requireNonNull(name, "name");
+        ObjectNode config = (ObjectNode) JsonValues.of(options.type() + " " + name + ": " + IrFields.CONFIG,
+                options.config());
+        options.stream().ifPresent(stream -> config.put(IrFields.STREAM, stream));
+        return new DatasetRef(add(options.type(), Capabilities.of(options.kind()), name, config, null, inputs,
+                options.node()), this);
     }
 
     private NodeRef sinkFile(String name, List<NodeRef> inputs, SinkFile options) {
@@ -1284,6 +1330,11 @@ public final class Pipeline {
 
     private String add(String type, String nodeName, ObjectNode config, JsonNode nodeInterface,
             List<NodeRef> inputs, NodeOptions options) {
+        return add(type, Capabilities.of(type), nodeName, config, nodeInterface, inputs, options);
+    }
+
+    private String add(String type, List<String> capabilities, String nodeName, ObjectNode config,
+            JsonNode nodeInterface, List<NodeRef> inputs, NodeOptions options) {
         Objects.requireNonNull(nodeName, "name");
         SinkMapRules.requireGroupedSink(type, nodeName, config);
         inputs.forEach(this::requireOwn);
@@ -1296,8 +1347,9 @@ public final class Pipeline {
                     + " map to the group, or add the node outside it");
         });
         inputs.forEach(input -> requireSameGroup(input.nodeId(), id, group));
-        Set<String> mappedOver = MapRules.over(config);
-        inputs.forEach(input -> EdgeRules.requireAllowed(input.nodeId(), typeOf(input), id, type, mappedOver));
+        Node added = new Node(id, type, nodeName, config, capabilities, nodeInterface);
+        inputs.forEach(input -> EdgeRules.requireAllowed(input.nodeId(), typeOf(input), id, type,
+                added.takesNoEdgeFrom(input)));
         Map<String, String> routing = new HashMap<>(conditions);
         if (type.equals(IrFields.CONDITION)) {
             routing.put(id, config.path(IrFields.EXPRESSION).stringValue());
@@ -1307,7 +1359,7 @@ public final class Pipeline {
             counters.put(NodeIds.base(nodeName), nextCounter(nodeName));
         }
         conditions.putAll(routing);
-        nodes.put(id, new Node(id, type, nodeName, config, Capabilities.of(type), nodeInterface));
+        nodes.put(id, added);
         group.ifPresent(enclosing -> enclosingGroups.put(id, enclosing));
         return id;
     }
@@ -1407,10 +1459,6 @@ public final class Pipeline {
         return nodes.get(node.nodeId()).type();
     }
 
-    private Set<String> mappedOver(NodeRef node) {
-        return MapRules.over(nodes.get(node.nodeId()).config());
-    }
-
     private void requireOwn(NodeRef node) {
         if (node.pipeline() != this || !nodes.containsKey(node.nodeId())) {
             throw new PipelineException("nodes from different pipelines cannot be connected: " + node.nodeId()
@@ -1445,13 +1493,18 @@ public final class Pipeline {
         ir.put(IrFields.NAME, name);
         ir.put(IrFields.DESCRIPTION, description);
         ir.put(IrFields.SCHEDULE, schedule);
-        ir.put(IrFields.ENABLED, true);
+        ir.put(IrFields.ENABLED, enabled);
         ir.put(IrFields.IR_VERSION, irVersion());
         writeNodesAndEdges(ir, Optional.empty());
         ArrayNode tagList = ir.putArray(IrFields.TAGS);
         tags.forEach(tagList::add);
         ArrayNode dependsOnList = ir.putArray(IrFields.DEPENDS_ON);
         dependsOn.forEach(dependsOnList::add);
+        if (!dependencyRules.isEmpty()) {
+            ArrayNode rules = ir.putArray(IrFields.DEPENDENCY_RULES);
+            dependencyRules.forEach(dependency -> rules.add(DependencyRules.json(dependency)));
+        }
+        putStrings(ir, IrFields.PARAMS, params);
         if (!scheduleTimezone.isEmpty()) {
             ir.put(IrFields.SCHEDULE_TIMEZONE, scheduleTimezone);
         }
@@ -1595,7 +1648,10 @@ public final class Pipeline {
         private String slaDeadline = "";
         private String slaTimezone = "";
         private List<String> tags = List.of();
-        private List<String> dependsOn = List.of();
+        private final List<String> dependsOn = new ArrayList<>();
+        private final List<Dependency> dependencyRules = new ArrayList<>();
+        private Map<String, String> params = Map.of();
+        private boolean enabled = true;
         private boolean webhook;
         private final Map<String, Hook> hooks = new LinkedHashMap<>();
         private TaskProject project;
@@ -1716,14 +1772,82 @@ public final class Pipeline {
         }
 
         /**
-         * Sets the pipelines that must succeed before this one runs, none unless set.
+         * Adds pipelines that hold this one back: a run is blocked, and does not start, unless the last run of each of
+         * them succeeded. {@link #dependsOn(Dependency...)} says more, such as how long ago that may have been.
+         *
+         * <p>Each must be in the same workspace, and on the server before this pipeline. A server older than 0.32.0
+         * accepts only the id the server gave a pipeline, which is in the pipeline's URL, and refuses its
+         * {@code pipeline_id} with "dependency pipeline not found". Later ones accept both.
          *
          * @param pipelineIds the pipelines' ids, such as {@code "upstream-etl"}
          * @return this builder
+         * @throws IllegalArgumentException if an id is empty
          * @throws NullPointerException if an id is {@code null}
          */
         public Builder dependsOn(String... pipelineIds) {
-            this.dependsOn = List.of(pipelineIds);
+            List<String> ids = List.of(pipelineIds);
+            ids.forEach(Dependency::requirePipelineId);
+            this.dependsOn.addAll(ids);
+            return this;
+        }
+
+        /**
+         * Adds pipelines built here that hold this one back, by their ids, as {@link #dependsOn(String...)} does. Each
+         * is deployed on its own.
+         *
+         * @param pipelines the pipelines
+         * @return this builder
+         * @throws IllegalArgumentException if a pipeline's id is empty
+         * @throws NullPointerException if a pipeline is {@code null}
+         */
+        public Builder dependsOn(Pipeline... pipelines) {
+            return dependsOn(Arrays.stream(pipelines).map(Pipeline::pipelineId).toArray(String[]::new));
+        }
+
+        /**
+         * Adds pipelines that hold this one back or start it, as each dependency says.
+         *
+         * @param dependencies the dependencies, such as {@code Dependency.trigger("orders")}
+         * @return this builder
+         * @throws NullPointerException if a dependency is {@code null}
+         */
+        public Builder dependsOn(Dependency... dependencies) {
+            this.dependencyRules.addAll(List.of(dependencies));
+            return this;
+        }
+
+        /**
+         * Sets the default values of the pipeline's parameters, in place of any set before; none unless set. A node
+         * reads one as {@code ${param.region}}, and a value given when a run is started takes the place of the default.
+         * They are not the parameters of a {@code @Task} method, which the pipeline declares on its own.
+         *
+         * <p>The server keeps each one as text: a {@link String} as it is, and any other value as the Python SDK writes
+         * it, in JSON, such as {@code 20261014} as {@code "20261014"} and {@code true} as {@code "true"}. The keys of a
+         * {@link Map} are sorted.
+         *
+         * @param params the values by name, each {@code null}, a {@link String}, a {@link Boolean}, an
+         *        {@link Integer}, a {@link Long}, a {@link java.math.BigInteger}, a finite {@link Double}, a
+         *        {@link List} or a {@link Map} with {@link String} keys
+         * @return this builder
+         * @throws PipelineException if a value has no JSON form
+         * @throws NullPointerException if the parameters are, or a name is, {@code null}
+         */
+        public Builder params(Map<String, ?> params) {
+            this.params = TextParams.of(params);
+            return this;
+        }
+
+        /**
+         * Sets whether the pipeline is enabled, on unless set. The server does not run a pipeline that is not enabled on
+         * its schedule, nor when a pipeline it depends on ends unless {@link Dependency#whenPaused(boolean)} says so. It
+         * still runs when it is started by hand, by its webhook or by a {@code call}. Each deploy sets this again, also
+         * when someone changed it on the server.
+         *
+         * @param enabled whether the pipeline is enabled
+         * @return this builder
+         */
+        public Builder enabled(boolean enabled) {
+            this.enabled = enabled;
             return this;
         }
 
@@ -1848,14 +1972,17 @@ public final class Pipeline {
          * Creates the pipeline, with no nodes yet.
          *
          * @return the pipeline
-         * @throws PipelineException if the pipeline catches up but has no schedule
+         * @throws PipelineException if the pipeline catches up but has no schedule, depends on itself, which the server
+         *         refuses, or depends on another pipeline more than once, of which the server uses only one
          */
         public Pipeline build() {
             if (catchUp && schedule.isEmpty()) {
                 throw new PipelineException("pipeline " + name + " catches up but has no schedule; catch-up runs"
                         + " the schedule intervals the server missed, so give it a schedule");
             }
-            return new Pipeline(this);
+            Pipeline pipeline = new Pipeline(this);
+            DependencyRules.requireOnePerPipeline(name, pipeline.pipelineId, dependsOn, dependencyRules);
+            return pipeline;
         }
 
         private Builder hook(String event, Hook hook) {
@@ -1871,6 +1998,14 @@ public final class Pipeline {
 
     private record Node(String id, String type, String name, ObjectNode config, List<String> capabilities,
             JsonNode nodeInterface) {
+
+        boolean isSource() {
+            return Capabilities.isSource(type, capabilities);
+        }
+
+        boolean takesNoEdgeFrom(NodeRef from) {
+            return isSource() && !MapRules.over(config).contains(from.nodeId());
+        }
 
         boolean runsWithoutInput() {
             return type.equals(IrFields.TASK)

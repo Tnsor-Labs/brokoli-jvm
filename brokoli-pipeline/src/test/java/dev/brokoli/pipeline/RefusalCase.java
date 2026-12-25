@@ -14,6 +14,7 @@ record RefusalCase(String name, String core, Supplier<Pipeline> accepted, Consum
         Supplier<Pipeline> refused) {
 
     static final String VALIDATE = "ValidatePipeline";
+    static final String SAVE = "Pipeline.Validate";
     static final String WRITE = "RefuseUnearnedWrite";
     static final String WAIT = "parseWaitCondition";
     static final String PAGINATE = "FetchPaginatedResumable";

@@ -30,9 +30,9 @@ The pipeline builder refuses many pipelines core refuses, and each rule is copie
 - core accepts the `refused` pipeline, so the builder refuses a pipeline that is now valid;
 - core refuses the `accepted` one, so the builder writes a pipeline core does not take.
 
-It also runs the pipelines in `python-reference/` through core's `ValidatePipeline`. Core has to accept them, except `wait_contract` and `migrate_dbt_options`, which it has to refuse for edges the builder refuses too. `io_options` is not run, because core looks for the Node executable it names on the machine. A server refuses a node of a plugin it does not have, so the check gives core a plugin with the two node types of `dependencies`, `source_acme` and `acme_clean`.
+It also runs the pipelines in `python-reference/` through core's `ValidatePipeline`. Core has to accept them, except `wait_contract` and `migrate_dbt_options`, which it has to refuse for edges the builder refuses too. `io_options` is not run, because core looks for the Node executable it names on the machine. A server refuses a node of a plugin it does not have, so the check gives core a plugin with the node types of `dependencies` and `dependencies_defaults`. `acme_clean` is a transform, which a server up to v0.32.1 refuses also when the plugin is installed. The check lets it through, because both SDKs write one.
 
-The `core` of a case is the core function that refuses it. `ValidatePipeline` runs when a pipeline is saved. The others run only when the node does:
+The `core` of a case is the core function that refuses it. `ValidatePipeline` and `Pipeline.Validate` run when a pipeline is saved. `Pipeline.Validate` checks the dependencies, and gets the pipeline's own `pipeline_id` as its id, because the server compares ids it has looked up. The others run only when the node does:
 
 | Core function | What it refuses |
 | --- | --- |

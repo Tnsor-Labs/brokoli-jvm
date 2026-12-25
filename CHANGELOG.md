@@ -188,17 +188,28 @@ Every entry names its owner.
 ### Changed
 
 - **`CORE_REF` is now core v0.32.1** -- @hc12r. The vendored IR 2.3
-  schema gains `when_paused` on a dependency rule, which this SDK does not
-  write yet (#120).
+  schema gains `when_paused` on a dependency rule.
 
 ### Added
+
+- **Dependencies, default parameters, a pipeline that is not enabled, and
+  nodes of a plugin** -- @DarzVadckawy. `dependsOn` also takes a
+  `Pipeline` and a `Dependency`: `Dependency.gate("rates")` holds the
+  pipeline back, with a state and a time limit, and
+  `Dependency.trigger("orders")` starts it. Each call now adds to the ones
+  before, where it replaced them. A pipeline that depends on itself or on
+  another more than once is refused. `params` sets the default values of
+  `${param.name}`, and `enabled(false)` deploys a pipeline that waits to be
+  enabled. `Pipeline.plugin(name, options)` adds a node that a plugin on
+  the server provides, such as `Plugin.source("source_acme", "orders")`.
+  `whenPaused` needs core v0.31.0. The Javadoc of `dependsOn` now says
+  that a server older than v0.32.0 accepts only the id it gave a pipeline.
 
 - **The Python reference for dependency rules and plugin nodes** --
   @DarzVadckawy. `python-reference/` now has the `dependencies` pipeline,
   with the rendering and digest the Python SDK gives it: dependencies with
   a state, a time limit and a trigger, default parameters, a pipeline that
   is not enabled, and two nodes of a plugin. No other rendering changed.
-  The builder cannot write these yet (#120).
 
 - **A pipeline that runs another one** -- @DarzVadckawy.
   `Pipeline.call(name, options)` adds a `call` node, which runs another

@@ -1,8 +1,5 @@
 package dev.brokoli.pipeline;
 
-import tools.jackson.databind.JsonNode;
-
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -89,9 +86,7 @@ public record Call(String pipelineId, Map<String, String> params, Optional<Strin
      * @throws NullPointerException if the parameters are, or a name is, {@code null}
      */
     public Call params(Map<String, ?> params) {
-        Map<String, String> texts = new HashMap<>();
-        params.forEach((name, value) -> texts.put(name, text(JsonValues.of("params." + name, value))));
-        return new Call(pipelineId, texts, nodeKey);
+        return new Call(pipelineId, TextParams.of(params), nodeKey);
     }
 
     /**
@@ -108,9 +103,5 @@ public record Call(String pipelineId, Map<String, String> params, Optional<Strin
 
     NodeOptions node() {
         return nodeKey.map(NodeOptions.defaults()::nodeKey).orElseGet(NodeOptions::defaults);
-    }
-
-    private static String text(JsonNode value) {
-        return value.isString() ? value.stringValue() : PythonJson.dumpsSpaced(value);
     }
 }

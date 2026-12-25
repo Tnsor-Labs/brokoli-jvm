@@ -1,0 +1,125 @@
+{
+  "dependency_rules": [
+    {
+      "mode": "gate",
+      "pipeline_id": "stock",
+      "state": "succeeded"
+    },
+    {
+      "mode": "trigger",
+      "pipeline_id": "load-rates",
+      "state": "succeeded"
+    },
+    {
+      "mode": "gate",
+      "pipeline_id": "audit",
+      "state": "failed",
+      "within_seconds": 86400
+    },
+    {
+      "mode": "trigger",
+      "pipeline_id": "cleanup",
+      "state": "completed"
+    }
+  ],
+  "depends_on": [
+    "customers",
+    "load-regions"
+  ],
+  "description": "",
+  "edges": [
+    {
+      "from": "events",
+      "to": "clean_1"
+    },
+    {
+      "from": "clean_1",
+      "to": "save_1"
+    },
+    {
+      "from": "read_1",
+      "to": "save_2"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Shop Report",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "rules": [
+          {
+            "max": 10,
+            "min": null
+          }
+        ],
+        "strict": false
+      },
+      "id": "clean_1",
+      "name": "Clean",
+      "type": "acme_clean"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "stream": "events"
+      },
+      "id": "events",
+      "name": "Events",
+      "type": "acme_events"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/in.csv"
+      },
+      "id": "read_1",
+      "name": "Read",
+      "type": "source_file"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "stream": "copy"
+      },
+      "id": "save_1",
+      "name": "Save",
+      "type": "sink_acme"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "stream": "files"
+      },
+      "id": "save_2",
+      "name": "Save",
+      "type": "sink_acme"
+    }
+  ],
+  "params": {
+    "days": "[1, \"x\"]",
+    "empty": "",
+    "none": "null",
+    "note": "é",
+    "rate": "0.5"
+  },
+  "pipeline_id": "shop-report",
+  "schedule": "",
+  "tags": []
+}

@@ -298,6 +298,31 @@ p.sinkFile("Runs", report, SinkFile.options()
 
 The called pipeline has a run of its own and reads each parameter as text, as `${param.day}`. The node fails when that run fails, is cancelled or has not finished after 24 hours. Its output is one row with `child_run_id`, `pipeline_id` and `status`, and not the data of the called pipeline. An edge into a `call` only makes it wait for the node before it, and a `call` beside other nodes needs no edge; a server older than v0.32.0 refuses both. In a `group` the server accepts a `call`, but up to v0.32.1 the run fails once the called pipeline has finished.
 
+A pipeline can also depend on others as a whole. A gate holds it back, and a trigger starts it:
+
+```java
+Pipeline report = Pipeline.builder("Report")
+        .dependsOn("customers")
+        .dependsOn(
+                Dependency.gate("rates").state(DependencyState.COMPLETED).within(Duration.ofHours(24)),
+                Dependency.trigger("orders"))
+        .params(Map.of("region", "emea"))
+        .enabled(false)
+        .build();
+```
+
+`dependsOn("customers")` is a gate too: a run of the report is blocked unless the last run of `customers` succeeded. A gate can ask for another end and limit how long ago it was. A trigger starts the report each time a run of `orders` succeeds, and does not hold back a run started in another way. Each pipeline can be given once, because the server uses only one dependency on it. The other pipelines have to be on the server first, and a server older than v0.32.0 finds them only by the id it gave them. `params` are the default values of `${param.region}`, which are text. A pipeline with `enabled(false)` does not run on its schedule, and a trigger starts it only with `whenPaused(true)`.
+
+A `plugin` adds a node that a plugin on the server provides:
+
+```java
+DatasetRef orders = report.plugin("Orders", Plugin.source("source_acme", "orders")
+        .config(Map.of("region", "${param.region}")));
+report.plugin("Save", orders, Plugin.sink("sink_acme", "orders_copy"));
+```
+
+The type and the stream are the ones the plugin declares, and it has to be installed on the server before the deploy. There is also `Plugin.transform(type)`, which both other SDKs have, but a server up to v0.32.1 runs only the sources and sinks of a plugin and refuses it.
+
 An `applyPipelines` creates, updates and retires pipelines to match the rows it is given, for one pipeline per customer, table or site:
 
 ```java
@@ -315,7 +340,7 @@ An edge the server refuses is refused on the line that draws it: one out of a si
 
 `p.validate()` lists what the server would refuse that depends on the whole pipeline, so no single call can refuse it: a pipeline with no node, with a `contractGate` or a `conditionNode` that has no input, with no node to start with, or with more than one node where a node other than a `migrate` or a `call` has no edge. A pipeline can start with a node that reads data without an input, such as a source, a `dbt` or a `migrate`, with a `call` that no edge leads to, or with such a `code`, `bash` or `wait`, which a server older than v0.32.0 refuses. It can also start with a `task` whose method takes no dataset, which a server older than v0.32.1 refuses. In a pipeline of IR 2.1 or later, such as one with a branch or a group, it also lists a `conditionNode` with a blank expression and an edge drawn from one with `then`. It returns an empty list when there is none, and the IR can be written either way.
 
-So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash`, `task`, `group`, `call` and `applyPipelines`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
+So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash`, `task`, `group`, `call`, `plugin` and `applyPipelines`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 
 ## How it fits with the rest of Brokoli
 

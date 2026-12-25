@@ -49,6 +49,7 @@ class PythonReferenceTest {
                 Arguments.of("apply_pipelines", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::applyPipelines),
                 Arguments.of("migrate_changes", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::migrateChanges),
                 Arguments.of("call", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::call),
+                Arguments.of("dependencies", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::dependencies),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -68,7 +69,9 @@ class PythonReferenceTest {
                 Arguments.of("migrate_changes_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::migrateChangesDefaults),
                 Arguments.of("call_defaults", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::callDefaults));
+                        (Supplier<Pipeline>) PythonReferenceTest::callDefaults),
+                Arguments.of("dependencies_defaults", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::dependenciesDefaults));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -592,6 +595,52 @@ class PythonReferenceTest {
         second.then(report);
         p.sinkFile("Runs", report, SinkFile.options().path("/data/runs.sql").format("sql"));
         p.sinkFile("Plain", report, SinkFile.options().path("/data/plain.sql").format("sql").createTable(false));
+        return p;
+    }
+
+    private static Pipeline dependencies() {
+        Pipeline p = Pipeline.builder("Report")
+                .pipelineId("report")
+                .enabled(false)
+                .params(Map.of("region", "emea", "day", 20261014, "full", true))
+                .dependsOn("customers")
+                .dependsOn(Pipeline.builder("Orders").pipelineId("orders").build())
+                .dependsOn(Dependency.trigger("stock").whenPaused(true),
+                        Dependency.gate("rates").state(DependencyState.COMPLETED).within(Duration.ofHours(1)))
+                .build();
+        DatasetRef rows = p.plugin("Read", Plugin.source("source_acme", "orders")
+                .config(Map.of("region", "${param.region}")));
+        DatasetRef clean = p.plugin("Clean", rows, Plugin.transform("acme_clean"));
+        p.sinkFile("Save", clean, SinkFile.options().path("/data/report.csv").format("csv"));
+        return p;
+    }
+
+    private static Pipeline dependenciesDefaults() {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("none", null);
+        params.put("note", "\u00e9");
+        params.put("days", List.of(1, "x"));
+        params.put("rate", 0.5);
+        params.put("empty", "");
+        Pipeline p = Pipeline.builder("Shop Report")
+                .params(params)
+                .dependsOn(Pipeline.builder("Load Regions").build())
+                .dependsOn("customers")
+                .dependsOn(
+                        Dependency.gate("stock"),
+                        Dependency.trigger(Pipeline.builder("Load Rates").build()),
+                        Dependency.gate("audit").state(DependencyState.FAILED).within(Duration.ofDays(1)),
+                        Dependency.trigger("cleanup").state(DependencyState.COMPLETED))
+                .build();
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("max", 10);
+        rule.put("min", null);
+        DatasetRef events = p.plugin("Events", Plugin.source("acme_events", "events").nodeKey("events"));
+        DatasetRef clean = events.then(p.plugin("Clean", Plugin.transform("acme_clean")
+                .config(Map.of("rules", List.of(rule), "strict", false))));
+        p.plugin("Save", clean, Plugin.sink("sink_acme", "copy").config(Map.of("stream", "other")));
+        p.sourceFile("Read", SourceFile.options().path("/in.csv"))
+                .then(p.plugin("Save", Plugin.sink("sink_acme", "files")));
         return p;
     }
 

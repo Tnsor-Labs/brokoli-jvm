@@ -36,6 +36,14 @@ final class Capabilities {
             entry("filter", DATASET_COMPUTE),
             entry(IrFields.BASH, COMPUTE_ONLY),
             entry(IrFields.CONTRACT_GATE, COMPUTE_ONLY),
+            entry(IrFields.CODE, COMPUTE_ONLY),
+            entry(IrFields.CONDITION, COMPUTE_ONLY),
+            entry(IrFields.JOIN, COMPUTE_ONLY),
+            entry(IrFields.NOTIFY, COMPUTE_ONLY),
+            entry(IrFields.QUALITY_CHECK, COMPUTE_ONLY),
+            entry("sql_generate", COMPUTE_ONLY),
+            entry(IrFields.TASK, COMPUTE_ONLY),
+            entry(IrFields.TRANSFORM, COMPUTE_ONLY),
             entry(IrFields.WAIT, DATASET_COMPUTE),
             entry(IrFields.GROUP, DATASET_COMPUTE),
             entry(IrFields.APPLY_PIPELINES, DATASET_COMPUTE));
@@ -50,8 +58,20 @@ final class Capabilities {
         return BY_NODE_TYPE.getOrDefault(nodeType, COMPUTE_ONLY);
     }
 
-    static boolean isSource(String nodeType) {
-        return of(nodeType).contains(SOURCE) && !runsWithoutInput(nodeType);
+    static List<String> of(PluginKind kind) {
+        return switch (kind) {
+            case SOURCE -> DATASET_SOURCE;
+            case SINK -> SINK_ONLY;
+            case TRANSFORM -> DATASET_COMPUTE;
+        };
+    }
+
+    static boolean isBrokolis(String nodeType) {
+        return BY_NODE_TYPE.containsKey(nodeType);
+    }
+
+    static boolean isSource(String nodeType, List<String> capabilities) {
+        return capabilities.contains(SOURCE) && !runsWithoutInput(nodeType);
     }
 
     static boolean runsWithoutInput(String nodeType) {
