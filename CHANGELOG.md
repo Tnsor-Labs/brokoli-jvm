@@ -169,6 +169,14 @@ Every entry names its owner.
   draws the extra edge is now refused, and `validate()` reports a
   `contract_gate` with no input.
 
+- **A `condition` the server refuses from IR 2.1 on** -- @DarzVadckawy.
+  A pipeline with a branch, a group or a task's interface is IR 2.1 or
+  later. There the server refuses a `condition` without exactly one
+  input, one with a blank expression, and an edge from one that is not a
+  branch, and `validate()` reported none of them. It reports them now. A
+  second input is refused on the call that draws it, in every IR version
+  and in a group, because the run ignored it without an error.
+
 ### Changed
 
 - **`CORE_REF` is now core v0.32.1** -- @hc12r. The vendored IR 2.3

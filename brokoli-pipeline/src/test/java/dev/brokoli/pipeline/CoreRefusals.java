@@ -174,7 +174,38 @@ final class CoreRefusals {
                             gate.then(log(p));
                         })),
                 text("a condition that routes by a blank expression", ANY_ROWS, " ",
-                        expression -> shop(p -> gate(p, read(p), expression).when(log(p)))));
+                        expression -> shop(p -> gate(p, read(p), expression).when(log(p)))),
+                edge("a condition with two inputs beside a group",
+                        () -> besideAGroup(p -> {
+                            orders(p).then(log(p));
+                            gate(p, read(p), ANY_ROWS);
+                        }),
+                        "orders_1", "gate_1",
+                        () -> besideAGroup(p -> orders(p).then(gate(p, read(p), ANY_ROWS)))),
+                changed("a condition with no input beside a group",
+                        () -> besideAGroup(p -> {
+                            DatasetRef read = read(p);
+                            read.then(p.transform("Clean", CLEAN));
+                            gate(p, read, ANY_ROWS).when(log(p));
+                        }),
+                        ir -> ((ArrayNode) ir.path("edges")).remove(1),
+                        () -> besideAGroup(p -> {
+                            read(p).then(p.transform("Clean", CLEAN));
+                            p.conditionNode("Gate", Condition.options().expression(ANY_ROWS)).then(log(p));
+                        })),
+                changed("an edge of a condition with no branch beside a group",
+                        () -> besideAGroup(p -> gate(p, read(p), ANY_ROWS).when(log(p))),
+                        ir -> ((ObjectNode) ir.path("edges").get(1)).remove("condition"),
+                        () -> besideAGroup(p -> gate(p, read(p), ANY_ROWS).then(log(p)))),
+                text("a condition with a blank expression beside a group", ANY_ROWS, " ",
+                        expression -> besideAGroup(p -> gate(p, read(p), expression))));
+    }
+
+    private static Pipeline besideAGroup(Consumer<Pipeline> nodes) {
+        return shop(p -> {
+            nodes.accept(p);
+            p.group("Per customer", Group.options(NodeMap.over(customers(p))), g -> g.code("Load", script()));
+        });
     }
 
     private static ConditionRef gate(Pipeline p, NodeRef input, String expression) {

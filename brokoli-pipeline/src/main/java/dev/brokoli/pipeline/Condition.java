@@ -11,8 +11,9 @@ import java.util.Optional;
  * Condition.options().expression("row_count > 0")
  * }</pre>
  *
- * <p>The expression is not checked until the node routes a branch, as in the Python SDK; the server runs the
- * expressions its condition language supports and refuses others when the pipeline is deployed. A {@code condition}
+ * <p>A blank expression is refused once the node routes a branch, as in the Python SDK, and
+ * {@link Pipeline#validate()} reports it where the server refuses it; the server runs the expressions its condition
+ * language supports and refuses others when the pipeline is deployed. A {@code condition}
  * has no retries, timeout or pool, as in the Python SDK.
  *
  * @param expression the expression, empty unless set

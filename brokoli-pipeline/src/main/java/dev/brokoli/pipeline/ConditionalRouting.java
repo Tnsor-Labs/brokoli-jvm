@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 final class ConditionalRouting {
 
@@ -70,6 +71,19 @@ final class ConditionalRouting {
                         throw nested(downstream, gate);
                     });
         }
+    }
+
+    static List<String> unroutedProblems(List<String> gates, Map<String, String> conditions, List<Edge> edges,
+            String irVersion) {
+        String refused = ", and the server refuses that in a pipeline of IR " + irVersion;
+        Stream<String> plain = edges.stream()
+                .filter(edge -> gates.contains(edge.from()) && edge.condition().isEmpty())
+                .map(edge -> "the edge " + edge.from() + EdgeRules.ARROW + edge.to() + " leaves a condition and is no"
+                        + " branch" + refused + "; draw it with when() or otherwise()");
+        Stream<String> unexpressed = gates.stream()
+                .filter(gate -> blank(conditions.get(gate)))
+                .map(gate -> "condition " + gate + " has no expression" + refused);
+        return Stream.concat(plain, unexpressed).toList();
     }
 
     private static Set<String> reachable(String start, List<Edge> edges, Function<Edge, String> near,

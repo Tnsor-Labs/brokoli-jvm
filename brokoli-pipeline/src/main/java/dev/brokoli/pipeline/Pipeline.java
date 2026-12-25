@@ -57,6 +57,7 @@ public final class Pipeline {
     private static final String TASK_INTERFACE_IR_VERSION = "2.2";
     private static final String MAPPED_GROUPS_IR_VERSION = "2.3";
     private static final int MIN_UNION_INPUTS = 2;
+    private static final Set<String> ADDED_BEFORE_THEIR_ONE_INPUT = Set.of(IrFields.CONTRACT_GATE, IrFields.CONDITION);
     private static final List<String> CONTRACT_KEYS = List.of(IrFields.IR_VERSION, IrFields.CONTRACT,
             IrFields.INPUT, IrFields.RULES);
     private static final String SEPARATOR = "_";
@@ -515,7 +516,8 @@ public final class Pipeline {
 
     /**
      * Adds a {@code condition} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one, and
-     * {@link ConditionRef#when(NodeRef)} and {@link ConditionRef#otherwise(NodeRef)} draw its branches.
+     * {@link ConditionRef#when(NodeRef)} and {@link ConditionRef#otherwise(NodeRef)} draw its branches. It takes
+     * exactly one input, and {@link #validate()} reports a node outside every group that has none.
      *
      * @param name the node's name, such as {@code "Any Rows"}
      * @param options the expression and the node key
@@ -944,14 +946,19 @@ public final class Pipeline {
 
     /**
      * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
-     * refuse them: a pipeline with no node, with a {@code contract_gate} that has no input, with no node to start with,
-     * or with more than one node where a node other than a {@code migrate} has no edge. A pipeline can start with a
-     * node that reads data without an input, such as a source, a {@code dbt} or a {@code migrate}, or with a
-     * {@code code}, {@code bash} or {@code wait} that no edge leads to, which a server older than 0.32.0 refuses. It
-     * can also start with a {@code task} whose method takes no dataset, which a server older than 0.32.1 refuses. Only
-     * the nodes outside every group count, as in the Python SDK: the nodes of a group are checked when the group is
-     * added. Every other problem the builder knows of is refused by the call that makes it. A pipeline with no problem
-     * here can still be refused for what only the server knows, such as a connection it does not have.
+     * refuse them: a pipeline with no node, with a {@code contract_gate} or a {@code condition} that has no input, with
+     * no node to start with, or with more than one node where a node other than a {@code migrate} has no edge. A
+     * pipeline can start with a node that reads data without an input, such as a source, a {@code dbt} or a
+     * {@code migrate}, or with a {@code code}, {@code bash} or {@code wait} that no edge leads to, which a server older
+     * than 0.32.0 refuses. It can also start with a {@code task} whose method takes no dataset, which a server older
+     * than 0.32.1 refuses. Only the nodes outside every group count, as in the Python SDK: the nodes of a group are
+     * checked when the group is added. Every other problem the builder knows of is refused by the call that makes it. A
+     * pipeline with no problem here can still be refused for what only the server knows, such as a connection it does
+     * not have.
+     *
+     * <p>In a pipeline of IR 2.1 or later, which is one with a branch, a group or a {@code task} node that declares
+     * its interface, the server also refuses a {@code condition} with a blank expression and an edge drawn from one
+     * with {@link NodeRef#then(NodeRef)}, so both are problems there.
      *
      * @return the problems, in the order the server reports them, or an empty list
      */
@@ -962,10 +969,14 @@ public final class Pipeline {
         }
         List<String> problems = new ArrayList<>();
         Set<String> fed = edges.stream().map(Edge::to).collect(Collectors.toSet());
+        if (!irVersion().equals(IR_VERSION)) {
+            List<String> gates = outside.stream().map(Node::id).filter(conditions::containsKey).toList();
+            problems.addAll(ConditionalRouting.unroutedProblems(gates, conditions, edges, irVersion()));
+        }
         outside.stream()
-                .filter(node -> node.type().equals(IrFields.CONTRACT_GATE) && !fed.contains(node.id()))
-                .forEach(node -> problems.add("node " + node.id() + " has no input, and the server refuses a"
-                        + " contract_gate without exactly one"));
+                .filter(node -> ADDED_BEFORE_THEIR_ONE_INPUT.contains(node.type()) && !fed.contains(node.id()))
+                .forEach(node -> problems.add("node " + node.id() + " has no input, and a " + node.type()
+                        + " takes exactly one"));
         if (outside.stream().noneMatch(node -> Capabilities.isSource(node.type())
                 || node.runsWithoutInput() && !fed.contains(node.id()))) {
             problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, a"
