@@ -11,6 +11,16 @@ Every entry names its owner.
 
 ### Fixed
 
+- **CI downloads less from Maven Central, and waits longer when it is
+  refused** -- @DarzVadckawy. The integration builds of
+  `brokoli-maven-plugin` used versions of three Maven plugins that no
+  other build here uses, and kept them where no cache saves them. Each
+  verify job downloaded 89 files for them on every run, and failed when
+  Maven Central answered with a 429. They now use the versions of the main
+  build and read only the local Maven repository. After a change of a
+  `pom.xml` there is no cache yet, so `.mvn/maven.config` lets Maven repeat
+  a refused download 6 times, over 105 seconds, instead of 3 times over 30.
+
 - **A mapped `task` that outputs artifacts** -- @DarzVadckawy. The
   builder refused a `task` with a `NodeMap` that outputs an artifact or a
   collection of artifacts. Core runs one since v0.29.0, so the builder

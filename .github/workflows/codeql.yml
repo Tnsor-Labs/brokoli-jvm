@@ -45,7 +45,7 @@ jobs:
     - name: Build with Maven
       run: |
         for attempt in 1 2 3; do
-          if ./mvnw -B -DskipTests clean package; then
+          if ./mvnw -B -DskipTests package; then
             break
           fi
           if [ "$attempt" -eq 3 ]; then

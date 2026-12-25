@@ -102,6 +102,7 @@
                     <streamLogsOnFailures>true</streamLogsOnFailures>
                     <extraArtifacts>
                         <extraArtifact>dev.brokoli:brokoli-task-processor:${project.version}:jar</extraArtifact>
+                        <extraArtifact>org.apache.maven.plugins:maven-install-plugin:${maven-install-plugin.version}:maven-plugin</extraArtifact>
                     </extraArtifacts>
                     <goals>
                         <goal>install</goal>
