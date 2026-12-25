@@ -882,7 +882,8 @@ public final class Pipeline {
      * refuse them: a pipeline with no node, with no node to start with, or with more than one node where a node other
      * than a {@code migrate} has no edge. A pipeline can start with a node that reads data without an input, such as a
      * source, a {@code dbt} or a {@code migrate}, or with a {@code code}, {@code bash} or {@code wait} that no edge
-     * leads to, which a server older than 0.32.0 refuses. Only the nodes outside every group count, as in the Python
+     * leads to, which a server older than 0.32.0 refuses. It can also start with a {@code task} whose method takes no
+     * dataset, which a server older than 0.32.1 refuses. Only the nodes outside every group count, as in the Python
      * SDK: the nodes of a group are checked when the group is added. Every other problem the builder knows of is
      * refused by the call that makes it. A pipeline with no problem here can still be refused for what only the server
      * knows, such as a connection it does not have.
@@ -897,9 +898,10 @@ public final class Pipeline {
         List<String> problems = new ArrayList<>();
         Set<String> fed = edges.stream().map(Edge::to).collect(Collectors.toSet());
         if (outside.stream().noneMatch(node -> Capabilities.isSource(node.type())
-                || Capabilities.runsWithoutInput(node.type()) && !fed.contains(node.id()))) {
-            problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, or a"
-                    + " code, bash or wait that no edge leads to, and the server refuses a pipeline without one");
+                || node.runsWithoutInput() && !fed.contains(node.id()))) {
+            problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, a"
+                    + " task with no input port, or a code, bash or wait that no edge leads to, and the server refuses a"
+                    + " pipeline without one");
         }
         if (outside.size() > 1) {
             Set<String> connected = new HashSet<>();
@@ -1678,6 +1680,12 @@ public final class Pipeline {
 
     private record Node(String id, String type, String name, ObjectNode config, List<String> capabilities,
             JsonNode nodeInterface) {
+
+        boolean runsWithoutInput() {
+            return type.equals(IrFields.TASK)
+                    ? nodeInterface == null || !nodeInterface.path(IrFields.INPUTS).has(IrFields.INPUT)
+                    : Capabilities.runsWithoutInput(type);
+        }
 
         ObjectNode toJson() {
             ObjectNode node = JSON.objectNode();
