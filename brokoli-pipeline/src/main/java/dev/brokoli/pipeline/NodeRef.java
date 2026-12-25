@@ -36,8 +36,9 @@ public class NodeRef {
      *         put one condition that routes branches upstream or downstream of another condition, or the server
      *         refuses the edge: this node is a sink, a notify or a migrate, the target is a source, a dbt or a
      *         migrate that does not run once per item of this node, the target is this node or reaches it, so the
-     *         edge would close a cycle, the target is an apply_pipelines, which has its one input, or the two nodes
-     *         are not in the same {@link Group}, or not both outside every group
+     *         edge would close a cycle, or the two nodes are not in the same {@link Group}, or not both outside every
+     *         group; or the target is a join that has its two inputs, or a contract_gate or an apply_pipelines that
+     *         has its one input
      */
     public <T extends NodeRef> T then(T target) {
         pipeline.edge(this, target);

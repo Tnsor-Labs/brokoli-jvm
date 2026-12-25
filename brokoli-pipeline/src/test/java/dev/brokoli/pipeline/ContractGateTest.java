@@ -59,6 +59,39 @@ class ContractGateTest {
     }
 
     @Test
+    void refusesASecondInputAndTakesTheSameOneTwice() {
+        Pipeline p = Pipeline.builder("Orders").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+        DatasetRef others = p.sourceDb("Others", SourceDb.options().query("SELECT * FROM others"));
+        DatasetRef cleared = orders.then(p.contractGate("Check", ContractGate.options().contract(contract())));
+        String before = p.toJson();
+
+        assertThatThrownBy(() -> others.then(cleared))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("the edge others_1 -> check_1 is one too many: node check_1 (type contract_gate) takes"
+                        + " exactly 1 input, and it already has orders_1");
+        orders.then(cleared);
+        assertThat(p.toJson()).isEqualTo(before);
+    }
+
+    @Test
+    void validateReportsOneWithNoInputUnlessItIsTheFirstNodeOfAGroup() {
+        Pipeline p = Pipeline.builder("Orders").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+        p.group("Per order", Group.options(NodeMap.over(orders)),
+                g -> g.contractGate("Each", ContractGate.options().contract(contract())));
+        assertThat(p.validate()).isEmpty();
+
+        DatasetRef check = p.contractGate("Check", ContractGate.options().contract(contract()));
+        check.then(p.sinkFile("Write", SinkFile.options().path("/out/orders.csv")));
+        assertThat(p.validate()).containsExactly(
+                "node check_1 has no input, and the server refuses a contract_gate without exactly one");
+
+        orders.then(check);
+        assertThat(p.validate()).isEmpty();
+    }
+
+    @Test
     void refusesAContractValueWithNoJsonForm() {
         Map<String, Object> contract = new LinkedHashMap<>(contract());
         contract.put("input", Map.of("kind", Duration.ZERO));
