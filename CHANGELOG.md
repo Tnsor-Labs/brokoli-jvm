@@ -193,6 +193,12 @@ Every entry names its owner.
 
 ### Added
 
+- **The Python reference for the `call` node** -- @DarzVadckawy.
+  `python-reference/` now has the `call` pipeline, with the rendering and
+  digest the Python SDK gives it: a `call` with parameters, the
+  `on_node_failure` hook and a `sink_file` that writes SQL. No other
+  rendering changed. The builder cannot write these yet (#119).
+
 - **Copies of only what changed** -- @DarzVadckawy. `Migrate` has the
   options for incremental copies, change data capture, new columns,
   deleted rows and refused rows, with the names of both SDKs:
