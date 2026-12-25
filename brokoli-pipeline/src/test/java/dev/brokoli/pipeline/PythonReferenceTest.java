@@ -45,6 +45,7 @@ class PythonReferenceTest {
                 Arguments.of("node_map", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::nodeMap),
                 Arguments.of("group", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::group),
                 Arguments.of("files_and_sinks", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::filesAndSinks),
+                Arguments.of("apply_pipelines", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::applyPipelines),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -56,7 +57,9 @@ class PythonReferenceTest {
                         (Supplier<Pipeline>) PythonReferenceTest::waitContractSourceFirst),
                 Arguments.of("migrate_dbt_options_standalone", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::migrateDbtOptionsStandalone),
-                Arguments.of("sink_api_body", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::sinkApiBody));
+                Arguments.of("sink_api_body", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::sinkApiBody),
+                Arguments.of("apply_pipelines_defaults", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::applyPipelinesDefaults));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -321,6 +324,29 @@ class PythonReferenceTest {
                 .connId("db")
                 .upsert("id")
                 .map(NodeMap.over(orders).key("id")));
+        return p;
+    }
+
+    private static Pipeline applyPipelines() {
+        Pipeline p = Pipeline.builder("Shop loads").pipelineId("shops").build();
+        DatasetRef rows = p.sourceFile("Definitions", SourceFile.options()
+                .path("/data/pipelines.json")
+                .format("json"));
+        p.applyPipelines("Apply", rows, ApplyPipelines.options()
+                .apply(ApplyMode.AUTO)
+                .maxPipelines(200)
+                .maxNodes(20)
+                .allowEmpty(false)
+                .runOnInputChange(true));
+        return p;
+    }
+
+    private static Pipeline applyPipelinesDefaults() {
+        Pipeline p = Pipeline.builder("Table loads").pipelineId("table-loads").build();
+        DatasetRef definitions = p.sourceDb("Definitions", SourceDb.options()
+                .query("SELECT key, pipeline FROM table_loads")
+                .connId("catalog"));
+        p.applyPipelines("Apply", definitions, ApplyPipelines.options());
         return p;
     }
 

@@ -267,11 +267,24 @@ p.sinkDb("Write", perTable, SinkDb.options().table("all_tables").connId("warehou
 
 A node of the group has edges only to nodes of the same group, and the group's nodes start at one node, which reads each item, and end at one node, whose output is the item's. Inside a group only another group runs once per item. These are refused as the server refuses them, and a group that is refused, or whose body throws, leaves the pipeline as it was. A pipeline with a group is IR 2.3.
 
+An `applyPipelines` creates, updates and retires pipelines to match the rows it is given, for one pipeline per customer, table or site:
+
+```java
+DatasetRef shops = p.sourceDb("Shops", SourceDb.options()
+        .query("SELECT id, definition FROM shop_pipelines").connId("crm"));
+NodeRef definitions = p.code("Define", shops, Code.python(
+        "output_data = {'columns': ['key', 'pipeline'],"
+                + " 'rows': [{'key': r['id'], 'pipeline': r['definition']} for r in rows]}"));
+p.applyPipelines("Apply", definitions, ApplyPipelines.options().apply(ApplyMode.AUTO).maxPipelines(200));
+```
+
+Each row has a `key`, which names the pipeline from one run to the next, and its definition in `pipeline`, as `toJson()` returns it. A pipeline whose key is no longer there is paused and kept. With `ApplyMode.REVIEW`, the default, a new pipeline is created paused and a later change waits as a change request. `runOnInputChange(true)` also runs the pipeline each time another one writes a file or table it reads. A run acts with the permissions of the person who last saved the pipeline. A pipeline can have one `applyPipelines`, outside every group and with one input, and any other is refused while the pipeline is built. Core has it since v0.30.0, and its [generators guide](https://github.com/Tnsor-Labs/brokoli/blob/main/docs/generators.md) has the rules.
+
 An edge the server refuses is refused on the line that draws it: one out of a sink, a `notify` or a `migrate`, and one into a source, a `dbt` or a `migrate`, which read no other node's output, unless the node runs once per item of the node the edge comes from. So a `migrate` stands alone, and a `wait` goes after the node that reads, as in the example above, not before it. An edge that would close a cycle is refused too.
 
 `p.validate()` lists what the server would refuse that depends on the whole pipeline, so no single call can refuse it: a pipeline with no node, with no node to start with, or with more than one node where a node other than a `migrate` has no edge. A pipeline can start with a node that reads data without an input, such as a source, a `dbt` or a `migrate`, or with a `code`, `bash` or `wait` that no edge leads to, which a server older than v0.32.0 refuses. It can also start with a `task` whose method takes no dataset, which a server older than v0.32.1 refuses. It returns an empty list when there is none, and the IR can be written either way.
 
-So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash`, `task` and `group`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
+So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash`, `task`, `group` and `applyPipelines`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 
 ## How it fits with the rest of Brokoli
 

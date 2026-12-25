@@ -29,6 +29,17 @@ final class EdgeRules {
         }
     }
 
+    static void requireOneInput(String from, String to, String toType, List<Edge> edges) {
+        if (!toType.equals(IrFields.APPLY_PIPELINES)) {
+            return;
+        }
+        edges.stream().filter(edge -> edge.to().equals(to) && !edge.from().equals(from)).findFirst()
+                .ifPresent(edge -> {
+                    throw new PipelineException("the server refuses the edge " + from + ARROW + to + ": node " + to
+                            + " (type " + toType + ") has exactly one input, and " + edge.from() + " is it");
+                });
+    }
+
     static void requireAcyclic(String from, String to, List<Edge> edges) {
         Map<String, String> reachedFrom = new HashMap<>();
         Deque<String> pending = new ArrayDeque<>(List.of(to));

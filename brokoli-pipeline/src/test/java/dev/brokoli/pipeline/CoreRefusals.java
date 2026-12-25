@@ -37,8 +37,8 @@ final class CoreRefusals {
 
     static List<RefusalCase> all(TaskProject project) {
         return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), maps(),
-                        mappedSinks(), files(), tasks(project), groups(), configs(), schemas(), databaseWrites(),
-                        partitions(), waits(), paginations())
+                        mappedSinks(), files(), tasks(project), groups(), applies(), configs(), schemas(),
+                        databaseWrites(), partitions(), waits(), paginations())
                 .flatMap(Function.identity())
                 .toList();
     }
@@ -473,6 +473,50 @@ final class CoreRefusals {
             DatasetRef customers = customers(p);
             p.group("Per customer", Group.options(NodeMap.over(customers)), g -> body.accept(customers, g));
         });
+    }
+
+    private static Stream<RefusalCase> applies() {
+        ApplyPipelines options = ApplyPipelines.options();
+        return Stream.of(
+                changed("an apply_pipelines of more than 1000 pipelines", () -> applied(options.maxPipelines(1000)),
+                        ir -> config(ir, "apply_1").put("max_pipelines", 1001),
+                        () -> applied(options.maxPipelines(1001))),
+                changed("an apply_pipelines of no pipeline", () -> applied(options.maxPipelines(1)),
+                        ir -> config(ir, "apply_1").put("max_pipelines", 0),
+                        () -> applied(options.maxPipelines(0))),
+                changed("an apply_pipelines of more than 500 nodes each", () -> applied(options.maxNodes(500)),
+                        ir -> config(ir, "apply_1").put("max_nodes", 501),
+                        () -> applied(options.maxNodes(501))),
+                changed("an apply_pipelines of no node each", () -> applied(options.maxNodes(1)),
+                        ir -> config(ir, "apply_1").put("max_nodes", 0),
+                        () -> applied(options.maxNodes(0))),
+                changed("two apply_pipelines",
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            p.applyPipelines("Apply", read, options);
+                            p.transform("Again", read, CLEAN);
+                        }),
+                        ir -> node(ir, "again_1").put("type", "apply_pipelines"),
+                        () -> shop(p -> {
+                            DatasetRef read = read(p);
+                            p.applyPipelines("Apply", read, options);
+                            p.applyPipelines("Again", read, options);
+                        })),
+                changed("an apply_pipelines in a group",
+                        () -> grouped(g -> g.transform("Apply", g.code("Read", script()), CLEAN)),
+                        ir -> node(node(ir, "per_customer_1"), "apply_1").put("type", "apply_pipelines"),
+                        () -> grouped(g -> g.applyPipelines("Apply", g.code("Read", script()), options))),
+                edge("an apply_pipelines with two inputs",
+                        () -> shop(p -> {
+                            orders(p).then(log(p));
+                            p.applyPipelines("Apply", read(p), options);
+                        }),
+                        "orders_1", "apply_1",
+                        () -> shop(p -> orders(p).then(p.applyPipelines("Apply", read(p), options)))));
+    }
+
+    private static Pipeline applied(ApplyPipelines options) {
+        return shop(p -> p.applyPipelines("Apply", read(p), options));
     }
 
     private static Stream<RefusalCase> configs() {

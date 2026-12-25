@@ -1,0 +1,47 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "definitions_1",
+      "to": "apply_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Table loads",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "apply": "review"
+      },
+      "id": "apply_1",
+      "name": "Apply",
+      "type": "apply_pipelines"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "query_result",
+        "conn_id": "catalog",
+        "query": "SELECT key, pipeline FROM table_loads"
+      },
+      "id": "definitions_1",
+      "name": "Definitions",
+      "type": "source_db"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "table-loads",
+  "schedule": "",
+  "tags": []
+}

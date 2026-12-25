@@ -36,7 +36,8 @@ final class Capabilities {
             entry(IrFields.BASH, COMPUTE_ONLY),
             entry(IrFields.CONTRACT_GATE, COMPUTE_ONLY),
             entry(IrFields.WAIT, DATASET_COMPUTE),
-            entry(IrFields.GROUP, DATASET_COMPUTE));
+            entry(IrFields.GROUP, DATASET_COMPUTE),
+            entry(IrFields.APPLY_PIPELINES, DATASET_COMPUTE));
 
     private static final Set<String> RUNS_WITHOUT_INPUT = Set.of(IrFields.CODE, IrFields.BASH, IrFields.WAIT);
 
