@@ -193,6 +193,13 @@ Every entry names its owner.
 
 ### Added
 
+- **The Python reference for the new `migrate` options** --
+  @DarzVadckawy. `python-reference/` now has the `migrate_changes`
+  pipeline, with the rendering and digest the Python SDK gives it. It
+  copies new rows by a cursor column in one node and follows a table's
+  changes in another. No other rendering changed. The builder cannot
+  write these options yet (#116).
+
 - **Pipelines that make pipelines** -- @DarzVadckawy.
   `Pipeline.applyPipelines(name, input, options)` adds an
   `apply_pipelines` node, which creates, updates and retires pipelines to
