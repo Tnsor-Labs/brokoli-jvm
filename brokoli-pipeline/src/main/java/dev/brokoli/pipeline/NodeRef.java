@@ -24,8 +24,9 @@ public class NodeRef {
     }
 
     /**
-     * Draws an edge from this node to another, so the other node reads this node's output. Drawing the same edge
-     * twice draws it once.
+     * Draws an edge from this node to another, so the other node reads this node's output. A {@code call} reads no
+     * output: an edge into one only makes it start after this node has succeeded, and a server older than 0.32.0
+     * refuses it. Drawing the same edge twice draws it once.
      *
      * @param target the node to draw the edge to
      * @param <T> the kind of node

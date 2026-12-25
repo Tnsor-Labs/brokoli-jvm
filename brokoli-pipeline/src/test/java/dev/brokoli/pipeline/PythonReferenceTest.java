@@ -5,6 +5,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,6 +48,7 @@ class PythonReferenceTest {
                 Arguments.of("files_and_sinks", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::filesAndSinks),
                 Arguments.of("apply_pipelines", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::applyPipelines),
                 Arguments.of("migrate_changes", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::migrateChanges),
+                Arguments.of("call", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::call),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -64,7 +66,9 @@ class PythonReferenceTest {
                 Arguments.of("group_branches_meet", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::groupBranchesMeet),
                 Arguments.of("migrate_changes_defaults", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::migrateChangesDefaults));
+                        (Supplier<Pipeline>) PythonReferenceTest::migrateChangesDefaults),
+                Arguments.of("call_defaults", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::callDefaults));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -544,6 +548,50 @@ class PythonReferenceTest {
                 .retries(1)
                 .pool("dwh"));
         p.notify("Done", models, Notify.webhook("https://hooks.example.com/dbt"));
+        return p;
+    }
+
+    private static Pipeline call() {
+        Pipeline p = Pipeline.builder("Nightly")
+                .pipelineId("nightly")
+                .onNodeFailure("https://hooks.example/node")
+                .build();
+        DatasetRef result = p.call("Orders", Call.pipeline("load-orders")
+                .params(Map.of("day", "${run.date}", "batch", 20261014, "full", true)));
+        p.sinkFile("Seed", result, SinkFile.options()
+                .path("/data/seed.sql")
+                .format("sql")
+                .table("runs")
+                .dialect("postgres")
+                .createTable(true)
+                .batchSize(50));
+        return p;
+    }
+
+    private static Pipeline callDefaults() {
+        Pipeline regions = Pipeline.builder("Load Regions").build();
+        Pipeline p = Pipeline.builder("Nightly")
+                .pipelineId("nightly")
+                .onFailure("https://hooks.example/run")
+                .onNodeFailure(Hook.slack("https://hooks.slack.example/x").disabled().extra(Map.of("channel", "#etl")))
+                .build();
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("note", "a \"b\" \u00e9");
+        params.put("empty", "");
+        params.put("none", null);
+        params.put("off", false);
+        params.put("rate", 0.5);
+        params.put("whole", 3.0);
+        params.put("big", BigInteger.TWO.pow(70));
+        params.put("days", Arrays.asList(1, "x", null, Map.of("b", List.of(true, 1e-05), "a", "\u00e9")));
+        params.put("nested", Map.of());
+        DatasetRef first = p.call("Regions", Call.pipeline(regions));
+        DatasetRef second = first.then(p.call("Orders", Call.pipeline("load-orders").params(params)));
+        p.call("Clean up", Call.pipeline("clean-up").params(Map.of()));
+        DatasetRef report = first.then(p.call("Report", Call.pipeline("build-report").nodeKey("report")));
+        second.then(report);
+        p.sinkFile("Runs", report, SinkFile.options().path("/data/runs.sql").format("sql"));
+        p.sinkFile("Plain", report, SinkFile.options().path("/data/plain.sql").format("sql").createTable(false));
         return p;
     }
 

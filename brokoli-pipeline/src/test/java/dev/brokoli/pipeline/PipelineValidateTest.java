@@ -11,10 +11,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PipelineValidateTest {
 
     private static final String NO_START = "pipeline Shop has no node to start with, such as a source, a dbt, a"
-            + " migrate, a task with no input port, or a code, bash or wait that no edge leads to, and the server refuses a"
-            + " pipeline without one";
+            + " migrate, a task with no input port, or a code, bash, wait or call that no edge leads to, and the server"
+            + " refuses a pipeline without one";
     private static final String NO_EDGE = " has no edge, and the server refuses a node with no edge in a pipeline of"
-            + " more than one node, a migrate excepted";
+            + " more than one node, a migrate or a call excepted";
 
     @Test
     void reportsAPipelineWithNoNodeAsTheServerDoes() {
@@ -39,11 +39,12 @@ class PipelineValidateTest {
     }
 
     @Test
-    void takesAPipelineThatStartsWithACodeABashOrAWait() {
+    void takesAPipelineThatStartsWithACodeABashAWaitOrACall() {
         List<Function<Pipeline, NodeRef>> starts = List.of(
                 p -> p.code("Start", Code.python("output_data = rows")),
                 p -> p.bash("Start", Bash.options().command("echo ready")),
-                p -> p.wait("Start", Wait.fileExists("/in/ready")));
+                p -> p.wait("Start", Wait.fileExists("/in/ready")),
+                p -> p.call("Start", Call.pipeline("load-orders")));
 
         assertThat(starts).allSatisfy(start -> {
             Pipeline p = Pipeline.builder("Shop").build();
@@ -53,6 +54,25 @@ class PipelineValidateTest {
             first.then(p.transform("Clean", Transform.options()));
             assertThat(p.validate()).isEmpty();
         });
+    }
+
+    @Test
+    void reportsACallThatWaitsForANodeThatCannotStart() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        p.transform("Clean", Transform.options()).then(p.call("Orders", Call.pipeline("load-orders")));
+
+        assertThat(p.validate()).containsExactly(NO_START);
+    }
+
+    @Test
+    void takesCallsWithNoEdgeBesideOtherNodes() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        p.call("Orders", Call.pipeline("load-orders"));
+        p.call("Shops", Call.pipeline("load-shops"));
+        assertThat(p.validate()).isEmpty();
+
+        p.code("Score", Code.python("output_data = rows"));
+        assertThat(p.validate()).containsExactly("node score_1" + NO_EDGE);
     }
 
     @Test

@@ -24,6 +24,7 @@ final class Capabilities {
             entry(IrFields.SOURCE_DB, DATASET_SOURCE),
             entry(IrFields.DBT, DATASET_SOURCE),
             entry(IrFields.MIGRATE, DATASET_SOURCE),
+            entry(IrFields.CALL, DATASET_SOURCE),
             entry(IrFields.SINK_DB, SINK_ONLY),
             entry(IrFields.SINK_FILE, SINK_ONLY),
             entry(IrFields.SINK_API, SINK_ONLY),
@@ -39,7 +40,8 @@ final class Capabilities {
             entry(IrFields.GROUP, DATASET_COMPUTE),
             entry(IrFields.APPLY_PIPELINES, DATASET_COMPUTE));
 
-    private static final Set<String> RUNS_WITHOUT_INPUT = Set.of(IrFields.CODE, IrFields.BASH, IrFields.WAIT);
+    private static final Set<String> RUNS_WITHOUT_INPUT = Set.of(IrFields.CODE, IrFields.BASH, IrFields.WAIT,
+            IrFields.CALL);
 
     private Capabilities() {
     }
@@ -49,7 +51,7 @@ final class Capabilities {
     }
 
     static boolean isSource(String nodeType) {
-        return of(nodeType).contains(SOURCE);
+        return of(nodeType).contains(SOURCE) && !runsWithoutInput(nodeType);
     }
 
     static boolean runsWithoutInput(String nodeType) {

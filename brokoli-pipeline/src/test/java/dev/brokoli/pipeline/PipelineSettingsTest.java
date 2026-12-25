@@ -41,6 +41,7 @@ class PipelineSettingsTest {
     @Test
     void writesTheHooksInTheOrderOfTheirEventsWithTheirSettings() {
         Pipeline p = Pipeline.builder("Hooks")
+                .onNodeFailure("https://hooks.example/node")
                 .onFailure(Hook.email("https://mail.example/send").disabled())
                 .onSuccess(Hook.slack("https://hooks.slack.example/x").extra(Map.of("channel", "#etl")))
                 .onStart("https://hooks.example/start")
@@ -50,7 +51,8 @@ class PipelineSettingsTest {
                 {"on_start":{"type":"webhook","url":"https://hooks.example/start","enabled":true},\
                 "on_success":{"type":"slack","url":"https://hooks.slack.example/x","enabled":true,\
                 "extra":{"channel":"#etl"}},\
-                "on_failure":{"type":"email","url":"https://mail.example/send","enabled":false}}""");
+                "on_failure":{"type":"email","url":"https://mail.example/send","enabled":false},\
+                "on_node_failure":{"type":"webhook","url":"https://hooks.example/node","enabled":true}}""");
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
     }
 

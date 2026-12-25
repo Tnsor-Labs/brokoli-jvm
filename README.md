@@ -118,6 +118,7 @@ Pipeline p = Pipeline.builder("Hourly Slices")
         .scheduleTimezone(ZoneId.of("Africa/Maputo"))
         .sla(LocalTime.of(7, 30), ZoneId.of("Africa/Maputo"))
         .onFailure("https://hooks.example/oncall")
+        .onNodeFailure("https://hooks.example/node")
         .build();
 DatasetRef rows = p.sourceFile("Read", SourceFile.options()
         .path("/data/in.csv")
@@ -285,6 +286,18 @@ p.sinkDb("Write", perTable, SinkDb.options().table("all_tables").connId("warehou
 
 A node of the group has edges only to nodes of the same group, and the group's nodes start at one node, which reads each item, and end at one node, whose output is the item's. Inside a group only another group runs once per item. These are refused as the server refuses them, and a group that is refused, or whose body throws, leaves the pipeline as it was. A pipeline with a group is IR 2.3.
 
+A `call` runs another pipeline of the same workspace as a step, and the next node starts when that run has succeeded:
+
+```java
+DatasetRef orders = p.call("Orders", Call.pipeline("load-orders")
+        .params(Map.of("day", "${run.date}", "batch", 20261014)));
+DatasetRef report = orders.then(p.call("Report", Call.pipeline("build-report")));
+p.sinkFile("Runs", report, SinkFile.options()
+        .path("/data/runs.sql").format("sql").table("runs").dialect("postgres").createTable(true));
+```
+
+The called pipeline has a run of its own and reads each parameter as text, as `${param.day}`. The node fails when that run fails, is cancelled or has not finished after 24 hours. Its output is one row with `child_run_id`, `pipeline_id` and `status`, and not the data of the called pipeline. An edge into a `call` only makes it wait for the node before it, and a `call` beside other nodes needs no edge; a server older than v0.32.0 refuses both. In a `group` the server accepts a `call`, but up to v0.32.1 the run fails once the called pipeline has finished.
+
 An `applyPipelines` creates, updates and retires pipelines to match the rows it is given, for one pipeline per customer, table or site:
 
 ```java
@@ -300,9 +313,9 @@ Each row has a `key`, which names the pipeline from one run to the next, and its
 
 An edge the server refuses is refused on the line that draws it: one out of a sink, a `notify` or a `migrate`, and one into a source, a `dbt` or a `migrate`, which read no other node's output, unless the node runs once per item of the node the edge comes from. So a `migrate` stands alone, and a `wait` goes after the node that reads, as in the example above, not before it. An edge that would close a cycle is refused too.
 
-`p.validate()` lists what the server would refuse that depends on the whole pipeline, so no single call can refuse it: a pipeline with no node, with a `contractGate` or a `conditionNode` that has no input, with no node to start with, or with more than one node where a node other than a `migrate` has no edge. A pipeline can start with a node that reads data without an input, such as a source, a `dbt` or a `migrate`, or with a `code`, `bash` or `wait` that no edge leads to, which a server older than v0.32.0 refuses. It can also start with a `task` whose method takes no dataset, which a server older than v0.32.1 refuses. In a pipeline of IR 2.1 or later, such as one with a branch or a group, it also lists a `conditionNode` with a blank expression and an edge drawn from one with `then`. It returns an empty list when there is none, and the IR can be written either way.
+`p.validate()` lists what the server would refuse that depends on the whole pipeline, so no single call can refuse it: a pipeline with no node, with a `contractGate` or a `conditionNode` that has no input, with no node to start with, or with more than one node where a node other than a `migrate` or a `call` has no edge. A pipeline can start with a node that reads data without an input, such as a source, a `dbt` or a `migrate`, with a `call` that no edge leads to, or with such a `code`, `bash` or `wait`, which a server older than v0.32.0 refuses. It can also start with a `task` whose method takes no dataset, which a server older than v0.32.1 refuses. In a pipeline of IR 2.1 or later, such as one with a branch or a group, it also lists a `conditionNode` with a blank expression and an edge drawn from one with `then`. It returns an empty list when there is none, and the IR can be written either way.
 
-So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash`, `task`, `group` and `applyPipelines`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
+So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash`, `task`, `group`, `call` and `applyPipelines`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 
 ## How it fits with the rest of Brokoli
 

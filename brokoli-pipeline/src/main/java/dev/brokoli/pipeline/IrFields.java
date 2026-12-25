@@ -25,6 +25,7 @@ final class IrFields {
     static final String ON_START = "on_start";
     static final String ON_SUCCESS = "on_success";
     static final String ON_FAILURE = "on_failure";
+    static final String ON_NODE_FAILURE = "on_node_failure";
     static final String URL = "url";
     static final String EXTRA = "extra";
 
@@ -188,6 +189,7 @@ final class IrFields {
     static final String PICK = "pick";
     static final String AFTER_READ = "after_read";
     static final String MOVE_TO = "move_to";
+    static final String CALL = "call";
     static final String APPLY_PIPELINES = "apply_pipelines";
     static final String APPLY = "apply";
     static final String MAX_PIPELINES = "max_pipelines";
