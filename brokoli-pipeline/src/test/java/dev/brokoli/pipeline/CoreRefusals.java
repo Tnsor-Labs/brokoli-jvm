@@ -14,6 +14,7 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
+import static dev.brokoli.pipeline.RefusalCase.BIND;
 import static dev.brokoli.pipeline.RefusalCase.PAGINATE;
 import static dev.brokoli.pipeline.RefusalCase.SAVE;
 import static dev.brokoli.pipeline.RefusalCase.WAIT;
@@ -38,8 +39,8 @@ final class CoreRefusals {
     }
 
     static List<RefusalCase> all(TaskProject project) {
-        return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), maps(),
-                        mappedSinks(), files(), tasks(project), groups(), applies(), configs(), schemas(),
+        return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), sqlReferences(),
+                        maps(), mappedSinks(), files(), tasks(project), groups(), applies(), configs(), schemas(),
                         databaseWrites(), partitions(), changes(), waits(), paginations(), dependencies(), plugins())
                 .flatMap(Function.identity())
                 .toList();
@@ -285,6 +286,41 @@ final class CoreRefusals {
                 p.sourceDb("Users", SourceDb.options().query("SELECT 1").connId("shop").schema(left)),
                 p.sourceDb("Orders", SourceDb.options().query("SELECT 1").connId("shop").schema(right)),
                 options));
+    }
+
+    private static Stream<RefusalCase> sqlReferences() {
+        return Stream.of(
+                query("a query with a parameter inside a longer literal",
+                        "WHERE name LIKE CONCAT('%', '${param.name}', '%')", "WHERE name LIKE '%${param.name}%'"),
+                query("a query with a parameter after a doubled quote",
+                        "WHERE a = 'it''s' AND b = '${param.name}'", "WHERE a = 'it''s ${param.name}'"),
+                query("a query with a parameter inside a longer literal with a prefix",
+                        "WHERE a = N'${param.name}' OR a = E'${param.name}'", "WHERE a = N'x${param.name}'"),
+                query("a query with a parameter inside a longer double-quoted literal",
+                        "WHERE a = \"${param.name}\"", "WHERE a = \"x${param.name}\""),
+                query("a query with a parameter inside a literal that is never closed",
+                        "WHERE a = '${param.name}'", "WHERE a = '${param.name}"),
+                query("a query with a parameter inside a longer literal after a line comment",
+                        "SELECT 1 -- it's 'x${param.name}'\nWHERE a = '${param.name}'",
+                        "SELECT 1 -- it's\nWHERE a = 'x${param.name}'"),
+                query("a query with a parameter inside a longer literal after a comment",
+                        "SELECT 1 /* it's 'x${param.name}' */ WHERE a = '${param.name}'",
+                        "SELECT 1 /* it's */ WHERE a = 'x${param.name}'"),
+                text("a query with an item value inside a longer literal", "WHERE a = '${item.id}'",
+                        "WHERE a = 'x${item.id}'", query -> shop(p -> p.sourceDb("Orders", SourceDb.options()
+                                .query(query).connId("shop").map(NodeMap.over(read(p)))))),
+                text("a migrate with a parameter inside a longer literal", "WHERE a = '${param.name}'",
+                        "WHERE a = 'x${param.name}'",
+                        query -> shop(p -> p.migrate("Copy", Migrate.options().sourceConnId("oltp").query(query)
+                                .targetConnId("dwh").table("t")))),
+                text("a query with a parameter as a name in backticks", BIND, "SELECT * FROM `orders`",
+                        "SELECT * FROM `${param.table}`",
+                        query -> shop(p -> p.sourceDb("Orders", SourceDb.options().query(query).connId("shop")))));
+    }
+
+    private static RefusalCase query(String name, String good, String bad) {
+        return text(name, good, bad,
+                query -> shop(p -> p.sourceDb("Orders", SourceDb.options().query(query).connId("shop"))));
     }
 
     private static Stream<RefusalCase> itemReferences() {

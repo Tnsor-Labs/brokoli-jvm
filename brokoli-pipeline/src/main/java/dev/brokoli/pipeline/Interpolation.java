@@ -38,7 +38,7 @@ public final class Interpolation {
     /**
      * A reference to a parameter of the run, such as one given with {@code brokoli run --param since=2026-01-01}.
      * The script of a {@code code} node cannot hold one: the server refuses it, because whoever starts a run would
-     * choose the code.
+     * choose the code. A query takes one only where {@link SourceDb#query(String)} says.
      *
      * @param name the parameter's name, such as {@code "since"}
      * @return the reference, such as {@code "${param.since}"}

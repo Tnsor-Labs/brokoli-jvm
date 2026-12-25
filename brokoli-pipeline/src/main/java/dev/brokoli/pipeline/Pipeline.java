@@ -258,14 +258,16 @@ public final class Pipeline {
      * @param options the query, the database it runs on, the map and the node's options
      * @return the node
      * @throws PipelineException if the query has an {@code ${item...}} reference and the options have no map, which
-     *         the server refuses, a map's collection belongs to another pipeline, is a condition that routes
-     *         branches, or is a sink, a notify or a migrate, which the server refuses an edge from, or the node key
-     *         is the id of another node of the pipeline
+     *         the server refuses, the query has a reference where {@link SourceDb#query(String)} says none can be, a
+     *         map's collection belongs to another pipeline, is a condition that routes branches, or is a sink, a
+     *         notify or a migrate, which the server refuses an edge from, or the node key is the id of another node
+     *         of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef sourceDb(String name, SourceDb options) {
         Objects.requireNonNull(name, "name");
         MapRules.requireQueryMapped(name, options.query(), options.map());
+        SqlReferences.requireBindable(IrFields.SOURCE_DB + " " + name, options.query());
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.QUERY, options.query());
         options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
@@ -768,16 +770,19 @@ public final class Pipeline {
      *         are not an upsert, or are a cdc or have a delete policy; they have a delete policy and no key columns;
      *         they have a partition and are not an upsert whose key columns hold the partition column, create the
      *         table, which the server refuses because a retried range could duplicate rows, or have a cursor column,
-     *         a cdc or a delete policy; or the node key is the id of another node of the pipeline
+     *         a cdc or a delete policy; the query has a reference where {@link Migrate#query(String)} says none can
+     *         be; or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef migrate(String name, Migrate options) {
         Objects.requireNonNull(name, "name");
         MigrateRules.requireAllowed(name, options);
+        String query = sourceQuery(options);
+        SqlReferences.requireBindable(IrFields.MIGRATE + " " + name, query);
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.SOURCE_URI, options.sourceUri());
         config.put(IrFields.DEST_URI, options.targetUri());
-        config.put(IrFields.SOURCE_QUERY, sourceQuery(options));
+        config.put(IrFields.SOURCE_QUERY, query);
         config.put(IrFields.DEST_TABLE, options.table());
         config.put(IrFields.MODE, options.mode().irValue());
         options.sourceConnId().ifPresent(connId -> config.put(IrFields.SOURCE_CONN_ID, connId));

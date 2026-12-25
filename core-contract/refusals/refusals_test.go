@@ -137,6 +137,8 @@ func jvmCoreRefusal(t *testing.T, core string, pipeline models.Pipeline) []strin
 	case "parseWaitCondition":
 		_, _, _, err := parseWaitCondition(jvmNode(t, pipeline, models.NodeTypeWait))
 		return jvmErrors(err)
+	case "bindSQLParams":
+		return bindJvmQuery(t, getStr(jvmNode(t, pipeline, models.NodeTypeSourceDB).Config, "query"))
 	case "FetchPaginatedResumable":
 		return jvmErrors(fetchJvmPages(t, jvmNode(t, pipeline, models.NodeTypeSourceAPI)))
 	}
@@ -160,6 +162,20 @@ func jvmErrors(err error) []string {
 		return nil
 	}
 	return []string{err.Error()}
+}
+
+func bindJvmQuery(t *testing.T, query string) []string {
+	t.Helper()
+	databases := []string{"postgres://db", "mysql://db", "sqlite://db", "sqlserver://db", "oracle://db", "clickhouse://db", "bigquery://db"}
+	var problems []string
+	for _, uri := range databases {
+		_, _, err := bindSQLParams(query, sqlParamDialectFor(uri), func(string) string { return "0" })
+		problems = append(problems, jvmErrors(err)...)
+	}
+	if len(problems) > 0 && len(problems) < len(databases) {
+		t.Fatalf("core binds %q on some databases only: %s", query, strings.Join(problems, "; "))
+	}
+	return problems
 }
 
 func fetchJvmPages(t *testing.T, node models.Node) error {

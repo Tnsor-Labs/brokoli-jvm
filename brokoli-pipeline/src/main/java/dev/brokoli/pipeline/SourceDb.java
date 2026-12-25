@@ -52,7 +52,11 @@ public record SourceDb(String query, Optional<String> connId, Optional<String> u
     }
 
     /**
-     * These options with another query.
+     * These options with another query. The value of a {@code ${param...}} or {@code ${item...}} reference is bound,
+     * never written into the SQL: {@code '${param.region}'}, the whole of a literal, is bound as text, and
+     * {@code ${param.limit}}, outside quotes, as a number. The pipeline refuses a reference inside a longer literal,
+     * such as {@code '%${param.region}%'}, and one in backticks, because no database can bind it. Write
+     * {@code CONCAT('%', '${param.region}', '%')} for the first and a fixed name for the second.
      *
      * @param query the query, such as {@code "SELECT * FROM orders"}
      * @return the new options
