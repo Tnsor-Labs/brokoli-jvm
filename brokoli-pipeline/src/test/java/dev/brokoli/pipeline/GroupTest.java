@@ -204,6 +204,29 @@ class GroupTest {
     }
 
     @Test
+    void letsAnEdgeMeetTheOtherBranchOnceTheGroupIsAdded() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+        List<NodeRef> inner = new ArrayList<>();
+        p.group("Each", Group.options(NodeMap.over(orders)), g -> {
+            ConditionRef big = g.conditionNode("Big", g.code("First", SAME_ROWS),
+                    Condition.options().expression("row_count > 0"));
+            NodeRef left = big.when(g.code("Left", SAME_ROWS));
+            NodeRef right = big.otherwise(g.code("Right", SAME_ROWS));
+            NodeRef check = left.then(g.contractGate("Check", ContractGate.options().contract(CONTRACT)));
+            NodeRef last = check.then(g.code("Last", SAME_ROWS));
+            right.then(last);
+            inner.addAll(List.of(right, check));
+        });
+
+        inner.get(0).then(inner.get(1));
+
+        assertThat(p.toJson()).contains("""
+                {"from":"right_1","to":"check_1"}""");
+        assertThat(p.validate()).isEmpty();
+    }
+
+    @Test
     void refusesAThirdInputOfAJoinInAGroupWithABranch() {
         Pipeline p = Pipeline.builder("Shop").build();
         DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));

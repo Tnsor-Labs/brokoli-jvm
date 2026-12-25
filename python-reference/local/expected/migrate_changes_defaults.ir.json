@@ -1,0 +1,137 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Copy changes",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "cdc": true,
+        "dest_conn_id": "dwh",
+        "dest_table": "customers",
+        "dest_uri": "",
+        "key_columns": [
+          "id"
+        ],
+        "mode": "append",
+        "source_conn_id": "crm",
+        "source_query": "SELECT * FROM public.customers",
+        "source_table": "public.customers",
+        "source_uri": ""
+      },
+      "id": "follow_customers_1",
+      "name": "Follow customers",
+      "type": "migrate"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "cdc": true,
+        "dest_conn_id": "dwh",
+        "dest_table": "totals",
+        "dest_uri": "",
+        "key_columns": [
+          "id",
+          "line"
+        ],
+        "mode": "upsert",
+        "route_rejects": false,
+        "source_conn_id": "crm",
+        "source_query": "SELECT id, total FROM public.orders",
+        "source_table": "public.orders",
+        "source_uri": ""
+      },
+      "id": "follow_some_1",
+      "name": "Follow some",
+      "type": "migrate"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "create_table": true,
+        "delete_policy": "soft_delete",
+        "dest_conn_id": "dwh",
+        "dest_table": "shops",
+        "dest_uri": "",
+        "drift_policy": "add",
+        "key_columns": [
+          "id"
+        ],
+        "mode": "upsert",
+        "source_conn_id": "crm",
+        "source_query": "SELECT * FROM shops",
+        "source_uri": ""
+      },
+      "id": "mark_gone_1",
+      "name": "Mark gone",
+      "type": "migrate"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "cursor_column": "updated_at",
+        "dest_conn_id": "dwh",
+        "dest_table": "orders",
+        "dest_uri": "",
+        "incremental": true,
+        "key_columns": [
+          "id"
+        ],
+        "mode": "upsert",
+        "source_conn_id": "crm",
+        "source_query": "SELECT * FROM orders",
+        "source_uri": ""
+      },
+      "id": "new_orders_1",
+      "name": "New orders",
+      "type": "migrate"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "create_table": true,
+        "cursor_column": "id",
+        "cursor_null_policy": "warn",
+        "dest_conn_id": "dwh",
+        "dest_table": "events",
+        "dest_uri": "",
+        "drift_policy": "ignore",
+        "incremental": true,
+        "key_columns": [
+          "id"
+        ],
+        "mode": "upsert",
+        "source_conn_id": "crm",
+        "source_query": "SELECT * FROM events",
+        "source_uri": ""
+      },
+      "id": "same_columns_1",
+      "name": "Same columns",
+      "type": "migrate"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "copy-changes",
+  "schedule": "",
+  "tags": []
+}

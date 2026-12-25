@@ -160,6 +160,15 @@ final class IrFields {
     static final String DIALECT = "dialect";
     static final String CHUNK_SIZE = "chunk_size";
     static final String PARTITION = "partition";
+    static final String INCREMENTAL = "incremental";
+    static final String CURSOR_COLUMN = "cursor_column";
+    static final String CURSOR_NULL_POLICY = "cursor_null_policy";
+    static final String DRIFT_POLICY = "drift_policy";
+    static final String DELETE_POLICY = "delete_policy";
+    static final String ROUTE_REJECTS = "route_rejects";
+    static final String CDC = "cdc";
+    static final String SOURCE_TABLE = "source_table";
+    static final String CDC_MAX_BATCH = "cdc_max_batch";
     static final String COLUMN = "column";
     static final String BOUNDARIES = "boundaries";
     static final String MAX_PARALLEL = "max_parallel";

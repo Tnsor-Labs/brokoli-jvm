@@ -46,6 +46,7 @@ class PythonReferenceTest {
                 Arguments.of("group", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::group),
                 Arguments.of("files_and_sinks", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::filesAndSinks),
                 Arguments.of("apply_pipelines", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::applyPipelines),
+                Arguments.of("migrate_changes", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::migrateChanges),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::retryDelayOnly),
@@ -61,7 +62,9 @@ class PythonReferenceTest {
                 Arguments.of("apply_pipelines_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::applyPipelinesDefaults),
                 Arguments.of("group_branches_meet", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::groupBranchesMeet));
+                        (Supplier<Pipeline>) PythonReferenceTest::groupBranchesMeet),
+                Arguments.of("migrate_changes_defaults", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::migrateChangesDefaults));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -450,6 +453,45 @@ class PythonReferenceTest {
         first.then(p.sinkFile("Write", SinkFile.options().path("/data/a-out.csv").format("csv")));
         keyed.then(p.sinkFile("Write", SinkFile.options().path("/data/b-out.csv").format("csv")));
         last.then(p.sinkFile("Write", SinkFile.options().path("/data/c-out.csv").format("csv")));
+        return p;
+    }
+
+    private static Pipeline migrateChanges() {
+        Pipeline p = Pipeline.builder("Copy changes").pipelineId("copy-changes").build();
+        Migrate crm = Migrate.options().sourceConnId("crm").targetConnId("dwh");
+        p.migrate("New orders", crm.query("SELECT * FROM orders").table("orders")
+                .upsert("id")
+                .createTable(true)
+                .cursorColumn("updated_at")
+                .cursorNullPolicy(CursorNullPolicy.STOP)
+                .driftPolicy(DriftPolicy.FAIL)
+                .routeRejects(true));
+        p.migrate("Follow customers", crm.table("customers")
+                .cdc("public.customers", "id")
+                .cdcMaxBatch(500)
+                .deletePolicy(DeletePolicy.SOFT_DELETE));
+        return p;
+    }
+
+    private static Pipeline migrateChangesDefaults() {
+        Pipeline p = Pipeline.builder("Copy changes").pipelineId("copy-changes").build();
+        Migrate crm = Migrate.options().sourceConnId("crm").targetConnId("dwh");
+        p.migrate("New orders", crm.query("SELECT * FROM orders").table("orders").upsert("id")
+                .cursorColumn("updated_at"));
+        p.migrate("Follow customers", crm.table("customers").cdc("public.customers", "id"));
+        p.migrate("Follow some", crm.query("SELECT id, total FROM public.orders").table("totals")
+                .upsert("id")
+                .cdc("public.orders", "id", "line")
+                .routeRejects(false));
+        p.migrate("Mark gone", crm.query("SELECT * FROM shops").table("shops").upsert("id")
+                .createTable(true)
+                .driftPolicy(DriftPolicy.ADD)
+                .deletePolicy(DeletePolicy.SOFT_DELETE));
+        p.migrate("Same columns", crm.query("SELECT * FROM events").table("events").upsert("id")
+                .createTable(true)
+                .cursorColumn("id")
+                .cursorNullPolicy(CursorNullPolicy.WARN)
+                .driftPolicy(DriftPolicy.IGNORE));
         return p;
     }
 
