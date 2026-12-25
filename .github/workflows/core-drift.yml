@@ -15,16 +15,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout core's main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Tnsor-Labs/brokoli
           path: core
 
       - name: Set up core's Go toolchain
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum

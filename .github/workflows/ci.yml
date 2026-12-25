@@ -31,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
@@ -69,7 +69,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -95,7 +95,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -185,7 +185,7 @@ jobs:
             >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: benchmarks
           path: |
@@ -209,7 +209,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Read the pinned SDK commits
         id: refs
@@ -218,21 +218,21 @@ jobs:
           echo "typescript=$(awk '$1 == "brokoli-typescript" { print $2 }' python-reference/REFS)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the Python SDK at the pinned commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Tnsor-Labs/brokoli-sdk
           ref: ${{ steps.refs.outputs.sdk }}
           path: brokoli-sdk
 
       - name: Checkout the TypeScript SDK at the pinned commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Tnsor-Labs/brokoli-typescript
           ref: ${{ steps.refs.outputs.typescript }}
           path: brokoli-typescript
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -245,21 +245,21 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Read the pinned core commit
         id: core
         run: echo "ref=$(cat core-contract/CORE_REF)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout core at the pinned commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Tnsor-Labs/brokoli
           ref: ${{ steps.core.outputs.ref }}
           path: core
 
       - name: Set up core's Go toolchain
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
