@@ -35,7 +35,9 @@ type jvmInstalledPlugin map[string]bool
 
 var jvmFixturesPlugin = jvmInstalledPlugin{
 	"source_acme": true,
+	"acme_events": true,
 	"acme_clean":  true,
+	"sink_acme":   true,
 }
 
 func (jvmInstalledPlugin) Name() string { return "acme" }
@@ -126,6 +128,9 @@ func jvmCoreRefusal(t *testing.T, core string, pipeline models.Pipeline) []strin
 	switch core {
 	case "ValidatePipeline":
 		return validationErrors(pipeline)
+	case "Pipeline.Validate":
+		pipeline.ID = pipeline.PipelineID
+		return jvmErrors(pipeline.Validate())
 	case "RefuseUnearnedWrite":
 		config := jvmNode(t, pipeline, models.NodeTypeMigrate).Config
 		return jvmErrors(RefuseUnearnedWrite(getStr(config, "dest_uri"), getStr(config, "mode")))

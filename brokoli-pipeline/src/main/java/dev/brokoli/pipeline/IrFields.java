@@ -15,6 +15,9 @@ final class IrFields {
     static final String DEPENDENCY_RULES = "dependency_rules";
     static final String PARAMETERS = "parameters";
     static final String PARAMS = "params";
+    static final String STATE = "state";
+    static final String WITHIN_SECONDS = "within_seconds";
+    static final String WHEN_PAUSED = "when_paused";
     static final String HOOKS = "hooks";
     static final String WEBHOOK_URL = "webhook_url";
     static final String WEBHOOK_TOKEN = "webhook_token";
@@ -110,6 +113,7 @@ final class IrFields {
     static final String OFFSET = "offset";
     static final String POLL_INTERVAL = "poll_interval";
     static final String INPUT = "input";
+    static final String STREAM = "stream";
 
     static final String SOURCE_FILE = "source_file";
     static final String SOURCE_API = "source_api";

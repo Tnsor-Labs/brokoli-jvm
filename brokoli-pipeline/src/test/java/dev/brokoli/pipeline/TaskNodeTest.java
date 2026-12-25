@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,6 +71,21 @@ class TaskNodeTest {
         assertThat(ir.path("edges")).isEqualTo(JSON.readTree("""
                 [{"from":"read_1","to":"score_1"}]"""));
         assertThat(ir.path("parameters")).isEqualTo(JSON.readTree(THRESHOLD));
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void writesTheDefaultParametersOfThePipelineBesideTheParametersOfItsTasks() {
+        Pipeline p = Pipeline.builder("Scores").project(project).params(Map.of("threshold", 0.7)).build();
+        p.sourceFile("Read", SourceFile.options().path("/data/rows.json").format("json"))
+                .then(p.task(TaskNodeTest.class, "score"));
+
+        JsonNode ir = JSON.readTree(p.toJson());
+
+        assertThat(ir.path("params").toString()).isEqualTo("""
+                {"threshold":"0.7"}""");
+        assertThat(ir.path("parameters")).isEqualTo(JSON.readTree(THRESHOLD));
+        assertThat(ir.path("ir_version").stringValue()).isEqualTo("2.2");
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
     }
 

@@ -10,10 +10,12 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static dev.brokoli.pipeline.RefusalCase.PAGINATE;
+import static dev.brokoli.pipeline.RefusalCase.SAVE;
 import static dev.brokoli.pipeline.RefusalCase.WAIT;
 import static dev.brokoli.pipeline.RefusalCase.WRITE;
 import static dev.brokoli.pipeline.RefusalCase.changed;
@@ -38,7 +40,7 @@ final class CoreRefusals {
     static List<RefusalCase> all(TaskProject project) {
         return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), maps(),
                         mappedSinks(), files(), tasks(project), groups(), applies(), configs(), schemas(),
-                        databaseWrites(), partitions(), changes(), waits(), paginations())
+                        databaseWrites(), partitions(), changes(), waits(), paginations(), dependencies(), plugins())
                 .flatMap(Function.identity())
                 .toList();
     }
@@ -787,6 +789,60 @@ final class CoreRefusals {
 
     private static Pipeline fetched(Pagination pagination) {
         return shop(p -> p.sourceApi("Fetch", SourceApi.options().url(API).pagination(pagination)));
+    }
+
+    private static Stream<RefusalCase> dependencies() {
+        return Stream.of(
+                rule("whenPaused on a gate", Dependency.trigger("stock").whenPaused(true),
+                        rule -> rule.put("mode", "gate"), () -> Dependency.gate("stock").whenPaused(true)),
+                rule("a dependency with a negative time limit", Dependency.gate("stock").within(Duration.ofHours(1)),
+                        rule -> rule.put("within_seconds", -1),
+                        () -> Dependency.gate("stock").within(Duration.ofSeconds(-1))),
+                rule("a dependency with a time limit of more than 36500 days",
+                        Dependency.gate("stock").within(Duration.ofDays(36_500)),
+                        rule -> rule.put("within_seconds", Duration.ofDays(36_500).toSeconds() + 1),
+                        () -> Dependency.gate("stock").within(Duration.ofDays(36_500).plusSeconds(1))),
+                rule("a dependency with no pipeline", Dependency.trigger("stock"),
+                        rule -> rule.put("pipeline_id", ""), () -> Dependency.trigger("")),
+                rule("a pipeline that starts itself", Dependency.trigger("stock"),
+                        rule -> rule.put("pipeline_id", "shop"), () -> Dependency.trigger("shop")),
+                new RefusalCase("a pipeline that waits for itself", SAVE,
+                        () -> dependent(builder -> builder.dependsOn("stock")),
+                        ir -> ir.putArray("depends_on").add("shop"),
+                        () -> dependent(builder -> builder.dependsOn("shop"))));
+    }
+
+    private static RefusalCase rule(String name, Dependency accepted, Consumer<ObjectNode> change,
+            Supplier<Dependency> refused) {
+        return new RefusalCase(name, SAVE, () -> dependent(builder -> builder.dependsOn(accepted)),
+                ir -> change.accept((ObjectNode) ir.path("dependency_rules").get(0)),
+                () -> dependent(builder -> builder.dependsOn(refused.get())));
+    }
+
+    private static Pipeline dependent(UnaryOperator<Pipeline.Builder> dependencies) {
+        Pipeline p = dependencies.apply(Pipeline.builder("Shop")).build();
+        read(p);
+        return p;
+    }
+
+    private static Stream<RefusalCase> plugins() {
+        Plugin events = Plugin.source("source_acme", "events");
+        Plugin clean = Plugin.transform("acme_clean");
+        return Stream.of(
+                edge("an edge into a source of a plugin",
+                        () -> shop(p -> {
+                            read(p).then(log(p));
+                            p.plugin("Events", events).then(p.plugin("Clean", clean));
+                        }),
+                        "read_1", "events_1",
+                        () -> shop(p -> read(p).then(p.plugin("Events", events)))),
+                changed("a pipeline that starts with a transform of a plugin",
+                        () -> shop(p -> p.plugin("Clean", p.plugin("Events", events), clean)),
+                        ir -> {
+                            ((ArrayNode) ir.path("nodes")).remove(0);
+                            ir.putArray("edges");
+                        },
+                        () -> shop(p -> p.plugin("Clean", clean))));
     }
 
     private static Pipeline shop(Consumer<Pipeline> nodes) {

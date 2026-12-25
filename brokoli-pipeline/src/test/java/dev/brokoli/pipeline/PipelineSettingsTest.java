@@ -7,6 +7,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +55,62 @@ class PipelineSettingsTest {
                 "on_failure":{"type":"email","url":"https://mail.example/send","enabled":false},\
                 "on_node_failure":{"type":"webhook","url":"https://hooks.example/node","enabled":true}}""");
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void addsTheDependenciesOfEachCallAndWritesThemAndTheParametersBeforeTheOtherSettings() {
+        Pipeline p = Pipeline.builder("Report")
+                .enabled(false)
+                .scheduleTimezone(MAPUTO)
+                .params(Map.of("region", "apac"))
+                .params(Map.of("region", "emea", "day", 20261014, "full", true))
+                .dependsOn(Dependency.gate("rates"))
+                .dependsOn("customers")
+                .dependsOn(Pipeline.builder("Shop Orders").build(), Pipeline.builder("Stock").build())
+                .dependsOn(Dependency.trigger("prices"))
+                .build();
+
+        assertThat(p.toJson()).isEqualTo("""
+                {"pipeline_id":"report","name":"Report","description":"","schedule":"","enabled":false,\
+                "ir_version":"2.0","nodes":[],"edges":[],"tags":[],\
+                "depends_on":["customers","shop-orders","stock"],\
+                "dependency_rules":[{"pipeline_id":"rates","state":"succeeded","mode":"gate"},\
+                {"pipeline_id":"prices","state":"succeeded","mode":"trigger"}],\
+                "params":{"day":"20261014","full":"true","region":"emea"},"schedule_timezone":"Africa/Maputo"}""");
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void refusesAPipelineThatDependsOnItselfOrOnAnotherMoreThanOnce() {
+        for (Pipeline.Builder report : List.of(
+                Pipeline.builder("Shop Report").dependsOn("shop-report"),
+                Pipeline.builder("Report").dependsOn(Dependency.trigger("shop-report")).pipelineId("shop-report"))) {
+            assertThatThrownBy(report::build)
+                    .isInstanceOf(PipelineException.class)
+                    .hasMessageEndingWith("depends on itself, which the server refuses");
+        }
+        for (Pipeline.Builder report : List.of(
+                Pipeline.builder("Report").dependsOn("orders", "stock", "orders"),
+                Pipeline.builder("Report").dependsOn("orders").dependsOn(Dependency.trigger("orders")),
+                Pipeline.builder("Report").dependsOn(Dependency.gate("orders"), Dependency.trigger("orders")))) {
+            assertThatThrownBy(report::build)
+                    .isInstanceOf(PipelineException.class)
+                    .hasMessage("pipeline Report depends on orders more than once, and the server uses only one of"
+                            + " them and drops the others without an error; keep one");
+        }
+    }
+
+    @Test
+    void refusesADependencyWithNoIdAndAParameterWithNoJsonForm() {
+        Pipeline.Builder report = Pipeline.builder("Report");
+
+        assertThatThrownBy(() -> report.dependsOn("customers", ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("a dependency needs the id of the other pipeline");
+        assertThatThrownBy(() -> report.params(Map.of("day", MAPUTO)))
+                .isInstanceOf(PipelineException.class)
+                .hasMessageStartingWith("params.day is a java.time.ZoneRegion; a JSON value is");
+        assertThat(ir(report.build()).path("depends_on")).isEmpty();
     }
 
     @Test
