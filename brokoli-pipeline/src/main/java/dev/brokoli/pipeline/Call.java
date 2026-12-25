@@ -17,8 +17,10 @@ import java.util.Optional;
  * {@code status}, and not the data of the called pipeline.
  *
  * <p>The called pipeline must be in the same workspace. A server older than 0.31.0 finds it only by the id the server
- * gave it, and one older than 0.26.0 refuses a {@code call}. In a {@link Group} the server accepts a {@code call}, but
- * up to 0.32.1 the run fails once the called pipeline has finished.
+ * gave it, and one older than 0.26.0 refuses a {@code call}.
+ *
+ * <p>In a {@link Group} each item has a called run of its own. This needs a server 0.33.0 or newer: on an older one
+ * the run fails once the called pipeline has finished.
  *
  * <p>A {@code call} has no retries, timeout or pool, as in the Python SDK.
  *

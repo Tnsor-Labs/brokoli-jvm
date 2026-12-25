@@ -211,8 +211,12 @@ Every entry names its owner.
 
 ### Changed
 
-- **`CORE_REF` is now core v0.32.1** -- @hc12r. The vendored IR 2.3
-  schema gains `when_paused` on a dependency rule.
+- **`CORE_REF` is now core v0.33.0** -- @hc12r, @DarzVadckawy. The
+  vendored IR 2.3 schema gains `when_paused` on a dependency rule. The
+  refusal cases now cover a node with too many inputs in a group, which
+  core refuses since v0.33.0. A `call` or a `wait` in a group and the
+  transform of a plugin work since that version too, and the Javadoc and
+  the README say so.
 
 ### Added
 
