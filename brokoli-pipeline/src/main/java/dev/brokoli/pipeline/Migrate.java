@@ -169,7 +169,8 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     }
 
     /**
-     * These options with the query run on the source.
+     * These options with the query run on the source. A {@code ${param...}} reference in it is bound, and refused in
+     * the same places, as {@link SourceDb#query(String)} says.
      *
      * @param query the query, such as {@code "SELECT * FROM users"}
      * @return the new options

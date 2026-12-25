@@ -11,6 +11,14 @@ Every entry names its owner.
 
 ### Fixed
 
+- **A reference in a query that no database can bind is refused** --
+  @DarzVadckawy. A `${param.name}` or an `${item.name}` inside a longer
+  literal, such as `LIKE '%${param.name}%'`, in the query of a
+  `sourceDb` or a `migrate` was written, and the server refused the
+  pipeline on deploy. One in backticks was deployed, and every run failed.
+  The builder now refuses both and says what to write, such as
+  `CONCAT('%', '${param.name}', '%')`.
+
 - **The workflows use current GitHub Actions** -- @DarzVadckawy. Every
   job warned about Node 20, which GitHub no longer runs, and the CodeQL job
   about a version that is deprecated in December 2026. `checkout`,

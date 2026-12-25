@@ -38,6 +38,7 @@ The `core` of a case is the core function that refuses it. `ValidatePipeline` an
 | --- | --- |
 | `RefuseUnearnedWrite` | an upsert by a `migrate` into ClickHouse |
 | `parseWaitCondition` | a `wait` without the path, URL or pipeline id of its condition, or with a duration that is not Go's or not positive |
+| `bindSQLParams` | a query with a `${param...}` or `${item...}` reference in backticks, on every database |
 | `FetchPaginatedResumable` | an offset, cursor or next link pagination without what its strategy needs |
 
 Two more refusals core makes only when the node runs are not covered: an upsert without key columns, which core refuses in the writer of each database, and a `notify` without a URL, which it refuses in the code that sends the message. The builder's own rules are not covered either, which core does not have, such as a condition downstream of another or an option that another option makes meaningless.
