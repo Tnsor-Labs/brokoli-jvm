@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tnsor-Labs/brokoli/extensions"
 	"github.com/Tnsor-Labs/brokoli/models"
 	"github.com/Tnsor-Labs/brokoli/pkg/fetchers"
 )
@@ -27,6 +29,21 @@ var jvmFixturesRefusedByCore = map[string]bool{
 
 var jvmFixturesThatNeedNode = map[string]bool{
 	"io_options": true,
+}
+
+type jvmInstalledPlugin map[string]bool
+
+var jvmFixturesPlugin = jvmInstalledPlugin{
+	"source_acme": true,
+	"acme_clean":  true,
+}
+
+func (jvmInstalledPlugin) Name() string { return "acme" }
+
+func (plugin jvmInstalledPlugin) CanHandle(nodeType string) bool { return plugin[nodeType] }
+
+func (jvmInstalledPlugin) Execute(extensions.ExecutionContext) (*extensions.ExecutionResult, error) {
+	return nil, errors.New("the plugin of the fixtures only validates")
 }
 
 func TestJvmBuilderAndCoreRefuseTheSamePipelines(t *testing.T) {
@@ -101,7 +118,7 @@ func jvmPipeline(t *testing.T, ir json.RawMessage) models.Pipeline {
 }
 
 func validationErrors(pipeline models.Pipeline) []string {
-	return ValidatePipeline(&pipeline).Errors
+	return ValidatePipeline(&pipeline, jvmFixturesPlugin).Errors
 }
 
 func jvmCoreRefusal(t *testing.T, core string, pipeline models.Pipeline) []string {
