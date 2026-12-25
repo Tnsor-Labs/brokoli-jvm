@@ -70,11 +70,13 @@ class SinkApiTest {
     @Test
     void refusesAUserWithoutAPasswordAndAPasswordWithoutAUser() {
         assertThatThrownBy(() -> new SinkApi("/events", "POST", Map.of(), Optional.empty(), Optional.empty(),
-                OptionalInt.empty(), Optional.of("loader"), Optional.empty(), NodeOptions.defaults()))
+                OptionalInt.empty(), Optional.of("loader"), Optional.empty(), Optional.empty(),
+                NodeOptions.defaults()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("HTTP Basic needs both a user and a password; give them with basicAuth(user, password)");
         assertThatThrownBy(() -> new SinkApi("/events", "POST", Map.of(), Optional.empty(), Optional.empty(),
-                OptionalInt.empty(), Optional.empty(), Optional.of("secret"), NodeOptions.defaults()))
+                OptionalInt.empty(), Optional.empty(), Optional.of("secret"), Optional.empty(),
+                NodeOptions.defaults()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("HTTP Basic needs both a user and a password; give them with basicAuth(user, password)");
     }
@@ -123,7 +125,7 @@ class SinkApiTest {
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("body");
         assertThatThrownBy(() -> new SinkApi("/events", "POST", Map.of(), null, Optional.empty(),
-                OptionalInt.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults()))
+                OptionalInt.empty(), Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("body");
     }

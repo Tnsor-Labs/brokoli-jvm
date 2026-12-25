@@ -27,6 +27,7 @@ final class CoreRefusals {
     private static final String POSTGRES = "postgres://db/shop";
     private static final String API = "https://api.example.com/customers";
     private static final String ITEM = "${item.id}";
+    private static final String REGION = "${item.region}";
     private static final String ANY_ROWS = "row_count > 0";
     private static final Map<String, Object> RENAME = Map.of("type", "rename", "mapping", Map.of("a", "b"));
     private static final Transform CLEAN = Transform.options().rules(List.of(RENAME));
@@ -36,7 +37,7 @@ final class CoreRefusals {
 
     static List<RefusalCase> all(TaskProject project) {
         return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), maps(),
-                        mappedTasks(project), groups(), configs(), schemas(), databaseWrites(),
+                        mappedSinks(), files(), mappedTasks(project), groups(), configs(), schemas(), databaseWrites(),
                         partitions(), waits(), paginations())
                 .flatMap(Function.identity())
                 .toList();
@@ -270,6 +271,98 @@ final class CoreRefusals {
                         ir -> map(ir, "score_1").put("max_parallel", 0),
                         () -> scored(map -> map.maxParallel(0))),
                 text("a map with a blank key", "customer", " ", key -> scored(map -> map.key(key))));
+    }
+
+    private static Stream<RefusalCase> mappedSinks() {
+        UnaryOperator<NodeMap> perRegion = map -> map.groupBy("region");
+        SinkFile file = SinkFile.options().path(REGION + ".csv");
+        SinkDb upsert = SinkDb.options().table("t").connId("shop").upsert("id");
+        SinkApi push = SinkApi.options().url(API);
+        return Stream.of(
+                changed("columns to group by in a node that is no sink", () -> scored(map -> map),
+                        ir -> map(ir, "score_1").put("group_by", "region"),
+                        () -> scored(perRegion)),
+                changed("columns to group by and a key", () -> written(file, map -> map.groupBy("region")),
+                        ir -> map(ir, "write_1").put("key", "id"),
+                        () -> written(file, map -> map.groupBy("region").key("id"))),
+                changed("no column to group by", () -> written(file, perRegion),
+                        ir -> map(ir, "write_1").putArray("group_by"),
+                        () -> written(file, map -> map.groupBy(new String[0]))),
+                text("a blank column to group by", "region", " ", column -> written(file, map -> map.groupBy(column))),
+                text("a column to group by twice", "day", "region",
+                        column -> written(file, map -> map.groupBy("region", column))),
+                changed("a mapped sink over two collections", () -> written(file, map -> map),
+                        ir -> map(ir, "write_1").putObject("over").put("a", "customers_1").put("b", "customers_1"),
+                        () -> shop(p -> {
+                            DatasetRef customers = customers(p);
+                            p.sinkFile("Write", file.map(NodeMap.zip("a", customers).and("b", customers)));
+                        })),
+                text("a mapped sink_file whose path is the same for every item", REGION + ".csv", "a.csv",
+                        path -> written(file.path(path), perRegion)),
+                text("an item reference in another setting of a sink_file", "lake", REGION,
+                        connId -> written(file.connId(connId), perRegion)),
+                text("an item reference in a sink_file that runs once", "a.csv", REGION + ".csv",
+                        path -> shop(p -> read(p).then(p.sinkFile("Write", SinkFile.options().path(path))))),
+                changed("a mapped sink_db that appends", () -> loaded(upsert),
+                        ir -> config(ir, "load_1").put("mode", "append").remove("key_columns"),
+                        () -> loaded(upsert.mode(WriteMode.APPEND))),
+                changed("a mapped sink_db that creates its table", () -> loaded(upsert.createTable(false)),
+                        ir -> config(ir, "load_1").put("create_table", true),
+                        () -> loaded(upsert.createTable(true))),
+                changed("a mapped sink_db that truncates its table", () -> loaded(upsert.truncate(false)),
+                        ir -> config(ir, "load_1").put("truncate", true),
+                        () -> loaded(upsert.truncate(true))),
+                text("an item reference in a mapped sink_db", "t", "t_" + REGION, table -> loaded(upsert.table(table))),
+                text("an item reference in a sink_db that runs once", "t", "t_" + REGION, table -> shop(p ->
+                        read(p).then(p.sinkDb("Load", SinkDb.options().table(table).connId("shop"))))),
+                text("an item reference in the host of a sink_api's url", API, "https://" + REGION + "/customers",
+                        url -> pushed(push.url(url))),
+                text("an item reference in the name of a sink_api's header", "X-Region", REGION,
+                        header -> pushed(push.headers(Map.of(header, "1")))),
+                text("an item reference in the name of a sink_api's body field", "region", REGION,
+                        field -> pushed(push.body(Map.of(field, "{{rows}}")))),
+                text("an item reference in another setting of a sink_api", "api", REGION,
+                        connId -> pushed(push.connId(connId))),
+                text("an item reference in a sink_api that runs once", API, API + "/" + REGION, url -> shop(p ->
+                        read(p).then(p.sinkApi("Push", SinkApi.options().url(url))))));
+    }
+
+    private static Pipeline written(SinkFile options, UnaryOperator<NodeMap> map) {
+        return shop(p -> p.sinkFile("Write", options.map(map.apply(NodeMap.over(customers(p))))));
+    }
+
+    private static Pipeline loaded(SinkDb options) {
+        return shop(p -> p.sinkDb("Load", options.map(NodeMap.over(customers(p)).groupBy("area"))));
+    }
+
+    private static Pipeline pushed(SinkApi options) {
+        return shop(p -> p.sinkApi("Push", options.map(NodeMap.over(customers(p)).groupBy("area"))));
+    }
+
+    private static Stream<RefusalCase> files() {
+        return Stream.of(
+                text("a picked file with a wildcard in a directory", "inbound/*.csv", "in*/a.csv",
+                        CoreRefusals::picked),
+                text("a picked file with no file name", "inbound/*.csv", "inbound/", CoreRefusals::picked),
+                text("a file that moves to a blank directory", "archive/", " ", CoreRefusals::archived),
+                text("a file that moves to a directory above", "archive/", "../archive", CoreRefusals::archived),
+                text("a file that moves to the directory it is read from", "archive/", "./inbound//",
+                        CoreRefusals::archived),
+                changed("a file that moves in a group",
+                        () -> grouped(g -> g.sourceFile("Read", SourceFile.options().path("inbound/a.csv"))),
+                        ir -> config(node(ir, "per_customer_1"), "read_1").putObject("after_read")
+                                .put("move_to", "archive/"),
+                        () -> grouped(g -> g.sourceFile("Read", SourceFile.options().path("inbound/a.csv")
+                                .afterRead(AfterRead.moveTo("archive/"))))));
+    }
+
+    private static Pipeline picked(String path) {
+        return shop(p -> p.sourceFile("Read", SourceFile.options().path(path).pick(FilePick.NEWEST)));
+    }
+
+    private static Pipeline archived(String directory) {
+        return shop(p -> p.sourceFile("Read", SourceFile.options().path("inbound/a.csv")
+                .afterRead(AfterRead.moveTo(directory))));
     }
 
     private static ObjectNode map(ObjectNode ir, String id) {

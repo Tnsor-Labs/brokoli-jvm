@@ -238,6 +238,21 @@ DatasetRef orders = p.sourceDb("Orders", SourceDb.options()
 
 Each item runs as its own instance, and a query or a request reads the item's columns as `${item.id}`; a request reads them only in the path or query of a full URL, a header or parameter value, or a value of a JSON body, where the server encodes them for their place. `NodeMap.zip("customer", customers).and("region", regions)` gives one item per position, that position's row of each collection. The node gets an edge from each collection, in the order they are given. What the server refuses for a mapped node is refused while the pipeline is built: an `${item...}` reference in a node that runs once or in any other place of a mapped request, a mapped `sourceApi` whose pagination checkpoints or paces its requests while more than one item runs at once, and a mapped `task` with no input port. A mapped `task` that outputs an artifact, or a collection of artifacts, gives one row per file, and the `map_key` column names the item each file came from; core runs it since v0.29.0. A `@Task` method cannot declare such an output yet, since it returns `Rows` or a `List` of a record (#118).
 
+A `sinkFile`, `sinkDb` or `sinkApi` with a map writes the rows of the map's collection in parts. With `groupBy`, each distinct value of those columns is an item, which writes all of its rows; without it, each row is an item. This writes one file per region and day:
+
+```java
+DatasetRef exports = p.sourceFile("Exports", SourceFile.options()
+        .path("inbound/orders_*.csv").connId("partner")
+        .pick(FilePick.NEWEST).afterRead(AfterRead.moveTo("archive/")));
+p.sinkFile("Per day", SinkFile.options()
+        .path("orders/${item.region}/${item.day}.csv")
+        .map(NodeMap.over(exports).groupBy("region", "day")));
+```
+
+A mapped `sinkFile` needs an item value in its path, and takes one nowhere else. A mapped `sinkDb` must be an upsert, cannot create or truncate the table, and takes no item value. A mapped `sinkApi` takes item values where a mapped `sourceApi` does. The input of a mapped sink has to be the node its map is over, because core writes only that node's rows. Core maps a sink since v0.29.0, and an older server refuses it when the pipeline is saved.
+
+`pick(FilePick.NEWEST)` makes the file name in the path a pattern, and the run reads the file modified last among those that match. `afterRead(AfterRead.moveTo("archive/"))` moves the file once every node of the run has succeeded, so the next run does not read it again; it is refused in a group, where each item would move the file. Core reads both since v0.29.0. An older server does not read them: it looks for a file named as the pattern is, and leaves the file where it is.
+
 A `group` runs several nodes once per item. The nodes its body adds belong to the group, and the group's output is made from every item's output, appended by default, or kept as one row per item with `Collect.LIST`:
 
 ```java
