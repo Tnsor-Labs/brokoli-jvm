@@ -206,7 +206,20 @@ DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
                 .execution(PageExecution.options().maxConcurrency(4).pageMaxRetries(3))));
 ```
 
-Each strategy has its factory, `Pagination.offset`, `cursor`, `numbered`, `nextLink` or `linkHeader`, which takes what the server needs for it, and a field of another strategy is refused. Its `execution` sets how many requests run at once, how many go out in a second, how often the node saves where it is and how a page is retried; the server reads it only while it pages. `Interpolation.secret`, `param`, `variable` and `env` write `${secret.items_key}` and the like as a `String`, which goes in any text a node takes, whole or inside a larger value, so the IR holds the reference and never the value. In a query the server binds the value of a `${param.region}` or an `${item.id}`, so it goes there as the whole of a literal, `'${param.region}'`, or outside quotes for a number; one inside a longer literal, such as `'%${param.region}%'`, or in backticks is refused while the pipeline is built.
+Each strategy has its factory, `Pagination.offset`, `cursor`, `numbered`, `nextLink` or `linkHeader`, which takes what the server needs for it, and a field of another strategy is refused. Its `execution` sets how many requests run at once, how many go out in a second, how often the node saves where it is and how a page is retried; the server reads it only while it pages.
+
+A `profile` sets all of that at once, with the node's timeout and retries, to the values the Python and TypeScript SDKs have for the same name:
+
+```java
+DatasetRef items = p.sourceApi("Fetch", SourceApi.options()
+        .url("https://api.example.com/items")
+        .pagination(Pagination.offset(100))
+        .profile(ExecutionProfile.publicApiSafe().requestsPerSecond(5)));
+```
+
+`ExecutionProfile.publicApiSafe()` keeps to 2 requests at once and 2 in a second, `highThroughput(20)` runs 8 at once at the rate you give, and `strict()` runs one at a time and fails the run when a setting would have no effect. A value set on the node or on the pagination's `execution` wins over the profile's. `strict()` needs an `offset` or a `numbered` pagination, since every run would fail with another, and no profile goes on a node that runs once per item.
+
+`Interpolation.secret`, `param`, `variable` and `env` write `${secret.items_key}` and the like as a `String`, which goes in any text a node takes, whole or inside a larger value, so the IR holds the reference and never the value. In a query the server binds the value of a `${param.region}` or an `${item.id}`, so it goes there as the whole of a literal, `'${param.region}'`, or outside quotes for a number; one inside a longer literal, such as `'%${param.region}%'`, or in backticks is refused while the pipeline is built.
 
 A `migrate` copies the rows a query returns from one database into a table of another, and a `dbt` runs a dbt command:
 

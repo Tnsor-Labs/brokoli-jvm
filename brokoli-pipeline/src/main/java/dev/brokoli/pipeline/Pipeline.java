@@ -399,7 +399,9 @@ public final class Pipeline {
      *         reference and the options have no map, the options have a map and the request has an
      *         {@code ${item...}} reference anywhere but the path or query of a full URL, a header or parameter value
      *         or a value of a JSON body, or the pagination checkpoints, or paces its requests while the map runs
-     *         more than one item at once, which the server refuses,
+     *         more than one item at once, which the server refuses, the options have a map and a profile, which
+     *         checkpoints, the profile is {@link ExecutionProfile#strict()} and the pagination is none, a
+     *         {@code cursor}, a {@code next_link} or a {@code link_header}, which fails every run,
      *         a map's collection belongs to another pipeline, is a condition that routes branches, or is a sink, a
      *         notify or a migrate, which the server refuses an edge from, or the node key is the id of another
      *         node of the pipeline
@@ -418,12 +420,14 @@ public final class Pipeline {
         putStrings(config, IrFields.PARAMS, options.params());
         options.records().ifPresent(records -> config.put(IrFields.RECORDS, records));
         writeSchema(config, options.schema());
+        options.profile().ifPresent(profile -> writeProfile(config, profile));
         options.node().writeRetriesAndTimeout(config);
         options.sourceType().ifPresent(sourceType -> config.put(IrFields.SOURCE_TYPE, sourceType));
         options.node().writePool(config);
         options.pagination().ifPresent(pagination -> writePagination(config, pagination));
         config.put(IrFields.SCHEMA_HINT, IrFields.API_RESPONSE);
         MapRules.requireRequestMapped(name, config, options.map());
+        ProfileRules.requireAllowed(name, options);
         MapRules.requireMappableExecution(name, options.map(), options.pagination());
         List<NodeRef> collections = MapRules.withCollections(List.of(), config, options.map());
         return dataset(add(IrFields.SOURCE_API, name, config, null, collections, options.node()), options.schema());
@@ -1613,7 +1617,21 @@ public final class Pipeline {
         pagination.nextPath().ifPresent(nextPath -> json.put(IrFields.NEXT_PATH, nextPath));
         pagination.rel().ifPresent(rel -> json.put(IrFields.REL, rel));
         pagination.execution().filter(execution -> !execution.isEmpty())
-                .ifPresent(execution -> writeExecution(config.putObject(IrFields.EXECUTION), execution));
+                .ifPresent(execution -> writeExecution(config.withObjectProperty(IrFields.EXECUTION), execution));
+    }
+
+    private static void writeProfile(ObjectNode config, ExecutionProfile profile) {
+        ProfileKind kind = profile.kind();
+        config.put(IrFields.TIMEOUT, ProfileKind.TIMEOUT.toSeconds());
+        config.put(IrFields.MAX_RETRIES, kind.retries());
+        config.put(IrFields.RETRY_BACKOFF, ProfileKind.RETRY_BACKOFF.irValue());
+        config.put(IrFields.RETRY_DELAY, kind.retryDelay().toMillis());
+        ObjectNode execution = config.putObject(IrFields.EXECUTION);
+        ObjectNode marker = execution.putObject(IrFields.PROFILE);
+        marker.put(IrFields.NAME, kind.irValue());
+        marker.put(IrFields.VERSION, ProfileKind.VERSION);
+        marker.put(IrFields.STRICT, kind.isStrict());
+        writeExecution(execution, profile.execution());
     }
 
     private static void writeExecution(ObjectNode json, PageExecution execution) {

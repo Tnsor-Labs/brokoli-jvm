@@ -73,7 +73,9 @@ class PythonReferenceTest {
                 Arguments.of("call_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::callDefaults),
                 Arguments.of("dependencies_defaults", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::dependenciesDefaults));
+                        (Supplier<Pipeline>) PythonReferenceTest::dependenciesDefaults),
+                Arguments.of("source_api_profiles", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::sourceApiProfiles));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -627,6 +629,37 @@ class PythonReferenceTest {
                 .config(Map.of("region", "${param.region}")));
         DatasetRef clean = p.plugin("Clean", rows, Plugin.transform("acme_clean"));
         p.sinkFile("Save", clean, SinkFile.options().path("/data/report.csv").format("csv"));
+        return p;
+    }
+
+    private static Pipeline sourceApiProfiles() {
+        Pipeline p = Pipeline.builder("Profiles").pipelineId("profiles").build();
+        SourceApi items = SourceApi.options().url("https://api.example.com/items");
+        DatasetRef safe = p.sourceApi("Safe", items.profile(ExecutionProfile.publicApiSafe()));
+        DatasetRef safeCursor = p.sourceApi("Safe cursor", items.profile(ExecutionProfile.publicApiSafe())
+                .pagination(Pagination.cursor("next", "after")));
+        DatasetRef fast = p.sourceApi("Fast", items.profile(ExecutionProfile.highThroughput(20))
+                .pagination(Pagination.numbered("page")));
+        DatasetRef strict = p.sourceApi("Strict", items.profile(ExecutionProfile.strict())
+                .pagination(Pagination.offset(100)));
+        DatasetRef safeChanged = p.sourceApi("Safe changed", items
+                .retries(5)
+                .retryDelay(Duration.ofMillis(250))
+                .timeout(Duration.ofSeconds(90))
+                .pool("api")
+                .pagination(Pagination.offset(100))
+                .profile(ExecutionProfile.publicApiSafe()
+                        .requestsPerSecond(0.5).maxConcurrency(4).checkpointEvery(50)));
+        DatasetRef fastChanged = p.sourceApi("Fast changed", items
+                .profile(ExecutionProfile.highThroughput(20).maxConcurrency(3).checkpointEvery(5))
+                .pagination(Pagination.offset(100).execution(PageExecution.options()
+                        .maxConcurrency(6).pageMaxRetries(1).pageRetryBackoff(Backoff.LINEAR)))
+                .retries(1, Backoff.FIXED));
+        DatasetRef strictChanged = p.sourceApi("Strict changed", items
+                .profile(ExecutionProfile.strict().requestsPerSecond(2.5).checkpointEvery(20))
+                .pagination(Pagination.numbered("page").execution(PageExecution.options().maxConcurrency(2)))
+                .timeout(Duration.ofSeconds(10)));
+        p.union("All", safe, safeCursor, fast, strict, safeChanged, fastChanged, strictChanged);
         return p;
     }
 

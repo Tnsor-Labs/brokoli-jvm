@@ -13,11 +13,11 @@ import java.util.OptionalInt;
  * PageExecution.options().maxConcurrency(4).requestsPerSecond(5).pageMaxRetries(3)
  * }</pre>
  *
- * <p>The server reads it only while it pages, so it is set on a {@link Pagination}. What is not set keeps the
- * server's behaviour: one request at a time, no rate limit, no checkpoint, and a page retried as many times as the
- * node, or twice when the node sets no retries, with the node's backoff. Only an {@code offset} or a
- * {@code numbered} pagination runs several requests at once; the others need the page before to ask for the next
- * one.
+ * <p>The server reads it only while it pages, so it is set on a {@link Pagination}. An {@link ExecutionProfile} sets
+ * all of it at once. What neither sets keeps the server's behaviour: one request at a time, no rate limit, no
+ * checkpoint, and a page retried as many times as the node, or twice when the node sets no retries, with the node's
+ * backoff. Only an {@code offset} or a {@code numbered} pagination runs several requests at once; the others need
+ * the page before to ask for the next one.
  *
  * @param maxConcurrency the number of requests the node runs at once, if set
  * @param requestsPerSecond the most requests the node sends in a second, if set
@@ -154,6 +154,11 @@ public record PageExecution(OptionalInt maxConcurrency, OptionalDouble requestsP
     boolean isEmpty() {
         return maxConcurrency.isEmpty() && requestsPerSecond.isEmpty() && retryScope.isEmpty()
                 && checkpointEvery.isEmpty() && pageMaxRetries.isEmpty() && pageRetryBackoff.isEmpty();
+    }
+
+    boolean isComplete() {
+        return maxConcurrency.isPresent() && requestsPerSecond.isPresent() && retryScope.isPresent()
+                && checkpointEvery.isPresent() && pageMaxRetries.isPresent() && pageRetryBackoff.isPresent();
     }
 
     private static void requirePositive(String what, OptionalInt value) {

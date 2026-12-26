@@ -254,6 +254,15 @@ Every entry names its owner.
 
 ### Added
 
+- **Execution profiles for a `sourceApi`** -- @DarzVadckawy.
+  `SourceApi.profile` takes `ExecutionProfile.publicApiSafe()`,
+  `highThroughput(20)` or `strict()`, the three both other SDKs have, and
+  writes the same values: the timeout, the retries, how many requests run
+  at once and in a second, and the checkpoints. A value set on the node or
+  on the pagination wins. `strict()` is refused without an `offset` or a
+  `numbered` pagination: the server saves such a pipeline, and then every
+  run fails.
+
 - **Bytes in a `Row`** -- @DarzVadckawy. `getBytes` reads a column that
   holds bytes, such as a PostgreSQL `bytea`, and `Row.of` and `with` take a
   `byte[]` as the value of a column. Until now a task had to take apart
