@@ -578,7 +578,7 @@ final class CoreRefusals {
 
     private static void meetAfterGate(Pipeline g, BiConsumer<ConditionRef, NodeRef> toLeft,
             BiConsumer<ConditionRef, NodeRef> toRight) {
-        ConditionRef gate = gate(g, g.code("Read", script()), ANY_ROWS);
+        ConditionRef gate = g.conditionNode("Gate", Condition.options().expression(ANY_ROWS));
         NodeRef left = g.code("Left", script());
         NodeRef right = g.code("Right", script());
         toLeft.accept(gate, left);
