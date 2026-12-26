@@ -37,14 +37,15 @@ final class ConditionalRouting {
         }
     }
 
-    static void requireValid(Map<String, String> conditions, List<Edge> edges) {
+    static void requireValid(Map<String, String> conditions, List<Edge> edges, Set<String> inGroups) {
         Set<String> routed = edges.stream()
                 .filter(edge -> edge.condition().isPresent())
                 .map(Edge::from)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         for (String gate : routed) {
             long inputs = edges.stream().filter(edge -> edge.to().equals(gate)).count();
-            if (inputs != 1) {
+            boolean readsTheItem = inputs == 0 && inGroups.contains(gate);
+            if (inputs != 1 && !readsTheItem) {
                 throw new PipelineException("condition " + gate + " must have exactly one input to route branches,"
                         + " not " + inputs);
             }

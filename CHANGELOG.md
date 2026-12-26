@@ -11,6 +11,13 @@ Every entry names its owner.
 
 ### Fixed
 
+- **A group that starts with a condition** -- @DarzVadckawy. `when` and
+  `otherwise` refused a `conditionNode` with no edge into it, also as the
+  first node of a group, whose input is the item. The server runs such a
+  group, and both other SDKs write it, so the builder does too. Until now
+  the group needed another node before the condition. Outside a group a
+  condition without an input is still refused.
+
 - **A task over `Rows` in a pipeline** -- @DarzVadckawy. The builder
   wrote the node of a task that takes and returns `Rows` with no
   interface. The server then sent the task no rows and put its result in

@@ -180,7 +180,7 @@ shaped.then(p.sinkFile("Load", SinkFile.options().path("/data/out.csv")));
 gate.otherwise(p.notify("Nothing", Notify.webhook("https://hooks.example/x")));
 ```
 
-`when` and `otherwise` return their target, so a branch is chained from its first node, as above; a target that already has an input is refused, because `gate.when(shaped.then(sink))` would route the branch to the sink. A condition takes exactly one input. One that routes branches draws no edge with `then`, and another condition upstream or downstream of it is refused, as in the Python SDK. Its expression is checked only for being blank, and core refuses one outside its condition language when the pipeline is deployed.
+`when` and `otherwise` return their target, so a branch is chained from its first node, as above; a target that already has an input is refused, because `gate.when(shaped.then(sink))` would route the branch to the sink. A condition takes exactly one input; for the first node of a group that is the item, and no edge leads to it. One that routes branches draws no edge with `then`, and another condition upstream or downstream of it is refused, as in the Python SDK. Its expression is checked only for being blank, and core refuses one outside its condition language when the pipeline is deployed.
 
 A `wait` parks the run, holding no run slot, until its condition holds, and a `contractGate` enforces an actually-fine contract, given as its IR:
 

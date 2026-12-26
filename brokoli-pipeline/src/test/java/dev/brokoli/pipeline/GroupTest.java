@@ -129,6 +129,71 @@ class GroupTest {
     }
 
     @Test
+    void startsWithAConditionThatRoutesEachItem() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders").connId("shop"));
+
+        p.group("Each", Group.options(NodeMap.over(orders)), g -> {
+            ConditionRef big = g.conditionNode("Big", Condition.options().expression("row_count > 0"));
+            g.union("Both", big.when(g.code("Left", SAME_ROWS)), big.otherwise(g.code("Right", SAME_ROWS)));
+        });
+
+        assertThat(JSON.readTree(p.toJson()).path("nodes").get(1).path("edges").toString()).isEqualTo("""
+                [{"from":"big_1","to":"left_1","condition":true},{"from":"big_1","to":"right_1","condition":false},\
+                {"from":"left_1","to":"both_1"},{"from":"right_1","to":"both_1"}]""");
+        assertThat(p.validate()).isEmpty();
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void startsAGroupInAGroupWithACondition() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders").connId("shop"));
+
+        p.group("Outer", Group.options(NodeMap.over(orders)), outer -> outer.group("Inner",
+                Group.options(NodeMap.over(outer.code("Parts", SAME_ROWS))),
+                inner -> inner.conditionNode("Big", Condition.options().expression("row_count > 0"))
+                        .when(inner.code("Keep", SAME_ROWS))));
+
+        assertThat(p.toJson()).contains("""
+                "edges":[{"from":"big_1","to":"keep_1","condition":true}]""");
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void refusesASecondInputOfAConditionThatRoutesABranchInAGroup() {
+        for (boolean branchFirst : new boolean[] {true, false}) {
+            Pipeline p = Pipeline.builder("Shop").build();
+            DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+            String before = p.toJson();
+
+            assertThatThrownBy(() -> p.group("Each", Group.options(NodeMap.over(orders)), g -> {
+                ConditionRef big = g.conditionNode("Big", Condition.options().expression("row_count > 0"));
+                if (branchFirst) {
+                    big.when(g.code("Keep", SAME_ROWS));
+                }
+                meet(g, big);
+                big.when(g.code("Load", SAME_ROWS));
+            }))
+                    .isInstanceOf(PipelineException.class)
+                    .hasMessage("condition big_1 must have exactly one input to route branches, not 2");
+            assertThat(p.toJson()).isEqualTo(before);
+        }
+    }
+
+    @Test
+    void refusesABranchFromAConditionWithNoInputBesideAGroup() {
+        Pipeline p = Pipeline.builder("Shop").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options().query("SELECT * FROM orders"));
+        ConditionRef outside = p.conditionNode("Outside", Condition.options().expression("row_count > 0"));
+        p.group("Each", Group.options(NodeMap.over(orders)), g -> g.code("Read", SAME_ROWS));
+
+        assertThatThrownBy(() -> outside.when(p.code("Load", SAME_ROWS)))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("condition outside_1 must have exactly one input to route branches, not 0");
+    }
+
+    @Test
     void letsTheBranchesOfAConditionMeetInAContractGateWhicheverEdgesAreDrawnFirst() {
         for (boolean branchesFirst : new boolean[] {true, false}) {
             Pipeline p = Pipeline.builder("Shop").build();

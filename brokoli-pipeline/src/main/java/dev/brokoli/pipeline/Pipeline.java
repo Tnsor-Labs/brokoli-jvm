@@ -527,7 +527,8 @@ public final class Pipeline {
     /**
      * Adds a {@code condition} node with no input yet; {@link NodeRef#then(NodeRef)} gives it one, and
      * {@link ConditionRef#when(NodeRef)} and {@link ConditionRef#otherwise(NodeRef)} draw its branches. It takes
-     * exactly one input, and {@link #validate()} reports a node outside every group that has none.
+     * exactly one input, and {@link #validate()} reports a node outside every group that has none. In a {@link Group}
+     * the condition that no edge leads to is the group's first node: its input is the item.
      *
      * @param name the node's name, such as {@code "Any Rows"}
      * @param options the expression and the node key
@@ -1445,7 +1446,7 @@ public final class Pipeline {
                         + " more than one branch");
             }
         }
-        ConditionalRouting.requireValid(routing, drawn);
+        ConditionalRouting.requireValid(routing, drawn, enclosingGroups.keySet());
         edges.clear();
         edges.addAll(drawn);
     }
