@@ -230,6 +230,8 @@ Every entry names its owner.
 - **`python-reference/` is now checked against brokoli-sdk 0.14.0 and
   brokoli-typescript 0.3.0** -- @DarzVadckawy. Both let a group start with
   a condition. The fixtures, the renderings and the digests did not change.
+  `python-reference/local/` now has such a group, whose branches meet in a
+  `union`, and the builder renders it byte for byte as the Python SDK does.
 
 - **CI runs the end-to-end test and the benchmarks on core v0.34.1** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to

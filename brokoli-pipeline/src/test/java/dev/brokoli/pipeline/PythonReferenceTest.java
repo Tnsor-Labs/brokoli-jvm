@@ -66,6 +66,8 @@ class PythonReferenceTest {
                         (Supplier<Pipeline>) PythonReferenceTest::applyPipelinesDefaults),
                 Arguments.of("group_branches_meet", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::groupBranchesMeet),
+                Arguments.of("group_starts_with_condition", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::groupStartsWithCondition),
                 Arguments.of("migrate_changes_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::migrateChangesDefaults),
                 Arguments.of("call_defaults", LOCAL_EXPECTED,
@@ -376,6 +378,19 @@ class PythonReferenceTest {
                             "on_breach", Map.of("action", "reject"))))));
             left.then(check);
             right.then(check);
+        });
+        return p;
+    }
+
+    private static Pipeline groupStartsWithCondition() {
+        Code sameRows = Code.python("output_data = rows");
+        Pipeline p = Pipeline.builder("Order checks").pipelineId("order-checks").build();
+        DatasetRef orders = p.sourceDb("Orders", SourceDb.options()
+                .query("SELECT shop, total FROM orders")
+                .connId("shop"));
+        p.group("Per shop", Group.options(NodeMap.over(orders).key("shop")), g -> {
+            ConditionRef big = g.conditionNode("Big", Condition.options().expression("row_count > 0"));
+            g.union("Both", big.when(g.code("Left", sameRows)), big.otherwise(g.code("Right", sameRows)));
         });
         return p;
     }
