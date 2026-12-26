@@ -227,6 +227,10 @@ Every entry names its owner.
 
 ### Changed
 
+- **`python-reference/` is now checked against brokoli-sdk 0.14.0 and
+  brokoli-typescript 0.3.0** -- @DarzVadckawy. Both let a group start with
+  a condition. The fixtures, the renderings and the digests did not change.
+
 - **CI runs the end-to-end test and the benchmarks on core v0.34.1** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
   a task as text. Core sends bytes since v0.34.0, and the Javadoc and the
