@@ -102,13 +102,14 @@ public final class TaskBundle {
     }
 
     /**
-     * The task interface the task file declares for the task, which a {@code task} node carries as its
-     * {@code interface}.
+     * The task interface, which a {@code task} node carries as its {@code interface} and
+     * {@link #interfaceDigest()} is the digest of: the one the task file declares for the task, or an {@code input}
+     * and a {@code result} dataset of unknown rows when the task declares no row types.
      *
-     * @return a copy of the interface, or empty when the task declares no row types
+     * @return a copy of the interface
      */
-    public Optional<JsonNode> nodeInterface() {
-        return Optional.ofNullable(task.nodeInterface()).map(JsonNode::deepCopy);
+    public JsonNode nodeInterface() {
+        return TaskInterfaces.withPorts(task.nodeInterface()).deepCopy();
     }
 
     /**

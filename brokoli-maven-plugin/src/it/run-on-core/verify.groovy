@@ -41,23 +41,28 @@ def tasks = new URLClassLoader([classes.toURI().toURL()] as URL[], getClass().cl
 
 def readings = File.createTempFile('readings', '.json')
 readings.deleteOnExit()
-readings.text = JsonOutput.toJson([[sensor: 'north', count: 3], [sensor: 'south', count: 5]])
+readings.text = JsonOutput.toJson([[sensor: 'north', count: 3], [sensor: 'east', count: 0],
+        [sensor: 'south', count: 5]])
 
 def built = Pipeline.builder("JVM SDK end to end ${UUID.randomUUID()}")
         .project(TaskProject.of(classes.toPath(), [taskJars[0].toPath()]))
         .build()
-def scale = built.sourceFile('Read readings', SourceFile.options().path(readings.absolutePath).format('json'))
-        .then(built.task(tasks.loadClass('com.example.readings.Readings'), 'scale'))
+def taskClass = tasks.loadClass('com.example.readings.Readings')
+def counted = built.sourceFile('Read readings', SourceFile.options().path(readings.absolutePath).format('json'))
+        .then(built.task(taskClass, 'counted'))
+def scale = counted.then(built.task(taskClass, 'scale'))
 
-def pluginArchive = new File(basedir, 'target/run-on-core-1.0-scale.tar.gz').bytes
-def pluginDigest = 'sha256:' + MessageDigest.getInstance('SHA-256').digest(pluginArchive).encodeHex()
-assert built.taskBundles().size() == 1 : "the pipeline references ${built.taskBundles().size()} bundles, expected 1"
-def archive = new ByteArrayOutputStream()
-def digest = built.taskBundles()[0].writeTo(archive)
-assert digest == pluginDigest : "the pipeline packaged scale as ${digest}, but the plugin's bundle is ${pluginDigest}"
-def stored = send('POST', "/api/task-bundles-v2/${digest}",
-        HttpRequest.BodyPublishers.ofByteArray(archive.toByteArray()), 'application/octet-stream')
-assert stored.digest == digest
+assert built.taskBundles()*.method() == ['counted', 'scale']
+built.taskBundles().each { bundle ->
+    def pluginArchive = new File(basedir, "target/run-on-core-1.0-${bundle.method()}.tar.gz").bytes
+    def pluginDigest = 'sha256:' + MessageDigest.getInstance('SHA-256').digest(pluginArchive).encodeHex()
+    def archive = new ByteArrayOutputStream()
+    def digest = bundle.writeTo(archive)
+    assert digest == pluginDigest : "the pipeline packaged ${bundle.method()} as ${digest}, but the plugin's bundle is ${pluginDigest}"
+    def stored = send('POST', "/api/task-bundles-v2/${digest}",
+            HttpRequest.BodyPublishers.ofByteArray(archive.toByteArray()), 'application/octet-stream')
+    assert stored.digest == digest
+}
 
 def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(built.toJson()), 'application/json')
 
@@ -74,6 +79,8 @@ assert detail.status in finished : "run ${run.id} did not finish within ${waitSe
 assert detail.status == 'success' : "run ${run.id} ended ${detail.status}: ${detail.error}"
 assert detail.parameters == [factor: 3]
 
+def untyped = get("/api/runs/${run.id}/nodes/${counted.nodeId()}/preview")
+assert untyped.rows == [[sensor: 'north', count: 3], [sensor: 'south', count: 5]]
 def result = get("/api/runs/${run.id}/nodes/${scale.nodeId()}/preview")
 assert result.rows == [[sensor: 'north', count: 9, unit: 'kWh'], [sensor: 'south', count: 15, unit: 'kWh']]
 

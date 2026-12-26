@@ -896,7 +896,7 @@ public final class Pipeline {
         reference.put(IrFields.FORMAT, TaskBundle.FORMAT);
         ObjectNode config = JSON.objectNode();
         config.set(IrFields.TASK_BUNDLE, reference);
-        String id = add(IrFields.TASK, bundle.name(), config, bundle.nodeInterface().orElse(null),
+        String id = add(IrFields.TASK, bundle.name(), config, bundle.nodeInterface(),
                 MapRules.withCollections(from, config, map), NodeOptions.defaults());
         parameters.putAll(declared);
         bundles.putIfAbsent(digest, bundle);
@@ -1018,15 +1018,14 @@ public final class Pipeline {
      * has no edge. A server older than 0.32.0 refuses such a {@code call} too. A pipeline can start with a node that
      * reads data without an input, such as a source, a {@code dbt} or a {@code migrate}, with a {@code call} that no
      * edge leads to, or with such a {@code code}, {@code bash} or {@code wait}, which a server older than 0.32.0
-     * refuses. It can also start with a {@code task} whose method takes no dataset, which a server older than 0.32.1
-     * refuses. Only the nodes outside every group count, as in the Python SDK: the nodes of a group are
-     * checked when the group is added. Every other problem the builder knows of is refused by the call that makes it. A
-     * pipeline with no problem here can still be refused for what only the server knows, such as a connection it does
-     * not have.
+     * refuses. It cannot start with a {@code task}, because a {@code @Task} method always takes input rows. Only the
+     * nodes outside every group count, as in the Python SDK: the nodes of a group are checked when the group is added.
+     * Every other problem the builder knows of is refused by the call that makes it. A pipeline with no problem here
+     * can still be refused for what only the server knows, such as a connection it does not have.
      *
-     * <p>In a pipeline of IR 2.1 or later, which is one with a branch, a group or a {@code task} node that declares
-     * its interface, the server also refuses a {@code condition} with a blank expression and an edge drawn from one
-     * with {@link NodeRef#then(NodeRef)}, so both are problems there.
+     * <p>In a pipeline of IR 2.1 or later, which is one with a branch, a group or a {@code task} node, the server also
+     * refuses a {@code condition} with a blank expression and an edge drawn from one with
+     * {@link NodeRef#then(NodeRef)}, so both are problems there.
      *
      * @return the problems, in the order the server reports them, or an empty list
      */
@@ -1594,7 +1593,7 @@ public final class Pipeline {
     }
 
     private boolean usesTaskInterfaces() {
-        return !parameters.isEmpty() || nodes.values().stream().anyMatch(node -> node.nodeInterface() != null);
+        return nodes.values().stream().anyMatch(node -> node.nodeInterface() != null);
     }
 
     private static void writePagination(ObjectNode config, Pagination pagination) {
@@ -2014,7 +2013,7 @@ public final class Pipeline {
 
         boolean runsWithoutInput() {
             return type.equals(IrFields.TASK)
-                    ? nodeInterface == null || !nodeInterface.path(IrFields.INPUTS).has(IrFields.INPUT)
+                    ? !nodeInterface.path(IrFields.INPUTS).has(IrFields.INPUT)
                     : Capabilities.runsWithoutInput(type);
         }
 

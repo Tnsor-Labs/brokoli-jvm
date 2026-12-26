@@ -3,6 +3,8 @@ package dev.brokoli.bundle;
 import dev.brokoli.bundle.internal.Digests;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -48,6 +50,28 @@ class TaskBundlesTest {
         assertThat(bundles.get(0).interfaceDigest()).isEqualTo(TaskInterfaces.interfaceDigest(null));
         assertThat(bundles.get(1).interfaceDigest()).isNotEqualTo(bundles.get(0).interfaceDigest());
         assertThat(bundles.get(1).sourceDigest()).isEqualTo(bundles.get(0).sourceDigest());
+    }
+
+    @Test
+    void givesATaskWithoutRowTypesTheNodeInterfaceItsDigestIsMadeFrom() throws IOException {
+        List<TaskBundle> bundles = TaskBundles.of(classes(), List.of(), null);
+
+        assertThat(bundles.get(0).nodeInterface()).isEqualTo(TaskFile.JSON.readTree("""
+                {"contract":"brokoli.task-interface/v1",\
+                "inputs":{"input":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}},\
+                "outputs":{"result":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}}}"""));
+        assertThat(bundles).allSatisfy(bundle -> assertThat(bundle.interfaceDigest())
+                .isEqualTo(TaskInterfaces.interfaceDigest(bundle.nodeInterface())));
+    }
+
+    @Test
+    void givesACopyOfTheDeclaredNodeInterface() throws IOException {
+        TaskBundle score = TaskBundles.of(classes(), List.of(), null).get(1);
+        JsonNode declared = TaskFile.JSON.readTree(TASK_FILE).path("tasks").get(1).path("interface");
+
+        ((ObjectNode) score.nodeInterface()).removeAll();
+
+        assertThat(score.nodeInterface()).isEqualTo(declared);
     }
 
     @Test

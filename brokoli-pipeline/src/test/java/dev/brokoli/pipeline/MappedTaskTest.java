@@ -97,24 +97,35 @@ class MappedTaskTest {
     }
 
     @Test
+    void runsATaskWithoutRowTypesOncePerItem() {
+        Pipeline p = Pipeline.builder("Scores").project(project).build();
+        DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
+
+        p.task(MappedTaskTest.class, "noop", NodeMap.over(customers));
+
+        JsonNode noop = JSON.readTree(p.toJson()).path("nodes").get(1);
+        assertThat(noop.path("config").path("map")).isEqualTo(JSON.readTree("""
+                {"over":"customers_1"}"""));
+        assertThat(noop.path("interface").path("inputs").path("input").path("value")).isEqualTo(JSON.readTree(DATASET));
+        assertThat(p.validate()).isEmpty();
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
     void refusesATaskTheServerCannotRunOncePerItemAndLeavesThePipelineAsItWas() {
         Pipeline p = Pipeline.builder("Scores").project(project).build();
         DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
         String before = p.toJson();
 
-        for (String method : List.of("noop", "emit")) {
-            String name = method.equals("noop") ? "Noop" : "Emit";
-            assertThatThrownBy(() -> p.task(MappedTaskTest.class, method, NodeMap.over(customers)))
-                    .isInstanceOf(PipelineException.class)
-                    .hasMessage("task " + name + ": " + TASK_CLASS + "." + method + " declares no input port, but a task"
-                            + " that runs once per item receives each item as its input");
-        }
+        assertThatThrownBy(() -> p.task(MappedTaskTest.class, "emit", NodeMap.over(customers)))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("task Emit: " + TASK_CLASS + ".emit declares no input port, but a task that runs once per"
+                        + " item receives each item as its input");
         assertThat(p.toJson()).isEqualTo(before);
         assertThat(p.taskBundles()).isEmpty();
 
-        p.task(MappedTaskTest.class, "noop");
         p.task(MappedTaskTest.class, "emit");
-        assertThat(p.taskBundles()).hasSize(2);
+        assertThat(p.taskBundles()).hasSize(1);
     }
 
     @Test
