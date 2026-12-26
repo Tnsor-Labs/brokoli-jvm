@@ -15,6 +15,8 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static dev.brokoli.pipeline.RefusalCase.BIND;
+import static dev.brokoli.pipeline.RefusalCase.FETCH;
+import static dev.brokoli.pipeline.RefusalCase.JSON;
 import static dev.brokoli.pipeline.RefusalCase.PAGINATE;
 import static dev.brokoli.pipeline.RefusalCase.SAVE;
 import static dev.brokoli.pipeline.RefusalCase.WAIT;
@@ -41,7 +43,8 @@ final class CoreRefusals {
     static List<RefusalCase> all(TaskProject project) {
         return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), sqlReferences(),
                         maps(), mappedSinks(), files(), tasks(project), groups(), applies(), configs(), schemas(),
-                        databaseWrites(), partitions(), changes(), waits(), paginations(), dependencies(), plugins())
+                        databaseWrites(), partitions(), changes(), waits(), paginations(), profiles(),
+                        dependencies(), plugins())
                 .flatMap(Function.identity())
                 .toList();
     }
@@ -871,7 +874,40 @@ final class CoreRefusals {
     }
 
     private static Pipeline fetched(Pagination pagination) {
-        return shop(p -> p.sourceApi("Fetch", SourceApi.options().url(API).pagination(pagination)));
+        return fetched(SourceApi.options().url(API).pagination(pagination));
+    }
+
+    private static Stream<RefusalCase> profiles() {
+        SourceApi strict = SourceApi.options().url(API).profile(ExecutionProfile.strict());
+        ExecutionProfile safe = ExecutionProfile.publicApiSafe();
+        return Stream.of(
+                new RefusalCase("a strict profile with no pagination", FETCH,
+                        () -> fetched(strict.pagination(Pagination.offset(100))),
+                        ir -> config(ir, "fetch_1").remove("pagination"),
+                        () -> fetched(strict)),
+                strictWith("cursor", Pagination.cursor("meta.next", "after")),
+                strictWith("next_link", Pagination.nextLink("links.next")),
+                strictWith("link_header", Pagination.linkHeader()),
+                changed("a mapped source_api with a profile", () -> perCustomer(api -> api),
+                        ir -> config(ir, "fetch_1").setAll(written(SourceApi.options().url(API).profile(safe))),
+                        () -> perCustomer(api -> api.profile(safe))));
+    }
+
+    private static RefusalCase strictWith(String strategy, Pagination pagination) {
+        SourceApi strict = SourceApi.options().url(API).profile(ExecutionProfile.strict());
+        return new RefusalCase("a strict profile with a " + strategy + " pagination", FETCH,
+                () -> fetched(strict.pagination(Pagination.offset(100))),
+                ir -> config(ir, "fetch_1").set("pagination",
+                        written(SourceApi.options().url(API).pagination(pagination)).path("pagination")),
+                () -> fetched(strict.pagination(pagination)));
+    }
+
+    private static ObjectNode written(SourceApi options) {
+        return config(JSON.readTree(fetched(options).toJson()), "fetch_1");
+    }
+
+    private static Pipeline fetched(SourceApi options) {
+        return shop(p -> p.sourceApi("Fetch", options));
     }
 
     private static Stream<RefusalCase> dependencies() {

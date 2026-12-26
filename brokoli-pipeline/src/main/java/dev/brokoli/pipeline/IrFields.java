@@ -137,6 +137,9 @@ final class IrFields {
     static final String DBT = "dbt";
     static final String PAGINATION = "pagination";
     static final String EXECUTION = "execution";
+    static final String PROFILE = "profile";
+    static final String VERSION = "version";
+    static final String STRICT = "strict";
     static final String STRATEGY = "strategy";
     static final String PAGE_SIZE = "page_size";
     static final String MAX_RECORDS = "max_records";

@@ -18,9 +18,10 @@ record RefusalCase(String name, String core, Supplier<Pipeline> accepted, Consum
     static final String WRITE = "RefuseUnearnedWrite";
     static final String WAIT = "parseWaitCondition";
     static final String PAGINATE = "FetchPaginatedResumable";
+    static final String FETCH = "runSourceAPI";
     static final String BIND = "bindSQLParams";
 
-    private static final JsonMapper JSON = JsonMapper.builder()
+    static final JsonMapper JSON = JsonMapper.builder()
             .enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
             .build();
     private static final String ANY_DIGEST = "sha256:" + "0".repeat(64);

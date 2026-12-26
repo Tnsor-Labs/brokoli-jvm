@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/Tnsor-Labs/brokoli/extensions"
 	"github.com/Tnsor-Labs/brokoli/models"
 	"github.com/Tnsor-Labs/brokoli/pkg/fetchers"
+	"github.com/Tnsor-Labs/brokoli/pkg/netguard"
 )
 
 type jvmRefusal struct {
@@ -141,6 +143,8 @@ func jvmCoreRefusal(t *testing.T, core string, pipeline models.Pipeline) []strin
 		return bindJvmQuery(t, getStr(jvmNode(t, pipeline, models.NodeTypeSourceDB).Config, "query"))
 	case "FetchPaginatedResumable":
 		return jvmErrors(fetchJvmPages(t, jvmNode(t, pipeline, models.NodeTypeSourceAPI)))
+	case "runSourceAPI":
+		return jvmErrors(runJvmSourceAPI(t, jvmNode(t, pipeline, models.NodeTypeSourceAPI)))
 	}
 	t.Fatalf("no core function %q to check a case with", core)
 	return nil
@@ -180,11 +184,28 @@ func bindJvmQuery(t *testing.T, query string) []string {
 
 func fetchJvmPages(t *testing.T, node models.Node) error {
 	t.Helper()
+	_, err := (&fetchers.RESTFetcher{}).FetchPaginatedResumable(jvmEndpoint(t), node.Config, nil, nil, nil)
+	return err
+}
+
+func runJvmSourceAPI(t *testing.T, node models.Node) error {
+	t.Helper()
+	t.Cleanup(netguard.SetOutboundForTesting(netguard.Policy{AllowLoopback: true}))
+	node.Config["url"] = jvmEndpoint(t)
+	runner := &Runner{
+		run:             &models.Run{ID: "run"},
+		checkpointStore: NewLocalDiskPaginationCheckpointStore(t.TempDir()),
+	}
+	_, err := runner.runSourceAPI(context.Background(), node)
+	return err
+}
+
+func jvmEndpoint(t *testing.T) string {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte("[]"))
 	}))
-	defer server.Close()
-	_, err := (&fetchers.RESTFetcher{}).FetchPaginatedResumable(server.URL, node.Config, nil, nil, nil)
-	return err
+	t.Cleanup(server.Close)
+	return server.URL
 }

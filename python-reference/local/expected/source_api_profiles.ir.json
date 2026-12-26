@@ -1,0 +1,315 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "safe_1",
+      "to": "all_1"
+    },
+    {
+      "from": "safe_cursor_1",
+      "to": "all_1"
+    },
+    {
+      "from": "fast_1",
+      "to": "all_1"
+    },
+    {
+      "from": "strict_1",
+      "to": "all_1"
+    },
+    {
+      "from": "safe_changed_1",
+      "to": "all_1"
+    },
+    {
+      "from": "fast_changed_1",
+      "to": "all_1"
+    },
+    {
+      "from": "strict_changed_1",
+      "to": "all_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Profiles",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "mode": "union"
+      },
+      "id": "all_1",
+      "name": "All",
+      "type": "union"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 25,
+          "max_concurrency": 8,
+          "page_max_retries": 2,
+          "page_retry_backoff": "exponential",
+          "profile": {
+            "name": "high_throughput",
+            "strict": false,
+            "version": 1
+          },
+          "requests_per_second": 20,
+          "retry_scope": "page"
+        },
+        "max_retries": 2,
+        "method": "GET",
+        "pagination": {
+          "page_param": "page",
+          "start": 1,
+          "strategy": "numbered"
+        },
+        "response": "dataset",
+        "retry_backoff": "exponential",
+        "retry_delay": 500,
+        "timeout": 30,
+        "url": "https://api.example.com/items"
+      },
+      "id": "fast_1",
+      "name": "Fast",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 5,
+          "max_concurrency": 6,
+          "page_max_retries": 1,
+          "page_retry_backoff": "linear",
+          "profile": {
+            "name": "high_throughput",
+            "strict": false,
+            "version": 1
+          },
+          "requests_per_second": 20,
+          "retry_scope": "page"
+        },
+        "max_retries": 1,
+        "method": "GET",
+        "pagination": {
+          "limit_param": "limit",
+          "offset_param": "offset",
+          "page_size": 100,
+          "strategy": "offset"
+        },
+        "response": "dataset",
+        "retry_backoff": "fixed",
+        "retry_delay": 500,
+        "timeout": 30,
+        "url": "https://api.example.com/items"
+      },
+      "id": "fast_changed_1",
+      "name": "Fast changed",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 10,
+          "max_concurrency": 2,
+          "page_max_retries": 3,
+          "page_retry_backoff": "exponential",
+          "profile": {
+            "name": "public_api_safe",
+            "strict": false,
+            "version": 1
+          },
+          "requests_per_second": 2,
+          "retry_scope": "page"
+        },
+        "max_retries": 3,
+        "method": "GET",
+        "response": "dataset",
+        "retry_backoff": "exponential",
+        "retry_delay": 1000,
+        "timeout": 30,
+        "url": "https://api.example.com/items"
+      },
+      "id": "safe_1",
+      "name": "Safe",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 50,
+          "max_concurrency": 4,
+          "page_max_retries": 3,
+          "page_retry_backoff": "exponential",
+          "profile": {
+            "name": "public_api_safe",
+            "strict": false,
+            "version": 1
+          },
+          "requests_per_second": 0.5,
+          "retry_scope": "page"
+        },
+        "max_retries": 5,
+        "method": "GET",
+        "pagination": {
+          "limit_param": "limit",
+          "offset_param": "offset",
+          "page_size": 100,
+          "strategy": "offset"
+        },
+        "pool": "api",
+        "response": "dataset",
+        "retry_backoff": "exponential",
+        "retry_delay": 250,
+        "timeout": 90,
+        "url": "https://api.example.com/items"
+      },
+      "id": "safe_changed_1",
+      "name": "Safe changed",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 10,
+          "max_concurrency": 2,
+          "page_max_retries": 3,
+          "page_retry_backoff": "exponential",
+          "profile": {
+            "name": "public_api_safe",
+            "strict": false,
+            "version": 1
+          },
+          "requests_per_second": 2,
+          "retry_scope": "page"
+        },
+        "max_retries": 3,
+        "method": "GET",
+        "pagination": {
+          "cursor_param": "after",
+          "cursor_path": "next",
+          "strategy": "cursor"
+        },
+        "response": "dataset",
+        "retry_backoff": "exponential",
+        "retry_delay": 1000,
+        "timeout": 30,
+        "url": "https://api.example.com/items"
+      },
+      "id": "safe_cursor_1",
+      "name": "Safe cursor",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 10,
+          "max_concurrency": 1,
+          "page_max_retries": 2,
+          "page_retry_backoff": "exponential",
+          "profile": {
+            "name": "strict",
+            "strict": true,
+            "version": 1
+          },
+          "requests_per_second": 1,
+          "retry_scope": "page"
+        },
+        "max_retries": 2,
+        "method": "GET",
+        "pagination": {
+          "limit_param": "limit",
+          "offset_param": "offset",
+          "page_size": 100,
+          "strategy": "offset"
+        },
+        "response": "dataset",
+        "retry_backoff": "exponential",
+        "retry_delay": 1000,
+        "timeout": 30,
+        "url": "https://api.example.com/items"
+      },
+      "id": "strict_1",
+      "name": "Strict",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 20,
+          "max_concurrency": 2,
+          "page_max_retries": 2,
+          "page_retry_backoff": "exponential",
+          "profile": {
+            "name": "strict",
+            "strict": true,
+            "version": 1
+          },
+          "requests_per_second": 2.5,
+          "retry_scope": "page"
+        },
+        "max_retries": 2,
+        "method": "GET",
+        "pagination": {
+          "page_param": "page",
+          "start": 1,
+          "strategy": "numbered"
+        },
+        "response": "dataset",
+        "retry_backoff": "exponential",
+        "retry_delay": 1000,
+        "timeout": 10,
+        "url": "https://api.example.com/items"
+      },
+      "id": "strict_changed_1",
+      "name": "Strict changed",
+      "type": "source_api"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "profiles",
+  "schedule": "",
+  "tags": []
+}
