@@ -27,16 +27,24 @@ class TaskNodeTest {
             "row":{"kind":"record","fields":[{"name":"id","type":{"kind":"int64"},"required":true}],\
             "additional_fields":false}}}},\
             "outputs":{"result":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}}}""";
+    private static final String UNKNOWN_ROWS_INTERFACE = """
+            {"contract":"brokoli.task-interface/v1",\
+            "inputs":{"input":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}},\
+            "outputs":{"result":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}}}""";
+    private static final String NO_INPUT_INTERFACE = """
+            {"contract":"brokoli.task-interface/v1","inputs":{},\
+            "outputs":{"result":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}}}""";
     private static final String THRESHOLD = """
             {"threshold":{"type":{"kind":"float64"},"required":false,"default":0.5}}""";
     private static final String TASK_FILE = """
             {"format":"brokoli.jvm-tasks/v1","class":"%1$s","tasks":[\
             {"method":"score","entrypoint":"%1$s_BrokoliTasks#score","name":"Score",\
             "interface":%2$s,"parameters":%3$s},\
+            {"method":"load","entrypoint":"%1$s_BrokoliTasks#load","name":"Load","interface":%4$s,"parameters":null},\
             {"method":"noop","entrypoint":"%1$s_BrokoliTasks#noop","name":"Noop","interface":null,"parameters":null},\
             {"method":"rank","entrypoint":"%1$s_BrokoliTasks#rank","name":"Rank","interface":null,\
             "parameters":{"threshold":{"type":{"kind":"int64"},"required":true}}}]}
-            """.formatted(TASK_CLASS, SCORE_INTERFACE, THRESHOLD);
+            """.formatted(TASK_CLASS, SCORE_INTERFACE, THRESHOLD, NO_INPUT_INTERFACE);
 
     @TempDir
     Path folder;
@@ -104,15 +112,18 @@ class TaskNodeTest {
     }
 
     @Test
-    void leavesOutTheInterfaceOfATaskWithoutRowTypesAndStaysOnIr20WithoutParameters() {
+    void givesATaskWithoutRowTypesAnInputAndAResultOfUnknownRows() {
         Pipeline p = Pipeline.builder("Noop").project(project).build();
+        DatasetRef rows = p.sourceFile("Read", SourceFile.options().path("/data/rows.json").format("json"));
 
-        p.task(TaskNodeTest.class, "noop");
+        rows.then(p.task(TaskNodeTest.class, "noop"));
 
         JsonNode ir = JSON.readTree(p.toJson());
-        assertThat(ir.path("ir_version").stringValue()).isEqualTo("2.0");
-        assertThat(ir.path("nodes").get(0).has("interface")).isFalse();
+        assertThat(ir.path("ir_version").stringValue()).isEqualTo("2.2");
+        assertThat(ir.path("nodes").get(1).path("interface")).isEqualTo(JSON.readTree(UNKNOWN_ROWS_INTERFACE));
         assertThat(ir.has("parameters")).isFalse();
+        assertThat(p.validate()).isEmpty();
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
     }
 
     @Test
@@ -140,16 +151,18 @@ class TaskNodeTest {
     @Test
     void takesAPipelineThatStartsWithATaskOnlyWhenTheTaskHasNoInputPort() {
         Pipeline noInput = Pipeline.builder("Scores").project(project).build();
-        NodeRef noop = noInput.task(TaskNodeTest.class, "noop");
+        NodeRef load = noInput.task(TaskNodeTest.class, "load");
         assertThat(noInput.validate()).isEmpty();
 
-        noop.then(noInput.transform("Clean", Transform.options()));
+        load.then(noInput.transform("Clean", Transform.options()));
         assertThat(noInput.validate()).isEmpty();
 
-        Pipeline input = Pipeline.builder("Scores").project(project).build();
-        input.task(TaskNodeTest.class, "score");
-        assertThat(input.validate()).singleElement().asString()
-                .startsWith("pipeline Scores has no node to start with");
+        for (String method : List.of("score", "noop")) {
+            Pipeline input = Pipeline.builder("Scores").project(project).build();
+            input.task(TaskNodeTest.class, method);
+            assertThat(input.validate()).singleElement().asString()
+                    .startsWith("pipeline Scores has no node to start with");
+        }
     }
 
     @Test

@@ -11,6 +11,15 @@ Every entry names its owner.
 
 ### Fixed
 
+- **A task over `Rows` in a pipeline** -- @DarzVadckawy. The builder
+  wrote the node of a task that takes and returns `Rows` with no
+  interface. The server then sent the task no rows and put its result in
+  one cell, so the next node got one row with one column, `result`. The
+  node now declares an input and a result of rows with unknown columns,
+  the same interface the bundle's digest is made from, and the pipeline is
+  IR 2.2. Such a task can also run once per item with a `NodeMap`, which
+  the builder refused.
+
 - **A reference in a query that no database can bind is refused** --
   @DarzVadckawy. A `${param.name}` or an `${item.name}` inside a longer
   literal, such as `LIKE '%${param.name}%'`, in the query of a

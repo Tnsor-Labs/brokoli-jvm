@@ -1,6 +1,7 @@
 package com.example.readings;
 
 import dev.brokoli.task.Default;
+import dev.brokoli.task.Rows;
 import dev.brokoli.task.Task;
 
 import java.io.IOException;
@@ -18,6 +19,11 @@ public final class Readings {
     }
 
     private Readings() {
+    }
+
+    @Task
+    public static Rows counted(Rows input) {
+        return input.filter(reading -> reading.getLong("count") > 0);
     }
 
     @Task

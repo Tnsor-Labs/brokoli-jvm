@@ -189,7 +189,7 @@ final class MapRules {
         if (map.isEmpty()) {
             return;
         }
-        JsonNode nodeInterface = bundle.nodeInterface().orElseGet(JSON::objectNode);
+        JsonNode nodeInterface = bundle.nodeInterface();
         String task = IrFields.TASK + " " + bundle.name() + ": " + bundle.className() + "." + bundle.method();
         if (nodeInterface.path(IrFields.INPUTS).path(IrFields.INPUT).path(IrFields.VALUE).path(IrFields.KIND)
                 .asString("").isEmpty()) {
