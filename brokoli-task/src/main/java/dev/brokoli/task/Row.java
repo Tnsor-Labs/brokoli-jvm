@@ -16,13 +16,21 @@ import java.util.Objects;
  * <p>A row holds only JSON values, because that is what the harness writes out: {@code null}, a
  * {@code String}, a {@code Boolean}, a {@code Long} or {@code Integer}, a finite {@code Double} or
  * {@code Float}, an {@code Iterable} of JSON values such as a {@code List}, or a {@code Map} from
- * {@code String} to JSON values. {@link #of(Map)} and {@link #with(String, Object)} refuse any
- * other value with a {@link RowValueException} that names the column, and the path inside it for a
- * nested value, such as {@code attrs.size} or {@code tags[2]}. A number read from JSON is a
- * {@code Long} when it has no fraction and a {@code Double} when it has one.
+ * {@code String} to JSON values. {@link #of(Map)} and {@link #with(String, Object)} also take a
+ * {@code byte[]}, and refuse any other value with a {@link RowValueException} that names the
+ * column, and the path inside it for a nested value, such as {@code attrs.size} or {@code tags[2]}.
+ * A number read from JSON is a {@code Long} when it has no fraction and a {@code Double} when it
+ * has one.
  *
- * <p>A row cannot be changed: {@link #with(String, Object)} returns a changed copy. Lists and maps
- * nested inside a value are checked but not copied.
+ * <p>A binary column, such as a PostgreSQL {@code bytea}, reaches a task as a map of tagged bytes,
+ * {@code {"$bptd": "bytes", "value": "<base64>"}}, and goes back in the same form. The row holds
+ * that map: {@link #getBytes(String)} reads it, and a {@code byte[]} given to the row becomes one.
+ * It has to be the value of a column, because a server does not look for bytes inside a list or a
+ * map. A server up to 0.33.0 does not know this form: it sends such a column as text that has lost
+ * some of the bytes, and stores what a task returns as a map.
+ *
+ * <p>A row cannot be changed: {@link #with(String, Object)} returns a changed copy. A
+ * {@code byte[]} is copied. Lists and maps nested inside a value are checked but not copied.
  *
  * <p>The typed getters throw {@link RowValueException}, naming the column, when it is missing,
  * when its value is null, or when the value has another type. {@link #isNull(String)} tells a
@@ -38,8 +46,13 @@ public final class Row {
     private static final String BOOLEAN = "a boolean";
     private static final String DECIMAL = "a decimal: a number or a tagged decimal";
     private static final String NOT_A_TAGGED_DECIMAL = "a map that is not a tagged decimal";
+    private static final String BYTES = "bytes";
+    private static final String BYTES_TO_READ = "bytes, which getBytes reads";
+    private static final String NOT_TAGGED_BYTES = "a map that is not tagged bytes";
+    private static final String NOT_BASE64 = "tagged bytes that are not valid base64";
     private static final String JSON_VALUE =
             "a JSON value (null, String, Boolean, Long, Integer, finite Double or Float, Iterable or Map)";
+    private static final String COLUMN_VALUE = JSON_VALUE + " or a byte[]";
     private static final String NOT_FINITE = "a number that is not finite";
     private static final String NULL_KEY = "a map with a null key";
     private static final String INEXACT_LONG = "a Long that a double cannot hold exactly";
@@ -57,7 +70,8 @@ public final class Row {
      * @param values the columns, by name; values may be null
      * @return the row
      * @throws NullPointerException if {@code values} or one of its column names is null
-     * @throws RowValueException if a value, or a value nested inside one, is not a JSON value
+     * @throws RowValueException if a value is neither a JSON value nor a {@code byte[]}, or a value
+     *         nested inside one is not a JSON value
      */
     public static Row of(Map<String, ?> values) {
         Objects.requireNonNull(values, "values");
@@ -96,7 +110,8 @@ public final class Row {
     }
 
     /**
-     * The column's value as the row holds it, without conversion.
+     * The column's value as the row holds it, without conversion. Bytes are a map, which
+     * {@link #getBytes(String)} reads.
      *
      * @param column the column name
      * @return the value, or {@code null} if the column is missing or null
@@ -179,10 +194,34 @@ public final class Row {
             try {
                 return TaskValues.readDecimal(value);
             } catch (TaskValueException notADecimal) {
-                throw new RowValueException(column, DECIMAL, NOT_A_TAGGED_DECIMAL);
+                throw new RowValueException(column, DECIMAL,
+                        TaskValues.isBytes(value) ? BYTES_TO_READ : NOT_A_TAGGED_DECIMAL);
             }
         }
         throw wrongType(column, DECIMAL, value);
+    }
+
+    /**
+     * The column's value as bytes. Each call returns a new array, so changing it does not change
+     * the row.
+     *
+     * @param column the column name
+     * @return the value
+     * @throws RowValueException if the column is missing, null, or not bytes, such as text
+     */
+    public byte[] getBytes(String column) {
+        Object value = present(column, BYTES);
+        if (TaskValues.isBytes(value)) {
+            try {
+                return TaskValues.readBytes(value);
+            } catch (TaskValueException notBase64) {
+                throw new RowValueException(column, BYTES, NOT_BASE64);
+            }
+        }
+        if (value instanceof Map) {
+            throw new RowValueException(column, BYTES, NOT_TAGGED_BYTES);
+        }
+        throw wrongType(column, BYTES, value);
     }
 
     /**
@@ -205,10 +244,11 @@ public final class Row {
      * a new one is added last.
      *
      * @param column the column name
-     * @param value the value, which may be null
+     * @param value the value, which may be null; a {@code byte[]} is copied
      * @return the changed copy; this row is unchanged
      * @throws NullPointerException if {@code column} is null
-     * @throws RowValueException if the value, or a value nested inside it, is not a JSON value
+     * @throws RowValueException if the value is neither a JSON value nor a {@code byte[]}, or a
+     *         value nested inside it is not a JSON value
      */
     public Row with(String column, Object value) {
         Map<String, Object> copy = new LinkedHashMap<>(values);
@@ -274,9 +314,13 @@ public final class Row {
     }
 
     private static Object checked(String column, Object value) {
+        if (value instanceof byte[] bytes) {
+            return Collections.unmodifiableMap((Map<?, ?>) TaskValues.writeBytes(bytes));
+        }
         Refusal refusal = refusal(value);
         if (refusal != null) {
-            throw new RowValueException(column + refusal.path(), JSON_VALUE, refusal.found());
+            throw new RowValueException(column + refusal.path(),
+                    refusal.path().isEmpty() ? COLUMN_VALUE : JSON_VALUE, refusal.found());
         }
         return value;
     }
@@ -328,7 +372,8 @@ public final class Row {
     }
 
     private static RowValueException wrongType(String column, String expected, Object value) {
-        return new RowValueException(column, expected, typeOf(value));
+        return new RowValueException(column, expected,
+                TaskValues.isBytes(value) ? BYTES_TO_READ : typeOf(value));
     }
 
     private static String typeOf(Object value) {

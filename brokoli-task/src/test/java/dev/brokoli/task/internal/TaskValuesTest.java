@@ -43,6 +43,17 @@ class TaskValuesTest {
     }
 
     @Test
+    void aValueIsBytesOnlyWhenItIsTaggedAsBytesWithNothingElse() {
+        assertThat(TaskValues.isBytes(tagged("bytes", "SGVsbG8="))).isTrue();
+        assertThat(TaskValues.isBytes(tagged("bytes", ""))).isTrue();
+        assertThat(TaskValues.isBytes(tagged("decimal", "1"))).isFalse();
+        assertThat(TaskValues.isBytes(Map.of("$bptd", "bytes", "value", "/w==", "more", 1L))).isFalse();
+        assertThat(TaskValues.isBytes(Map.of("$bptd", "bytes", "value", 1L))).isFalse();
+        assertThat(TaskValues.isBytes("bytes")).isFalse();
+        assertThat(TaskValues.isBytes(null)).isFalse();
+    }
+
+    @Test
     void refusesEachScalarInAnotherForm() {
         assertRefused(() -> TaskValues.readLong(0.5), "a whole number", "of type Double");
         assertRefused(() -> TaskValues.readLong(9007199254740993.0), "a whole number",

@@ -27,7 +27,7 @@ The task API is the `brokoli-task` module, one exported package, `dev.brokoli.ta
 
 - **`@Task`**, which marks a `public static` method as a task. It takes only a name, which defaults to the method name split into title-case words (`dailyRollup` becomes `Daily Rollup`), as Python's `_resolve_name` does.
 - **`@Default("...")`**, which makes a task parameter optional with that value. The value is written as text and read as the parameter's type. A parameter without it is required.
-- **`Rows` and `Row`**, which carry rows whose schema the task does not declare. `Rows` is an unmodifiable `List<Row>` with `filter`, `map` and a `toRows()` collector, so stream code ends in `Rows`. `Row` is an immutable, ordered map of column to value, with typed getters (`getString`, `getLong`, `getDouble`, `getBoolean`) and `with`, which returns a changed copy.
+- **`Rows` and `Row`**, which carry rows whose schema the task does not declare. `Rows` is an unmodifiable `List<Row>` with `filter`, `map` and a `toRows()` collector, so stream code ends in `Rows`. `Row` is an immutable, ordered map of column to value, with typed getters (`getString`, `getLong`, `getDouble`, `getDecimal`, `getBytes`, `getBoolean`) and `with`, which returns a changed copy.
 - **`RowValueException`**, thrown by the getters when a column is missing, null or of another type, and by `Row.of` and `with` for a value the harness cannot write. It names the column, and the path inside it for a nested value (`attrs.size`, `tags[2]`). It never includes the value, because rows are customer data.
 
 Typed rows are a `List` of a Java record. The record's components declare the row schema, the same way Python's dataclass and `TypedDict` do.
@@ -90,3 +90,14 @@ The annotation processor (next PR, in its own `brokoli-task-processor` module) d
 ## Update (2026-11-10)
 
 `Row.getDecimal` is in. It reads a tagged decimal, `{"$bptd": "decimal", "value": "12.50"}`, exactly and with its scale. It reads a `Long` or `Integer` exactly, and a `Double` or `Float` through its decimal text, so `12.50` sent as a plain JSON number comes back as `12.5`. Anything else is refused, naming the column. The generated entry method that calls a task is [JVM-ADR-003](./003-generated-entry-method.md).
+
+## Update (2026-12-26)
+
+`Row.getBytes` is in, and `Row.of` and `with` take a `byte[]`. Since Tnsor-Labs/brokoli#1266, a cell of a binary column reaches a task as `{"$bptd": "bytes", "value": "<base64>"}`, declared or not, and core reads the same object in a returned row as bytes (ADR-032 section 4). The Python and Node harnesses hand it over as `bytes` and as a `Uint8Array`; the JVM harness leaves it as the object, so `Row` reads and writes it.
+
+- **The row holds the object, not the array.** Rows with the same bytes are equal, which two arrays are not, and neither the array given to a row nor the one `getBytes` returns can change it. The cost is one base64 pass for each read and each write.
+- **Only the exact object is bytes.** An object with a third key is an ordinary value in core, so `getBytes` refuses it. `getDecimal` is not as strict, because core does not look for a decimal in an undeclared row.
+- **Only as the value of a column.** A `byte[]` inside a list or a map is refused, naming its path. Core would store it as an object and not as bytes.
+- **Every other getter that finds bytes says so** and names `getBytes`, because a task written for an older server reads such a column with `getString`.
+
+This needs a core newer than v0.33.0. An older one sends the column as text that has lost some of the bytes, which `getBytes` refuses.

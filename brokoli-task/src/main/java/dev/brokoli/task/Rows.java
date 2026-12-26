@@ -79,7 +79,7 @@ public final class Rows extends AbstractList<Row> implements RandomAccess {
      * @param maps the rows as maps, in order
      * @return the rows
      * @throws NullPointerException if {@code maps}, one of its maps, or a column name is null
-     * @throws RowValueException if a map holds a value that is not a JSON value
+     * @throws RowValueException if a map holds a value that {@link Row#of(Map)} refuses
      */
     public static Rows fromMaps(List<? extends Map<String, ?>> maps) {
         Objects.requireNonNull(maps, "maps");

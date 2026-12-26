@@ -42,6 +42,7 @@ public final class TaskValues {
     private static final String TIMESTAMP = "timestamp";
     private static final String DURATION = "duration";
     private static final String BYTES = "bytes";
+    private static final int TAG_AND_VALUE = 2;
 
     private static final String MISSING = "missing";
     private static final String NULL = "null";
@@ -458,6 +459,17 @@ public final class TaskValues {
         } catch (ArithmeticException | NumberFormatException beyondRange) {
             throw new TaskValueException("", DURATION_VALUE, "seconds " + seconds + ", beyond the range of Duration");
         }
+    }
+
+    /**
+     * Whether a column of a row holds bytes: tagged {@code bytes} and nothing beside them. A map
+     * with another key is an ordinary value.
+     *
+     * @param value the decoded value
+     * @return {@code true} if core reads the value as bytes
+     */
+    public static boolean isBytes(Object value) {
+        return tagged(value, BYTES, VALUE) != null && ((Map<?, ?>) value).size() == TAG_AND_VALUE;
     }
 
     /**
