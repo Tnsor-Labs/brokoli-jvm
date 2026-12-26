@@ -28,7 +28,8 @@ import java.util.Optional;
  *        whose values may also be {@code null}
  * @param connId the connection whose base URL and credentials the request uses, if set
  * @param records the dot path to the list of records in the body, such as {@code "data.items"}, if set
- * @param sourceType the fetcher the server reads the endpoint with, {@code "rest"} on the server unless set
+ * @param sourceType the fetcher the server reads the endpoint with, {@code "rest"} on the server unless set; the
+ *        server refuses a name it has no fetcher for
  * @param schema the columns of the records, if declared
  * @param pagination how the node reads the endpoint page by page, if set
  * @param map the collection the node runs once per item of, if set
@@ -165,7 +166,9 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
     }
 
     /**
-     * These options with the fetcher the server reads the endpoint with.
+     * These options with the fetcher the server reads the endpoint with. Any name is written, since only the server
+     * knows its fetchers. It refuses a name it has none for when the pipeline is saved, and the error lists the names
+     * it takes. A server 0.34.1 takes only {@code "rest"}.
      *
      * @param sourceType the fetcher's name, such as {@code "rest"}
      * @return the new options

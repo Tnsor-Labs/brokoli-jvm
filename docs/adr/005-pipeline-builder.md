@@ -60,6 +60,7 @@ The research behind the API also covered AWS CDK and Pulumi Java, which type eac
 - Node ids follow the JDK's Unicode tables, so a letter added in a Unicode version the JDK does not have yet is dropped from an id where Python keeps it.
 - A time zone is checked against the JDK's time zone data, and core checks it against Go's, so a zone added to one before the other is refused by the builder or by the server.
 - A condition's expression is only checked for being blank, as in the Python SDK. Core refuses an expression outside its condition language when it validates the pipeline (`IsConditionExpressionSupported` in `models/pipeline.go`), and that language is in no contract file the builder could copy, so a misspelled expression is found on deploy. This is raised in the PR for core.
+- A `source_api`'s `source_type` is written as given, as in both SDKs, so a misspelled one is found on deploy. Core refuses a name it has no fetcher for when it validates the pipeline, and its error lists the names it takes (`checkNode` in `engine/validate_node.go`). Which fetchers there are is up to the server: core keeps them in a registry (`pkg/fetchers/fetcher.go`) and publishes the list neither in `docs/schema/` nor in `/api/capabilities`.
 - A wait's duration has two setters, a `Duration` and a Go duration string. `Duration.ofHours(4)` is written as `"14400s"`, as the Python SDK writes `timedelta(hours=4)`, so a pipeline that should match Python's `"4h"` gives the string.
 - A wait takes an offset whatever its condition, though core reads it only for `interval_elapsed`, because the `wait_contract` fixture writes one on a `file_exists` wait. The fixture's choice is raised in the PR.
 - A contract is checked only for its four top-level keys; core decodes the rest when the pipeline is saved.
@@ -101,6 +102,7 @@ The research behind the API also covered AWS CDK and Pulumi Java, which type eac
 - **A record per kind,** behind a sealed interface. Code could switch over a type's kind, but it would add six public types for a value the builder only writes.
 - **Routing checked when the IR is written,** as the Python SDK's `to_json` checks it. The error would come from `toJson()`, `render()` or `digest()`, away from the line that drew the edge.
 - **A condition's expression checked against core's patterns,** copied by hand. With no contract file and no drift check, an expression a newer core accepts would be refused.
+- **A `source_type` checked against core's fetchers,** copied by hand. Core has only `rest` at v0.34.1, and a fetcher a newer core adds would be refused until the builder is updated. The Python fixture `io_options` writes `graphql`, so the builder could no longer render it as both SDKs do.
 - **A union of one input or more,** as the Python SDK takes it. Core refuses a union of one input unless it is an expansion's collection, which this builder cannot make.
 - **A wait's durations as Go strings only,** as both SDKs also take them. Every other time in the builder is a `java.time` value.
 - **A wait's durations as a `Duration` only.** `wait_contract`'s `"4h"` could not be written, since Python writes a number of seconds as `"14400s"`.
