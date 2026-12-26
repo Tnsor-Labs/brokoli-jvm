@@ -1,4 +1,6 @@
 import dev.brokoli.pipeline.Pipeline
+import dev.brokoli.pipeline.SinkDb
+import dev.brokoli.pipeline.SourceDb
 import dev.brokoli.pipeline.SourceFile
 import dev.brokoli.pipeline.TaskProject
 import groovy.json.JsonOutput
@@ -44,16 +46,9 @@ readings.deleteOnExit()
 readings.text = JsonOutput.toJson([[sensor: 'north', count: 3], [sensor: 'east', count: 0],
         [sensor: 'south', count: 5]])
 
-def built = Pipeline.builder("JVM SDK end to end ${UUID.randomUUID()}")
-        .project(TaskProject.of(classes.toPath(), [taskJars[0].toPath()]))
-        .build()
-def taskClass = tasks.loadClass('com.example.readings.Readings')
-def counted = built.sourceFile('Read readings', SourceFile.options().path(readings.absolutePath).format('json'))
-        .then(built.task(taskClass, 'counted'))
-def scale = counted.then(built.task(taskClass, 'scale'))
-
-assert built.taskBundles()*.method() == ['counted', 'scale']
-built.taskBundles().each { bundle ->
+def project = TaskProject.of(classes.toPath(), [taskJars[0].toPath()])
+def pipelineNamed = { String name -> Pipeline.builder("${name} ${UUID.randomUUID()}").project(project).build() }
+def upload = { bundle ->
     def pluginArchive = new File(basedir, "target/run-on-core-1.0-${bundle.method()}.tar.gz").bytes
     def pluginDigest = 'sha256:' + MessageDigest.getInstance('SHA-256').digest(pluginArchive).encodeHex()
     def archive = new ByteArrayOutputStream()
@@ -63,25 +58,59 @@ built.taskBundles().each { bundle ->
             HttpRequest.BodyPublishers.ofByteArray(archive.toByteArray()), 'application/octet-stream')
     assert stored.digest == digest
 }
-
-def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(built.toJson()), 'application/json')
-
-def run = post("/api/pipelines/${pipeline.id}/run", [parameters: [factor: 3]])
 def finished = ['success', 'failed', 'cancelled']
 def waitSeconds = 120
-def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
-def detail = get("/api/runs/${run.id}")
-while (!(detail.status in finished) && System.nanoTime() < deadline) {
-    sleep 500
-    detail = get("/api/runs/${run.id}")
+def runToSuccess = { Pipeline built, Map parameters ->
+    built.taskBundles().each(upload)
+    def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(built.toJson()),
+            'application/json')
+    def run = post("/api/pipelines/${pipeline.id}/run", [parameters: parameters])
+    def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
+    def detail = get("/api/runs/${run.id}")
+    while (!(detail.status in finished) && System.nanoTime() < deadline) {
+        sleep 500
+        detail = get("/api/runs/${run.id}")
+    }
+    assert detail.status in finished : "run ${run.id} did not finish within ${waitSeconds} s, its last status was ${detail.status}"
+    assert detail.status == 'success' : "run ${run.id} ended ${detail.status}: ${detail.error}"
+    detail
 }
-assert detail.status in finished : "run ${run.id} did not finish within ${waitSeconds} s, its last status was ${detail.status}"
-assert detail.status == 'success' : "run ${run.id} ended ${detail.status}: ${detail.error}"
-assert detail.parameters == [factor: 3]
+def rowsOf = { run, node -> get("/api/runs/${run.id}/nodes/${node.nodeId()}/preview").rows }
 
-def untyped = get("/api/runs/${run.id}/nodes/${counted.nodeId()}/preview")
-assert untyped.rows == [[sensor: 'north', count: 3], [sensor: 'south', count: 5]]
-def result = get("/api/runs/${run.id}/nodes/${scale.nodeId()}/preview")
-assert result.rows == [[sensor: 'north', count: 9, unit: 'kWh'], [sensor: 'south', count: 15, unit: 'kWh']]
+def scaling = pipelineNamed('JVM SDK end to end')
+def readingTasks = tasks.loadClass('com.example.readings.Readings')
+def counted = scaling.sourceFile('Read readings', SourceFile.options().path(readings.absolutePath).format('json'))
+        .then(scaling.task(readingTasks, 'counted'))
+def scale = counted.then(scaling.task(readingTasks, 'scale'))
+assert scaling.taskBundles()*.method() == ['counted', 'scale']
+
+def scaled = runToSuccess(scaling, [factor: 3])
+assert scaled.parameters == [factor: 3]
+assert rowsOf(scaled, counted) == [[sensor: 'north', count: 3], [sensor: 'south', count: 5]]
+assert rowsOf(scaled, scale) == [[sensor: 'north', count: 9, unit: 'kWh'], [sensor: 'south', count: 15, unit: 'kWh']]
+
+def database = File.createTempFile('photos', '.db')
+database.deleteOnExit()
+def everyByte = 0..255
+def hex = { bytes -> bytes.collect { String.format('%02X', it) }.join() }
+
+def photos = pipelineNamed('JVM SDK binary column')
+def photoTasks = tasks.loadClass('com.example.readings.Photos')
+photos.sourceDb('Read photos', SourceDb.options().uri(database.absolutePath).query("""
+        CREATE TABLE taken (sensor TEXT, photo BLOB);
+        CREATE TABLE stored (sensor TEXT, photo BLOB);
+        INSERT INTO taken VALUES ('north', x'${hex(everyByte)}');
+        SELECT sensor, photo FROM taken"""))
+        .then(photos.task(photoTasks, 'reversed'))
+        .then(photos.task(photoTasks, 'doubled'))
+        .then(photos.sinkDb('Store photos', SinkDb.options().uri(database.absolutePath).table('stored')))
+assert photos.taskBundles()*.method() == ['reversed', 'doubled']
+runToSuccess(photos, [:])
+
+def check = pipelineNamed('JVM SDK stored bytes')
+def stored = check.sourceDb('Read stored photos', SourceDb.options().uri(database.absolutePath)
+        .query('SELECT sensor, typeof(photo) AS type, hex(photo) AS photo FROM stored'))
+def reversedTwice = hex(everyByte.reverse()) * 2
+assert rowsOf(runToSuccess(check, [:]), stored) == [[sensor: 'north', type: 'blob', photo: reversedTwice]]
 
 true
