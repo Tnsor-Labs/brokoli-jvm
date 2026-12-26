@@ -100,4 +100,4 @@ The annotation processor (next PR, in its own `brokoli-task-processor` module) d
 - **Only as the value of a column.** A `byte[]` inside a list or a map is refused, naming its path. Core would store it as an object and not as bytes.
 - **Every other getter that finds bytes says so** and names `getBytes`, because a task written for an older server reads such a column with `getString`.
 
-This needs a core newer than v0.33.0. An older one sends the column as text that has lost some of the bytes, which `getBytes` refuses.
+This needs core v0.34.0 or newer. An older one sends the column as text that has lost some of the bytes, which `getBytes` refuses.

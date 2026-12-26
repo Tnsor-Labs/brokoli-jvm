@@ -26,7 +26,7 @@ import java.util.Objects;
  * {@code {"$bptd": "bytes", "value": "<base64>"}}, and goes back in the same form. The row holds
  * that map: {@link #getBytes(String)} reads it, and a {@code byte[]} given to the row becomes one.
  * It has to be the value of a column, because a server does not look for bytes inside a list or a
- * map. A server up to 0.33.0 does not know this form: it sends such a column as text that has lost
+ * map. This needs a server 0.34.0 or newer: an older one sends such a column as text that has lost
  * some of the bytes, and stores what a task returns as a map.
  *
  * <p>A row cannot be changed: {@link #with(String, Object)} returns a changed copy. A

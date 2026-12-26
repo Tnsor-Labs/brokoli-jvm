@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 env:
-  CORE_VERSION: v0.22.1
-  CORE_SHA256: 73f6bead8c1773b7c02b95625131930ad38952753008b84800fa4fac52f4ceda
+  CORE_VERSION: v0.34.1
+  CORE_SHA256: c70d0ee1bd1bd77a6a026cd925fd824ba9726a4f0ac66a0b4a7d48d870ca66f8
 
 jobs:
   verify:
