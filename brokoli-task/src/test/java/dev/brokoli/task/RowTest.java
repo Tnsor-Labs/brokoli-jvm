@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +57,115 @@ class RowTest {
                         + "a tagged decimal");
         assertThatThrownBy(() -> row.getDecimal("missing"))
                 .hasMessage("column 'missing' is missing, expected a decimal: a number or a tagged decimal");
+    }
+
+    @Test
+    void readsAndWritesEveryByteValueNoBytesAndNull() {
+        byte[] everyByte = everyByte();
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("photo", taggedBytes(everyByte));
+        values.put("empty", taggedBytes(new byte[0]));
+        values.put("none", null);
+        Row row = Row.of(values);
+
+        assertThat(row.getBytes("photo")).isEqualTo(everyByte);
+        assertThat(row.getBytes("empty")).isEmpty();
+        assertThat(row.isNull("none")).isTrue();
+
+        byte[] changed = reversed(row.getBytes("photo"));
+        Map<String, Object> written = row.with("photo", changed).with("empty", new byte[0]).with("none", null).toMap();
+
+        values.put("photo", taggedBytes(changed));
+        assertThat(written).isEqualTo(values);
+        assertThat(Row.of(written).getBytes("photo")).isEqualTo(changed);
+    }
+
+    @Test
+    void ofTakesAByteArrayAsWithDoes() {
+        Row row = Row.of(Map.of("photo", everyByte()));
+
+        assertThat(row.getBytes("photo")).isEqualTo(everyByte());
+        assertThat(row).isEqualTo(Row.of(Map.of("photo", "x")).with("photo", everyByte()));
+    }
+
+    @Test
+    void rowsWithTheSameBytesAreEqual() {
+        Row read = Row.of(Map.of("photo", taggedBytes(everyByte())));
+        Row written = Row.of(Map.of("photo", "x")).with("photo", everyByte());
+
+        assertThat(written).isEqualTo(read).hasSameHashCodeAs(read);
+        assertThat(written.with("photo", reversed(everyByte()))).isNotEqualTo(read);
+    }
+
+    @Test
+    void aChangeToAnArrayGivenOrReturnedDoesNotChangeTheRow() {
+        byte[] given = everyByte();
+        Row row = Row.of(Map.of("photo", "x")).with("photo", given);
+
+        Arrays.fill(given, (byte) 7);
+        Arrays.fill(row.getBytes("photo"), (byte) 7);
+
+        assertThat(row.getBytes("photo")).isEqualTo(everyByte());
+    }
+
+    @Test
+    void theMapThatHoldsTheBytesOfAnArrayCannotBeModified() {
+        Row row = Row.of(Map.of("photo", everyByte()));
+
+        assertThatThrownBy(() -> ((Map<?, ?>) row.get("photo")).clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void getBytesRefusesAColumnThatHoldsNoBytes() {
+        Map<String, Object> values = new HashMap<>();
+        values.put("none", null);
+        values.put("text", "iVBORw==");
+        values.put("attrs", Map.of("size", 3L));
+        values.put("price", Map.of("$bptd", "decimal", "value", "12.50"));
+        values.put("more", Map.of("$bptd", "bytes", "value", "/w==", "more", 1L));
+        values.put("broken", Map.of("$bptd", "bytes", "value", "not base64!"));
+        Row row = Row.of(values);
+
+        assertThatThrownBy(() -> row.getBytes("missing"))
+                .isInstanceOf(RowValueException.class)
+                .hasMessage("column 'missing' is missing, expected bytes");
+        assertThatThrownBy(() -> row.getBytes("none")).hasMessage("column 'none' is null, expected bytes");
+        assertThatThrownBy(() -> row.getBytes("text")).hasMessage("column 'text' is of type String, expected bytes");
+        for (String map : List.of("attrs", "price", "more")) {
+            assertThatThrownBy(() -> row.getBytes(map))
+                    .hasMessage("column '" + map + "' is a map that is not tagged bytes, expected bytes");
+        }
+        assertThatThrownBy(() -> row.getBytes("broken"))
+                .isInstanceOf(RowValueException.class)
+                .hasMessage("column 'broken' is tagged bytes that are not valid base64, expected bytes");
+    }
+
+    @Test
+    void theOtherGettersSayThatAColumnHoldsBytesAndNameGetBytes() {
+        Row row = Row.of(Map.of("photo", everyByte()));
+
+        assertThatThrownBy(() -> row.getString("photo"))
+                .isInstanceOf(RowValueException.class)
+                .hasMessage("column 'photo' is bytes, which getBytes reads, expected a string");
+        assertThatThrownBy(() -> row.getLong("photo"))
+                .hasMessage("column 'photo' is bytes, which getBytes reads, expected a whole number");
+        assertThatThrownBy(() -> row.getDecimal("photo"))
+                .hasMessage("column 'photo' is bytes, which getBytes reads, expected a decimal: a number or a tagged "
+                        + "decimal");
+    }
+
+    @Test
+    void namesAByteArrayAsAColumnsValueOnlyAndRefusesOneInsideAValue() {
+        assertThatThrownBy(() -> Row.of(Map.of("attrs", Map.of("photo", everyByte()))))
+                .isInstanceOf(RowValueException.class)
+                .hasMessageStartingWith("column 'attrs.photo' is of type byte[], expected a JSON value")
+                .hasMessageEndingWith("Iterable or Map)");
+        assertThatThrownBy(() -> Row.of(Map.of("photos", List.of(everyByte()))))
+                .hasMessageStartingWith("column 'photos[0]' is of type byte[], expected a JSON value");
+        assertThatThrownBy(() -> Row.of(Map.of("codes", new int[] {1})))
+                .hasMessageStartingWith("column 'codes' is of type int[], expected a JSON value")
+                .hasMessageEndingWith("Iterable or Map) or a byte[]");
     }
 
     @Test
@@ -313,6 +424,26 @@ class RowTest {
         assertThatThrownBy(() -> Row.of(values))
                 .isInstanceOf(RowValueException.class)
                 .hasMessageStartingWith(messageStart + ", expected a JSON value");
+    }
+
+    private static byte[] everyByte() {
+        byte[] bytes = new byte[256];
+        for (int value = 0; value < bytes.length; value++) {
+            bytes[value] = (byte) value;
+        }
+        return bytes;
+    }
+
+    private static byte[] reversed(byte[] bytes) {
+        byte[] reversed = new byte[bytes.length];
+        for (int position = 0; position < bytes.length; position++) {
+            reversed[position] = bytes[bytes.length - 1 - position];
+        }
+        return reversed;
+    }
+
+    private static Map<String, Object> taggedBytes(byte[] bytes) {
+        return Map.of("$bptd", "bytes", "value", Base64.getEncoder().encodeToString(bytes));
     }
 
     private static Row nullable(String column, Object value) {

@@ -220,6 +220,14 @@ Every entry names its owner.
 
 ### Added
 
+- **Bytes in a `Row`** -- @DarzVadckawy. `getBytes` reads a column that
+  holds bytes, such as a PostgreSQL `bytea`, and `Row.of` and `with` take a
+  `byte[]` as the value of a column. Until now a task had to take apart
+  the object the server sends for such a value. The other getters say that
+  the column has bytes and name `getBytes`. It needs a server newer than
+  v0.33.0: an older one sends such a column as text and loses some of the
+  bytes.
+
 - **Dependencies, default parameters, a pipeline that is not enabled, and
   nodes of a plugin** -- @DarzVadckawy. `dependsOn` also takes a
   `Pipeline` and a `Dependency`: `Dependency.gate("rates")` holds the
