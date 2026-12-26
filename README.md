@@ -44,7 +44,7 @@ public final class Scores {
 }
 ```
 
-Take and return `Rows` to leave the row schema undeclared, or a `List` of a record to declare it. A binary column is a `byte[]` component in a record, and `getBytes` reads it from a `Row`; both need a server newer than v0.33.0. Every other parameter becomes a pipeline parameter, required unless it has `@Default`, and an annotation named `Nullable` (JSpecify's, for example) makes a value nullable. Since JDK 23, javac runs no annotation processor it finds on the classpath, so name the processor in the build:
+Take and return `Rows` to leave the row schema undeclared, or a `List` of a record to declare it. A binary column is a `byte[]` component in a record, and `getBytes` reads it from a `Row`; both need a server v0.34.0 or newer. Every other parameter becomes a pipeline parameter, required unless it has `@Default`, and an annotation named `Nullable` (JSpecify's, for example) makes a value nullable. Since JDK 23, javac runs no annotation processor it finds on the classpath, so name the processor in the build:
 
 ```xml
 <plugin>
