@@ -225,6 +225,11 @@ Every entry names its owner.
   `contract_gate` or a `condition` is still refused, when the group is
   added.
 
+- **The Javadoc of a `sourceApi`'s `sourceType`** -- @DarzVadckawy. It did
+  not say that the server refuses a name it has no fetcher for, nor that
+  core v0.34.1 has only `rest`. It does now. The builder still writes any
+  name, as both other SDKs do, and JVM-ADR-005 says why.
+
 ### Changed
 
 - **`python-reference/` is now checked against brokoli-sdk 0.14.0 and
