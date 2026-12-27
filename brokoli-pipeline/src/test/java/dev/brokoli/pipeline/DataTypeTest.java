@@ -47,6 +47,16 @@ class DataTypeTest {
                 RecordField.of("zip", DataType.string()).optional()), """
                 {"kind":"record","fields":[{"name":"city","type":{"kind":"string"},"required":true},\
                 {"name":"zip","type":{"kind":"string"},"required":false}],"additional_fields":false}""");
+        written.put(DataType.openRecord(RecordField.of("city", DataType.string())), """
+                {"kind":"record","fields":[{"name":"city","type":{"kind":"string"},"required":true}],\
+                "additional_fields":true}""");
+        written.put(DataType.decimal(18, 2).description("With tax"), """
+                {"kind":"decimal","precision":18,"scale":2,"description":"With tax"}""");
+        written.put(DataType.record(RecordField.of("city", DataType.string().description("Its name"))
+                .description("Where it is"), RecordField.of("zip", DataType.string()).description("").optional()), """
+                {"kind":"record","fields":[{"name":"city","type":{"kind":"string","description":"Its name"},\
+                "required":true,"description":"Where it is"},{"name":"zip","type":{"kind":"string"},\
+                "required":false,"description":""}],"additional_fields":false}""");
 
         written.forEach((type, descriptor) -> {
             assertThat(type.toString()).isEqualTo(descriptor);
@@ -69,6 +79,43 @@ class DataTypeTest {
                 {"kind":"string"}""");
         assertThat(nullable).isEqualTo(DataType.string().nullable()).isNotEqualTo(text);
         assertThat(nullable).hasSameHashCodeAs(DataType.string().nullable());
+    }
+
+    @Test
+    void writesTheLastDescriptionOnACopyAndLeavesTheTypeItCameFromAsItWas() {
+        DataType text = DataType.string();
+
+        DataType described = text.description("First").nullable().description("Last");
+
+        assertThat(described.toString()).isEqualTo("""
+                {"kind":"string","description":"Last","nullable":true}""");
+        assertThat(text.toString()).isEqualTo("""
+                {"kind":"string"}""");
+        assertThat(described).isEqualTo(DataType.string().nullable().description("Last")).isNotEqualTo(text.nullable());
+        assertThat(DataType.string().description("").toString()).isEqualTo("""
+                {"kind":"string","description":""}""");
+    }
+
+    @Test
+    void givesAFieldADescriptionAndLeavesTheFieldItCameFromAsItWas() {
+        RecordField city = RecordField.of("city", DataType.string());
+
+        assertThat(city.description("Where it is").description()).hasValue("Where it is");
+        assertThat(city.optional().description("Where it is")).isEqualTo(city.description("Where it is").optional());
+        assertThat(city.description()).isEmpty();
+    }
+
+    @Test
+    void refusesANullDescription() {
+        assertThatThrownBy(() -> DataType.string().description(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("description");
+        assertThatThrownBy(() -> RecordField.of("city", DataType.string()).description(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("description");
+        assertThatThrownBy(() -> new RecordField("city", DataType.string(), true, null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("description");
     }
 
     @Test
@@ -100,6 +147,10 @@ class DataTypeTest {
     @Test
     void refusesARecordWithTwoFieldsOfTheSameNameOrAFieldWithNoName() {
         assertThatThrownBy(() -> DataType.record(RecordField.of("city", DataType.string()),
+                RecordField.of("city", DataType.int64())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("the record has two fields named city");
+        assertThatThrownBy(() -> DataType.openRecord(RecordField.of("city", DataType.string()),
                 RecordField.of("city", DataType.int64())))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("the record has two fields named city");

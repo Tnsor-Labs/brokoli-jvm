@@ -266,6 +266,13 @@ Every entry names its owner.
   `offset` or `numbered`. With those others it needs a server v0.34.2 or
   newer: an older one takes the pipeline, and then every run fails.
 
+- **Descriptions and open records in a dataset schema** -- @DarzVadckawy.
+  `DataType.description` and `RecordField.description` write a text that
+  says what a column or a field is, and `DataType.openRecord` writes a
+  record that may have fields it does not declare. Both other SDKs could
+  write them already. `python-reference/local/` has a pipeline with all
+  three, and the builder renders it byte for byte as the Python SDK does.
+
 - **Bytes in a `Row`** -- @DarzVadckawy. `getBytes` reads a column that
   holds bytes, such as a PostgreSQL `bytea`, and `Row.of` and `with` take a
   `byte[]` as the value of a column. Until now a task had to take apart
