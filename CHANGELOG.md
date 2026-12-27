@@ -11,6 +11,12 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The encoding of the builder's version file** -- @DarzVadckawy. The
+  build copied `brokoli-pipeline.properties` as UTF-8, while Java reads it
+  as ISO-8859-1, and said so on every run. It now copies the file in the
+  encoding it is read in. The file has only ASCII characters, so the jar
+  does not change.
+
 - **A group that starts with a condition** -- @DarzVadckawy. `when` and
   `otherwise` refused a `conditionNode` with no edge into it, also as the
   first node of a group, whose input is the item. The server runs such a
