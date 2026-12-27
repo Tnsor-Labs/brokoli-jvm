@@ -154,7 +154,16 @@ p.sinkApi("Push", shaped, SinkApi.options().url("/ingest").connId("sink_api").ba
 p.notify("Alert", shaped, Notify.slack("https://hooks.slack.com/services/T0/B0/x").channel("#data-alerts"));
 ```
 
-A script's language and a message's type are enums too, and each comes with the options it takes: only `Code.python` takes a Python interpreter, only `Code.typescript` a Node executable, and only `Notify.slack` a channel. A `sourceApi` reads a dataset; the scalar and artifact responses come later (#46). A `sinkApi` sends each batch of rows as the body, or in the `body` given, in place of each value `"{{rows}}"`; the server refuses a body with no such value, and so does the builder.
+A script's language and a message's type are enums too, and each comes with the options it takes: only `Code.python` takes a Python interpreter, only `Code.typescript` a Node executable, and only `Notify.slack` a channel. A `sinkApi` sends each batch of rows as the body, or in the `body` given, in place of each value `"{{rows}}"`; the server refuses a body with no such value, and so does the builder.
+
+A `sourceApi` can also read one value from the body, such as a count, or store the body as a file:
+
+```java
+NodeRef total = p.sourceApi("Total", SourceApi.scalar("meta.total").url("https://api.example.com/items"));
+NodeRef logo = p.sourceApi("Logo", SourceApi.artifact().url("https://example.com/logo.png"));
+```
+
+A scalar gives one row with the column `value`; `SourceApi.scalar()` without a path takes the whole body. An artifact gives one row that says where the file is, in the columns `uri`, `media_type`, `size_bytes` and `checksum`. Neither takes a records path, a pagination, a schema or an execution profile, and only a scalar can run once per item.
 
 A `sourceApi`, `sourceDb` or `sourceFile` declares the columns of the rows it reads with `schema`. A join of two nodes that declare one writes the schema of its output, as the Python SDK derives it:
 

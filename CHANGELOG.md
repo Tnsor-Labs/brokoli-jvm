@@ -273,6 +273,14 @@ Every entry names its owner.
   write them already. `python-reference/local/` has a pipeline with all
   three, and the builder renders it byte for byte as the Python SDK does.
 
+- **A `sourceApi` that reads one value or a file** -- @DarzVadckawy.
+  `SourceApi.scalar("meta.total")` starts the options of a `source_api`
+  that reads one value from the body, or the whole body without a path,
+  and `SourceApi.artifact()` those of one that stores the body as a file.
+  Both other SDKs have them as a `response` option. Here each is a type of
+  its own, so a records path, a pagination, a schema or a profile, which
+  only a dataset can have, does not compile.
+
 - **Bytes in a `Row`** -- @DarzVadckawy. `getBytes` reads a column that
   holds bytes, such as a PostgreSQL `bytea`, and `Row.of` and `with` take a
   `byte[]` as the value of a column. Until now a task had to take apart
@@ -501,8 +509,7 @@ Every entry names its owner.
   a message's type are enums. `Code.python` and `Code.typescript` start a
   script with the runtime option its language takes, `Notify.slack` is the
   only type that takes a channel, and `basicAuth` sets a user with its
-  password. A `sourceApi` reads a dataset only, and a `sinkApi` writes no
-  body, which core does not read.
+  password. A `sinkApi` writes no body, which core does not read.
 - **Database, join and quality check nodes** -- @DarzVadckawy. `sourceDb`
   reads the rows a query returns, `join` joins two inputs on a key column of
   each, `qualityCheck` checks its input against rules given as maps, and

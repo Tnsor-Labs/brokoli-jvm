@@ -17,7 +17,8 @@ import java.util.Optional;
  * }</pre>
  *
  * <p>The node writes {@code "response": "dataset"}: the body is, or holds at {@link #records()}, the list of
- * records. Without a records path, the server finds the records in the body itself.
+ * records. Without a records path, the server finds the records in the body itself. To read one value from the body
+ * start from {@link #scalar(String)}, and to store the body as a file from {@link #artifact()}.
  *
  * @param url the URL the request goes to, empty unless set; the server refuses a {@code source_api} without one
  * @param method the request's HTTP method, {@code "GET"} unless set
@@ -40,7 +41,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
         Optional<Object> body, Optional<String> connId, Optional<String> records, Optional<String> sourceType,
         Optional<DatasetSchema> schema, Optional<Pagination> pagination, Optional<ExecutionProfile> profile,
         Optional<NodeMap> map, NodeOptions node)
-        implements WithPool<SourceApi> {
+        implements ApiRequest, WithPool<SourceApi> {
 
     private static final String GET = "GET";
 
@@ -89,6 +90,39 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
         return new SourceApi("", GET, Map.of(), Map.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 NodeOptions.defaults());
+    }
+
+    /**
+     * The options of a node that reads one value from the body instead of a dataset, with the defaults of
+     * {@link #options()}.
+     *
+     * @param valuePath the dot path to the value, such as {@code "meta.total"}
+     * @return the options, such as {@code SourceApi.scalar("meta.total").url("https://api.example.com/items")}
+     * @throws NullPointerException if the path is {@code null}
+     */
+    public static SourceApiScalar scalar(String valuePath) {
+        return scalar(Optional.of(Objects.requireNonNull(valuePath, "valuePath")));
+    }
+
+    /**
+     * The options of a node that reads the whole body as one value, for an endpoint that returns only the value, such
+     * as {@code 42}, with the defaults of {@link #options()}.
+     *
+     * @return the options, such as {@code SourceApi.scalar().url("https://api.example.com/items/count")}
+     */
+    public static SourceApiScalar scalar() {
+        return scalar(Optional.empty());
+    }
+
+    /**
+     * The options of a node that stores the body as a file instead of reading a dataset, with the defaults of
+     * {@link #options()}.
+     *
+     * @return the options, such as {@code SourceApi.artifact().url("https://example.com/logo.png")}
+     */
+    public static SourceApiArtifact artifact() {
+        return new SourceApiArtifact("", GET, Map.of(), Map.of(), Optional.empty(), Optional.empty(),
+                Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -246,5 +280,10 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
     public SourceApi node(NodeOptions node) {
         return new SourceApi(url, method, headers, params, body, connId, records, sourceType, schema, pagination,
                 profile, map, node);
+    }
+
+    private static SourceApiScalar scalar(Optional<String> valuePath) {
+        return new SourceApiScalar(valuePath, "", GET, Map.of(), Map.of(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), NodeOptions.defaults());
     }
 }

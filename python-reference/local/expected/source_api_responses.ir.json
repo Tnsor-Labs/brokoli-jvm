@@ -1,0 +1,214 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "customers_1",
+      "to": "balance_1"
+    },
+    {
+      "from": "total_1",
+      "to": "values_1"
+    },
+    {
+      "from": "count_1",
+      "to": "values_1"
+    },
+    {
+      "from": "first_1",
+      "to": "values_1"
+    },
+    {
+      "from": "balance_1",
+      "to": "values_1"
+    },
+    {
+      "from": "logo_1",
+      "to": "files_1"
+    },
+    {
+      "from": "export",
+      "to": "files_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Responses",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "map": {
+          "key": "id",
+          "max_parallel": 2,
+          "over": "customers_1"
+        },
+        "method": "GET",
+        "response": "scalar",
+        "url": "https://api.example.com/customers/${item.id}",
+        "value_path": "balance"
+      },
+      "id": "balance_1",
+      "name": "Balance",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "method": "GET",
+        "response": "scalar",
+        "url": "https://api.example.com/items/count"
+      },
+      "id": "count_1",
+      "name": "Count",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/customers.csv"
+      },
+      "id": "customers_1",
+      "name": "Customers",
+      "type": "source_file"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "body": [
+          "a",
+          1
+        ],
+        "conn_id": "items_api",
+        "headers": {
+          "Accept": "application/zip"
+        },
+        "max_retries": 1,
+        "method": "POST",
+        "params": {
+          "format": "zip"
+        },
+        "pool": "api",
+        "response": "artifact",
+        "retry_backoff": "exponential",
+        "source_type": "rest",
+        "timeout": 300,
+        "url": "/items/export"
+      },
+      "id": "export",
+      "name": "Export",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "mode": "union"
+      },
+      "id": "files_1",
+      "name": "Files",
+      "type": "union"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "method": "GET",
+        "response": "scalar",
+        "url": "https://api.example.com/items",
+        "value_path": "0"
+      },
+      "id": "first_1",
+      "name": "First",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "method": "GET",
+        "response": "artifact",
+        "url": "https://example.com/logo.png"
+      },
+      "id": "logo_1",
+      "name": "Logo",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "body": {
+          "limit": 1,
+          "query": "{ items { total } }"
+        },
+        "conn_id": "items_api",
+        "headers": {
+          "Accept": "application/json",
+          "X-Api-Key": "${secret.items_key}"
+        },
+        "max_retries": 2,
+        "method": "POST",
+        "params": {
+          "status": "active"
+        },
+        "pool": "api",
+        "response": "scalar",
+        "retry_backoff": "fixed",
+        "retry_delay": 1500,
+        "source_type": "rest",
+        "timeout": 45,
+        "url": "/items/search",
+        "value_path": "meta.total"
+      },
+      "id": "total_1",
+      "name": "Total",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "mode": "union"
+      },
+      "id": "values_1",
+      "name": "Values",
+      "type": "union"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "responses",
+  "schedule": "",
+  "tags": []
+}
