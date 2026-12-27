@@ -91,7 +91,7 @@ assert rowsOf(scaled, scale) == [[sensor: 'north', count: 9, unit: 'kWh'], [sens
 
 def database = File.createTempFile('photos', '.db')
 database.deleteOnExit()
-def everyByte = 0..255
+def taken = [north: (0..255).toList(), east: 'abc'.bytes.toList(), south: []]
 def hex = { bytes -> bytes.collect { String.format('%02X', it) }.join() }
 
 def photos = pipelineNamed('JVM SDK binary column')
@@ -99,7 +99,7 @@ def photoTasks = tasks.loadClass('com.example.readings.Photos')
 photos.sourceDb('Read photos', SourceDb.options().uri(database.absolutePath).query("""
         CREATE TABLE taken (sensor TEXT, photo BLOB);
         CREATE TABLE stored (sensor TEXT, photo BLOB);
-        INSERT INTO taken VALUES ('north', x'${hex(everyByte)}');
+        INSERT INTO taken VALUES ${taken.collect { sensor, bytes -> "('${sensor}', x'${hex(bytes)}')" }.join(', ')};
         SELECT sensor, photo FROM taken"""))
         .then(photos.task(photoTasks, 'reversed'))
         .then(photos.task(photoTasks, 'doubled'))
@@ -109,8 +109,10 @@ runToSuccess(photos, [:])
 
 def check = pipelineNamed('JVM SDK stored bytes')
 def stored = check.sourceDb('Read stored photos', SourceDb.options().uri(database.absolutePath)
-        .query('SELECT sensor, typeof(photo) AS type, hex(photo) AS photo FROM stored'))
-def reversedTwice = hex(everyByte.reverse()) * 2
-assert rowsOf(runToSuccess(check, [:]), stored) == [[sensor: 'north', type: 'blob', photo: reversedTwice]]
+        .query('SELECT sensor, typeof(photo) AS type, hex(photo) AS photo FROM stored ORDER BY rowid'))
+def reversedTwice = taken.collect { sensor, bytes ->
+    [sensor: sensor, type: 'blob', photo: hex(bytes.reverse()) * 2]
+}
+assert rowsOf(runToSuccess(check, [:]), stored) == reversedTwice
 
 true
