@@ -88,9 +88,9 @@ public record ExecutionProfile(ProfileKind kind, PageExecution execution) {
 
     /**
      * A profile that fails the run when a setting would have no effect, where the server only logs a warning for
-     * the others: 1 request at a time and in a second, a checkpoint every 10 pages, and 2 retries. It needs an
-     * {@code offset} or a {@code numbered} pagination. With any other, or with none, the number of requests at once
-     * has no effect, so every run would fail.
+     * the others: 1 request at a time and in a second, a checkpoint every 10 pages, and 2 retries. It needs a
+     * pagination. Only an {@code offset} or a {@code numbered} one can run more than 1 request at once. The others
+     * need a server 0.34.2 or newer: an older one takes the pipeline, and then every run fails.
      *
      * @return the profile
      */

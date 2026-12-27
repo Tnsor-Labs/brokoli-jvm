@@ -9,6 +9,7 @@ with Pipeline("Profiles", pipeline_id="profiles") as p:
     safe_cursor = source_api("Safe cursor", url=URL, profile=public_api_safe(), pagination=cursor_pages("next", "after"))
     fast = source_api("Fast", url=URL, profile=high_throughput(requests_per_second=20), pagination=numbered_pages("page"))
     stepwise = source_api("Strict", url=URL, profile=strict(), pagination=offset_pages(page_size=100))
+    stepwise_cursor = source_api("Strict cursor", url=URL, profile=strict(), pagination=cursor_pages("next", "after"))
     safe_changed = source_api(
         "Safe changed",
         url=URL,
@@ -36,7 +37,7 @@ with Pipeline("Profiles", pipeline_id="profiles") as p:
         pagination=numbered_pages("page").with_execution(max_concurrency=2),
         timeout=10,
     )
-    union("All", safe, safe_cursor, fast, stepwise, safe_changed, fast_changed, strict_changed)
+    union("All", safe, safe_cursor, fast, stepwise, stepwise_cursor, safe_changed, fast_changed, strict_changed)
 
 print(render_ir(p.to_json()), end="")
 print("DIGEST " + ir_digest(p.to_json()))

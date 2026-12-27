@@ -238,19 +238,20 @@ Every entry names its owner.
   `python-reference/local/` now has such a group, whose branches meet in a
   `union`, and the builder renders it byte for byte as the Python SDK does.
 
-- **CI runs the end-to-end test and the benchmarks on core v0.34.1** --
+- **CI runs the end-to-end test and the benchmarks on core v0.34.2** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
   a task as text. Core sends bytes since v0.34.0, and the Javadoc and the
   README name that version. The end-to-end test now reads a SQLite `BLOB`
   with every byte value, passes it through a task over `Rows` and a task
   over records, and checks the bytes the server stores.
 
-- **`CORE_REF` is now core v0.34.1** -- @hc12r, @DarzVadckawy. The
+- **`CORE_REF` is now core v0.34.2** -- @hc12r, @DarzVadckawy. The
   vendored IR 2.3 schema gains `when_paused` on a dependency rule. The
   refusal cases now cover a node with too many inputs in a group, which
   core refuses since v0.33.0. A `call` or a `wait` in a group and the
   transform of a plugin work since that version too, and the Javadoc and
-  the README say so.
+  the README say so. Core v0.34.2 writes to Oracle, which the README said
+  it does not.
 
 ### Added
 
@@ -259,9 +260,10 @@ Every entry names its owner.
   `highThroughput(20)` or `strict()`, the three both other SDKs have, and
   writes the same values: the timeout, the retries, how many requests run
   at once and in a second, and the checkpoints. A value set on the node or
-  on the pagination wins. `strict()` is refused without an `offset` or a
-  `numbered` pagination: the server saves such a pipeline, and then every
-  run fails.
+  on the pagination wins. `strict()` is refused without a pagination, and
+  when it runs more than one request at once with a pagination that is not
+  `offset` or `numbered`. With those others it needs a server v0.34.2 or
+  newer: an older one takes the pipeline, and then every run fails.
 
 - **Bytes in a `Row`** -- @DarzVadckawy. `getBytes` reads a column that
   holds bytes, such as a PostgreSQL `bytea`, and `Row.of` and `with` take a

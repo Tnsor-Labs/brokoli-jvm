@@ -881,7 +881,7 @@ final class CoreRefusals {
         SourceApi strict = SourceApi.options().url(API).profile(ExecutionProfile.strict());
         ExecutionProfile safe = ExecutionProfile.publicApiSafe();
         return Stream.of(
-                new RefusalCase("a strict profile with no pagination", FETCH,
+                changed("a strict profile with no pagination",
                         () -> fetched(strict.pagination(Pagination.offset(100))),
                         ir -> config(ir, "fetch_1").remove("pagination"),
                         () -> fetched(strict)),
@@ -894,12 +894,12 @@ final class CoreRefusals {
     }
 
     private static RefusalCase strictWith(String strategy, Pagination pagination) {
-        SourceApi strict = SourceApi.options().url(API).profile(ExecutionProfile.strict());
-        return new RefusalCase("a strict profile with a " + strategy + " pagination", FETCH,
-                () -> fetched(strict.pagination(Pagination.offset(100))),
-                ir -> config(ir, "fetch_1").set("pagination",
-                        written(SourceApi.options().url(API).pagination(pagination)).path("pagination")),
-                () -> fetched(strict.pagination(pagination)));
+        SourceApi paged = SourceApi.options().url(API).pagination(pagination);
+        ExecutionProfile strict = ExecutionProfile.strict();
+        return new RefusalCase("a strict profile with a " + strategy + " pagination and 2 requests at once", FETCH,
+                () -> fetched(paged.profile(strict)),
+                ir -> ((ObjectNode) config(ir, "fetch_1").path("execution")).put("max_concurrency", 2),
+                () -> fetched(paged.profile(strict.maxConcurrency(2))));
     }
 
     private static ObjectNode written(SourceApi options) {

@@ -642,6 +642,8 @@ class PythonReferenceTest {
                 .pagination(Pagination.numbered("page")));
         DatasetRef strict = p.sourceApi("Strict", items.profile(ExecutionProfile.strict())
                 .pagination(Pagination.offset(100)));
+        DatasetRef strictCursor = p.sourceApi("Strict cursor", items.profile(ExecutionProfile.strict())
+                .pagination(Pagination.cursor("next", "after")));
         DatasetRef safeChanged = p.sourceApi("Safe changed", items
                 .retries(5)
                 .retryDelay(Duration.ofMillis(250))
@@ -659,7 +661,7 @@ class PythonReferenceTest {
                 .profile(ExecutionProfile.strict().requestsPerSecond(2.5).checkpointEvery(20))
                 .pagination(Pagination.numbered("page").execution(PageExecution.options().maxConcurrency(2)))
                 .timeout(Duration.ofSeconds(10)));
-        p.union("All", safe, safeCursor, fast, strict, safeChanged, fastChanged, strictChanged);
+        p.union("All", safe, safeCursor, fast, strict, strictCursor, safeChanged, fastChanged, strictChanged);
         return p;
     }
 

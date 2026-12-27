@@ -20,6 +20,10 @@
       "to": "all_1"
     },
     {
+      "from": "strict_cursor_1",
+      "to": "all_1"
+    },
+    {
       "from": "safe_changed_1",
       "to": "all_1"
     },
@@ -305,6 +309,43 @@
       },
       "id": "strict_changed_1",
       "name": "Strict changed",
+      "type": "source_api"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "api_response",
+        "execution": {
+          "checkpoint_every": 10,
+          "max_concurrency": 1,
+          "page_max_retries": 2,
+          "page_retry_backoff": "exponential",
+          "profile": {
+            "name": "strict",
+            "strict": true,
+            "version": 1
+          },
+          "requests_per_second": 1,
+          "retry_scope": "page"
+        },
+        "max_retries": 2,
+        "method": "GET",
+        "pagination": {
+          "cursor_param": "after",
+          "cursor_path": "next",
+          "strategy": "cursor"
+        },
+        "response": "dataset",
+        "retry_backoff": "exponential",
+        "retry_delay": 1000,
+        "timeout": 30,
+        "url": "https://api.example.com/items"
+      },
+      "id": "strict_cursor_1",
+      "name": "Strict cursor",
       "type": "source_api"
     }
   ],
