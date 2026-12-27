@@ -66,16 +66,33 @@ class ExecutionProfileTest {
 
     @ParameterizedTest
     @MethodSource("paginationsThatRunOneRequestAtATime")
-    void refusesAStrictProfileWhereEveryRunWouldFail(Pagination pagination) {
+    void writesAStrictProfileWithAPaginationThatRunsOneRequestAtATime(Pagination pagination) {
+        JsonNode config = config(ITEMS.pagination(pagination).profile(ExecutionProfile.strict()));
+
+        assertThat(config.path("pagination").path("strategy").stringValue())
+                .isEqualTo(pagination.strategy().irValue());
+        assertThat(config.path("execution").path("max_concurrency").intValue()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("paginationsThatRunOneRequestAtATime")
+    void refusesAStrictProfileThatRunsSeveralRequestsWhereThePaginationRunsOne(Pagination pagination) {
         Pipeline p = Pipeline.builder("Items").build();
+        ExecutionProfile strict = ExecutionProfile.strict();
+        String refusal = "source_api Fetch: the strict profile cannot run 4 requests at once with a "
+                + pagination.strategy().irValue() + " pagination, because each request needs the response before it;"
+                + " use a max concurrency of 1, Pagination.offset or Pagination.numbered, or another profile";
 
-        assertThatThrownBy(() -> p.sourceApi("Fetch", ITEMS.pagination(pagination)
-                .profile(ExecutionProfile.strict())))
-                .isInstanceOf(PipelineException.class)
-                .hasMessage("source_api Fetch: the strict profile with a " + pagination.strategy().irValue()
-                        + " pagination fails every run, because its max concurrency has no effect there; use"
-                        + " Pagination.offset or Pagination.numbered, or another profile");
+        assertThatThrownBy(() -> p.sourceApi("Fetch", ITEMS.pagination(pagination).profile(strict.maxConcurrency(4))))
+                .isInstanceOf(PipelineException.class).hasMessage(refusal);
+        assertThatThrownBy(() -> p.sourceApi("Fetch", ITEMS.profile(strict)
+                .pagination(pagination.execution(PageExecution.options().maxConcurrency(4)))))
+                .isInstanceOf(PipelineException.class).hasMessage(refusal);
 
+        p.sourceApi("One", ITEMS.profile(strict.maxConcurrency(4))
+                .pagination(pagination.execution(PageExecution.options().maxConcurrency(1))));
+        p.sourceApi("Offset", ITEMS.profile(strict.maxConcurrency(4)).pagination(PAGES));
+        p.sourceApi("Numbered", ITEMS.profile(strict.maxConcurrency(4)).pagination(Pagination.numbered("page")));
         p.sourceApi("Safe", ITEMS.pagination(pagination).profile(ExecutionProfile.publicApiSafe()));
         p.sourceApi("Fast", ITEMS.pagination(pagination).profile(ExecutionProfile.highThroughput(20)));
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
@@ -87,11 +104,10 @@ class ExecutionProfileTest {
 
         assertThatThrownBy(() -> p.sourceApi("Fetch", ITEMS.profile(ExecutionProfile.strict())))
                 .isInstanceOf(PipelineException.class)
-                .hasMessageStartingWith("source_api Fetch: the strict profile with no pagination fails every run");
+                .hasMessage("source_api Fetch: the strict profile needs a pagination, because its checkpoint has no"
+                        + " effect without one; add a pagination, or use another profile");
 
         p.sourceApi("Safe", ITEMS.profile(ExecutionProfile.publicApiSafe()));
-        p.sourceApi("Offset", ITEMS.profile(ExecutionProfile.strict()).pagination(PAGES));
-        p.sourceApi("Numbered", ITEMS.profile(ExecutionProfile.strict()).pagination(Pagination.numbered("page")));
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
     }
 

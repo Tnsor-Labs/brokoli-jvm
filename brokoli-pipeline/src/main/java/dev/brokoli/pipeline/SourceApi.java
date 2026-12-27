@@ -213,7 +213,7 @@ public record SourceApi(String url, String method, Map<String, String> headers, 
      * its retries or its timeout, or on the pagination's execution wins over the profile's.
      *
      * <p>The node cannot run once per item as well, because every profile checkpoints, and
-     * {@link ExecutionProfile#strict()} needs an {@code offset} or a {@code numbered} pagination.
+     * {@link ExecutionProfile#strict()} needs a pagination.
      *
      * @param profile the profile, such as {@code ExecutionProfile.publicApiSafe()}
      * @return the new options

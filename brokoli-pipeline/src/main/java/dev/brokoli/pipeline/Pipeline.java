@@ -400,8 +400,9 @@ public final class Pipeline {
      *         {@code ${item...}} reference anywhere but the path or query of a full URL, a header or parameter value
      *         or a value of a JSON body, or the pagination checkpoints, or paces its requests while the map runs
      *         more than one item at once, which the server refuses, the options have a map and a profile, which
-     *         checkpoints, the profile is {@link ExecutionProfile#strict()} and the pagination is none, a
-     *         {@code cursor}, a {@code next_link} or a {@code link_header}, which fails every run,
+     *         checkpoints, the profile is {@link ExecutionProfile#strict()} and has either no
+     *         pagination, or more than one request at once with a {@code cursor}, a {@code next_link} or a
+     *         {@code link_header} one,
      *         a map's collection belongs to another pipeline, is a condition that routes branches, or is a sink, a
      *         notify or a migrate, which the server refuses an edge from, or the node key is the id of another
      *         node of the pipeline
