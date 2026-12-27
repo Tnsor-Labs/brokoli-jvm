@@ -62,6 +62,14 @@ final class MapRules {
         }
     }
 
+    static void requireArtifactRunsOnce(String name, JsonNode config) {
+        firstItemReference(config, "").ifPresent(path -> {
+            throw new PipelineException(IrFields.SOURCE_API + " " + name + ": " + path + " has an ${item...}"
+                    + " reference, which only a node that runs once per item can fill, and one with an artifact"
+                    + " response cannot: the server cannot combine the files of the items");
+        });
+    }
+
     static void requireNoItemReference(String node, JsonNode config) {
         firstItemReference(config, "").ifPresent(path -> {
             throw new PipelineException(node + path + " has an ${item...} reference" + MAP_IT);

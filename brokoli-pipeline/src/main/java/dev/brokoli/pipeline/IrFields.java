@@ -78,6 +78,9 @@ final class IrFields {
     static final String METHOD = "method";
     static final String RESPONSE = "response";
     static final String DATASET = "dataset";
+    static final String SCALAR = "scalar";
+    static final String ARTIFACT = "artifact";
+    static final String VALUE_PATH = "value_path";
     static final String HEADERS = "headers";
     static final String BODY = "body";
     static final String BODY_TEMPLATE = "body_template";

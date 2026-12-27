@@ -409,22 +409,11 @@ public final class Pipeline {
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef sourceApi(String name, SourceApi options) {
-        Objects.requireNonNull(name, "name");
-        ObjectNode config = JSON.objectNode();
-        config.put(IrFields.URL, options.url());
-        config.put(IrFields.METHOD, options.method());
-        config.put(IrFields.RESPONSE, IrFields.DATASET);
-        putStrings(config, IrFields.HEADERS, options.headers());
-        options.body().ifPresent(body -> config.set(IrFields.BODY,
-                JsonValues.of(IrFields.SOURCE_API + " " + name + ": " + IrFields.BODY, body)));
-        options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
-        putStrings(config, IrFields.PARAMS, options.params());
+        ObjectNode config = request(name, IrFields.DATASET, options);
         options.records().ifPresent(records -> config.put(IrFields.RECORDS, records));
         writeSchema(config, options.schema());
         options.profile().ifPresent(profile -> writeProfile(config, profile));
-        options.node().writeRetriesAndTimeout(config);
-        options.sourceType().ifPresent(sourceType -> config.put(IrFields.SOURCE_TYPE, sourceType));
-        options.node().writePool(config);
+        writeFetch(config, options);
         options.pagination().ifPresent(pagination -> writePagination(config, pagination));
         config.put(IrFields.SCHEMA_HINT, IrFields.API_RESPONSE);
         MapRules.requireRequestMapped(name, config, options.map());
@@ -432,6 +421,54 @@ public final class Pipeline {
         MapRules.requireMappableExecution(name, options.map(), options.pagination());
         List<NodeRef> collections = MapRules.withCollections(List.of(), config, options.map());
         return dataset(add(IrFields.SOURCE_API, name, config, null, collections, options.node()), options.schema());
+    }
+
+    /**
+     * Adds a {@code source_api} node, which reads one value from the body an HTTP endpoint returns. Its output has one
+     * row and one column, {@code value}.
+     *
+     * @param name the node's name, such as {@code "Count"}
+     * @param options the path to the value, the request, the map and the node's options, such as
+     *        {@code SourceApi.scalar("meta.total").url("https://api.example.com/items")}; with a map, the request is
+     *        made once per item, and reads the item's columns as {@code ${item.id}}
+     * @return the node
+     * @throws PipelineException if the body has a value with no JSON form, the options have an {@code ${item...}}
+     *         reference and no map, the options have a map and an {@code ${item...}} reference anywhere but the path or
+     *         query of a full URL, a header or parameter value or a value of a JSON body, a map's collection belongs
+     *         to another pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the
+     *         server refuses an edge from, or the node key is the id of another node of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public NodeRef sourceApi(String name, SourceApiScalar options) {
+        ObjectNode config = request(name, IrFields.SCALAR, options);
+        options.valuePath().ifPresent(valuePath -> config.put(IrFields.VALUE_PATH, valuePath));
+        writeFetch(config, options);
+        config.put(IrFields.SCHEMA_HINT, IrFields.API_RESPONSE);
+        MapRules.requireRequestMapped(name, config, options.map());
+        List<NodeRef> collections = MapRules.withCollections(List.of(), config, options.map());
+        return new NodeRef(add(IrFields.SOURCE_API, name, config, null, collections, options.node()), this);
+    }
+
+    /**
+     * Adds a {@code source_api} node, which stores the body an HTTP endpoint returns as a file. Its output has one row
+     * that says where the file is and what it is, in the columns {@code uri}, {@code media_type}, {@code size_bytes}
+     * and {@code checksum}.
+     *
+     * @param name the node's name, such as {@code "Logo"}
+     * @param options the request and the node's options, such as
+     *        {@code SourceApi.artifact().url("https://example.com/logo.png")}
+     * @return the node
+     * @throws PipelineException if the body has a value with no JSON form, the options have an {@code ${item...}}
+     *         reference, which only a node that runs once per item can fill, or the node key is the id of another node
+     *         of the pipeline
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public NodeRef sourceApi(String name, SourceApiArtifact options) {
+        ObjectNode config = request(name, IrFields.ARTIFACT, options);
+        writeFetch(config, options);
+        config.put(IrFields.SCHEMA_HINT, IrFields.API_RESPONSE);
+        MapRules.requireArtifactRunsOnce(name, config);
+        return new NodeRef(add(IrFields.SOURCE_API, name, config, null, List.of(), options.node()), this);
     }
 
     /**
@@ -1329,6 +1366,26 @@ public final class Pipeline {
     private DatasetRef dataset(String id, Optional<DatasetSchema> schema) {
         schema.ifPresent(declared -> schemas.put(id, declared));
         return new DatasetRef(id, this);
+    }
+
+    private static ObjectNode request(String name, String response, ApiRequest options) {
+        Objects.requireNonNull(name, "name");
+        ObjectNode config = JSON.objectNode();
+        config.put(IrFields.URL, options.url());
+        config.put(IrFields.METHOD, options.method());
+        config.put(IrFields.RESPONSE, response);
+        putStrings(config, IrFields.HEADERS, options.headers());
+        options.body().ifPresent(body -> config.set(IrFields.BODY,
+                JsonValues.of(IrFields.SOURCE_API + " " + name + ": " + IrFields.BODY, body)));
+        options.connId().ifPresent(connId -> config.put(IrFields.CONN_ID, connId));
+        putStrings(config, IrFields.PARAMS, options.params());
+        return config;
+    }
+
+    private static void writeFetch(ObjectNode config, ApiRequest options) {
+        options.node().writeRetriesAndTimeout(config);
+        options.sourceType().ifPresent(sourceType -> config.put(IrFields.SOURCE_TYPE, sourceType));
+        options.node().writePool(config);
     }
 
     private static void putStrings(ObjectNode config, String field, Map<String, String> values) {

@@ -77,7 +77,9 @@ class PythonReferenceTest {
                 Arguments.of("source_api_profiles", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::sourceApiProfiles),
                 Arguments.of("dataset_schema_descriptions", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaDescriptions));
+                        (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaDescriptions),
+                Arguments.of("source_api_responses", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::sourceApiResponses));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -684,6 +686,45 @@ class PythonReferenceTest {
                 .pagination(Pagination.numbered("page").execution(PageExecution.options().maxConcurrency(2)))
                 .timeout(Duration.ofSeconds(10)));
         p.union("All", safe, safeCursor, fast, strict, strictCursor, safeChanged, fastChanged, strictChanged);
+        return p;
+    }
+
+    private static Pipeline sourceApiResponses() {
+        Pipeline p = Pipeline.builder("Responses").pipelineId("responses").build();
+        String url = "https://api.example.com/items";
+        NodeRef total = p.sourceApi("Total", SourceApi.scalar("meta.total")
+                .url("/items/search")
+                .method("POST")
+                .headers(Map.of("X-Api-Key", "${secret.items_key}", "Accept", "application/json"))
+                .params(Map.of("status", "active"))
+                .body(Map.of("query", "{ items { total } }", "limit", 1))
+                .connId("items_api")
+                .sourceType("rest")
+                .retries(2, Backoff.FIXED)
+                .retryDelay(Duration.ofMillis(1500))
+                .timeout(Duration.ofSeconds(45))
+                .pool("api"));
+        NodeRef count = p.sourceApi("Count", SourceApi.scalar().url(url + "/count"));
+        NodeRef first = p.sourceApi("First", SourceApi.scalar("0").url(url));
+        DatasetRef customers = p.sourceFile("Customers", SourceFile.options().path("/data/customers.csv"));
+        NodeRef balance = p.sourceApi("Balance", SourceApi.scalar("balance")
+                .url("https://api.example.com/customers/${item.id}")
+                .map(NodeMap.over(customers).key("id").maxParallel(2)));
+        p.union("Values", total, count, first, balance);
+        NodeRef logo = p.sourceApi("Logo", SourceApi.artifact().url("https://example.com/logo.png"));
+        NodeRef export = p.sourceApi("Export", SourceApi.artifact()
+                .url("/items/export")
+                .method("POST")
+                .headers(Map.of("Accept", "application/zip"))
+                .params(Map.of("format", "zip"))
+                .body(List.of("a", 1))
+                .connId("items_api")
+                .sourceType("rest")
+                .retries(1)
+                .timeout(Duration.ofMinutes(5))
+                .pool("api")
+                .nodeKey("export"));
+        p.union("Files", logo, export);
         return p;
     }
 

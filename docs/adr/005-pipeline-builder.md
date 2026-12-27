@@ -61,6 +61,7 @@ The research behind the API also covered AWS CDK and Pulumi Java, which type eac
 - Node ids follow the JDK's Unicode tables, so a letter added in a Unicode version the JDK does not have yet is dropped from an id where Python keeps it.
 - A time zone is checked against the JDK's time zone data, and core checks it against Go's, so a zone added to one before the other is refused by the builder or by the server.
 - A condition's expression is only checked for being blank, as in the Python SDK. Core refuses an expression outside its condition language when it validates the pipeline (`IsConditionExpressionSupported` in `models/pipeline.go`), and that language is in no contract file the builder could copy, so a misspelled expression is found on deploy. This is raised in the PR for core.
+- What a `source_api` reads is chosen by where its options start: `SourceApi.options()` for a dataset, `SourceApi.scalar(...)` for one value and `SourceApi.artifact()` for a file. Each is a type of its own, so what the Python SDK refuses when it validates the pipeline, a records path with a value path, and a pagination or a schema for a scalar or an artifact, cannot be written. A map over an artifact cannot be written either, because core refuses it (`mappedAPIErrors` in `engine/map_api.go`). Neither takes an execution profile, which both SDKs take: core ignores all of its values but the timeout and the retries when there is no pagination, and those can be set on the node. Both are a `NodeRef`, since the `ScalarRef` and `ArtifactRef` of the other SDKs add nothing to one.
 - A `source_api`'s `source_type` is written as given, as in both SDKs, so a misspelled one is found on deploy. Core refuses a name it has no fetcher for when it validates the pipeline, and its error lists the names it takes (`checkNode` in `engine/validate_node.go`). Which fetchers there are is up to the server: core keeps them in a registry (`pkg/fetchers/fetcher.go`) and publishes the list neither in `docs/schema/` nor in `/api/capabilities`.
 - A wait's duration has two setters, a `Duration` and a Go duration string. `Duration.ofHours(4)` is written as `"14400s"`, as the Python SDK writes `timedelta(hours=4)`, so a pipeline that should match Python's `"4h"` gives the string.
 - A wait takes an offset whatever its condition, though core reads it only for `interval_elapsed`, because the `wait_contract` fixture writes one on a `file_exists` wait. The fixture's choice is raised in the PR.
@@ -81,7 +82,6 @@ The research behind the API also covered AWS CDK and Pulumi Java, which type eac
 ### Deferred
 
 - The other node types. They are added group by group, each checked against the fixtures in `python-reference/`.
-- A `source_api` reads a dataset only. Python's scalar and artifact responses need their own methods, because a method's return type cannot change with an option's value (#46).
 - Deploying: uploading the bundles and creating the pipeline on a server.
 - An incremental `migrate`, which core reads from `incremental` and `cursor_column` and neither SDK writes.
 
@@ -108,6 +108,7 @@ The research behind the API also covered AWS CDK and Pulumi Java, which type eac
 - **A wait's durations as a `Duration` only.** `wait_contract`'s `"4h"` could not be written, since Python writes a number of seconds as `"14400s"`.
 - **A flat wait,** with a condition enum and every field on every condition, as the Python SDK takes it. A wait without its condition's field would be refused only by the compact constructor, not ruled out by the factory.
 - **A pagination's execution set on the `sourceApi`,** a sibling of the pagination, as the IR writes it. It could be set without a pagination, where the server ignores it.
+- **A method of `Pipeline` per response,** such as `sourceApiScalar`. The node type would have three names, and one in both other SDKs. A `response(...)` option on `SourceApi` could not change what `sourceApi` returns, and would leave the options that do not go together to be refused while the pipeline is built.
 - **A method per profile on `SourceApi`,** such as `strict()`. It is shorter, but changing a value of the profile would need more methods or a second type.
 - **A `strict` profile refused unless its pagination is `offset` or `numbered`,** for as long as a v0.34.1 server may be in use. The builder would refuse a pipeline that both SDKs write and that core runs since v0.34.2, and `core-contract/check-refusals.sh` would need an exception for it.
 - **A pagination or an execution as a map,** as the Python SDK also takes a plain dict. A misspelled key or a strategy without its fields would reach the server.

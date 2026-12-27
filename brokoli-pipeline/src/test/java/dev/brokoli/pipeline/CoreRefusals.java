@@ -347,7 +347,12 @@ final class CoreRefusals {
                 text("an item reference in the name of a body field", "customer", ITEM,
                         field -> perCustomer(api -> api.method("POST").body(Map.of(field, 1)))),
                 text("an item reference in another setting of a source_api", "data", ITEM,
-                        records -> perCustomer(api -> api.records(records))));
+                        records -> perCustomer(api -> api.records(records))),
+                text("an item reference in the value path of a scalar response", "data", ITEM,
+                        valuePath -> shop(p -> p.sourceApi("Fetch", SourceApi.scalar(valuePath).url(API)
+                                .map(NodeMap.over(customers(p)))))),
+                text("an item reference in an artifact response", API, API + "/" + ITEM,
+                        url -> shop(p -> p.sourceApi("Fetch", SourceApi.artifact().url(url)))));
     }
 
     private static Stream<RefusalCase> maps() {
