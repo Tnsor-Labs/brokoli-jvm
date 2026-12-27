@@ -16,11 +16,13 @@ import java.util.Set;
  * <pre>{@code
  * DataType.int64()
  * DataType.string().nullable()
+ * DataType.string().description("The customer's name")
  * DataType.decimal(18, 2)
  * DataType.enumOf("new", "paid")
  * DataType.array(DataType.string())
  * DataType.map(DataType.float64())
  * DataType.record(RecordField.of("city", DataType.string()), RecordField.of("zip", DataType.string()).optional())
+ * DataType.openRecord(RecordField.of("city", DataType.string()))
  * }</pre>
  *
  * <p>A type does not take a null value unless {@link #nullable()} makes it so. A union has no factory, because core
@@ -223,7 +225,8 @@ public final class DataType {
     }
 
     /**
-     * A {@code record} with named fields, in their order, and no other field.
+     * A {@code record} with named fields, in their order, and no other field. For a record that may have other
+     * fields too, see {@link #openRecord(RecordField...)}.
      *
      * @param fields the fields, such as {@code RecordField.of("city", DataType.string())}
      * @return the type
@@ -231,21 +234,19 @@ public final class DataType {
      * @throws NullPointerException if a field is {@code null}
      */
     public static DataType record(RecordField... fields) {
-        List<RecordField> list = List.of(fields);
-        Set<String> names = new HashSet<>();
-        ObjectNode descriptor = kind(RECORD);
-        ArrayNode fieldList = descriptor.putArray(IrFields.FIELDS);
-        for (RecordField field : list) {
-            if (!names.add(field.name())) {
-                throw new IllegalArgumentException("the record has two fields named " + field.name());
-            }
-            ObjectNode written = fieldList.addObject();
-            written.put(IrFields.NAME, field.name());
-            written.set(IrFields.TYPE, field.type().toJson());
-            written.put(IrFields.REQUIRED, field.required());
-        }
-        descriptor.put(IrFields.ADDITIONAL_FIELDS, false);
-        return new DataType(descriptor);
+        return record(fields, false);
+    }
+
+    /**
+     * A {@code record} with named fields, in their order, that may have other fields too.
+     *
+     * @param fields the fields that are declared, such as {@code RecordField.of("city", DataType.string())}
+     * @return the type
+     * @throws IllegalArgumentException if two fields have the same name
+     * @throws NullPointerException if a field is {@code null}
+     */
+    public static DataType openRecord(RecordField... fields) {
+        return record(fields, true);
     }
 
     /**
@@ -256,6 +257,20 @@ public final class DataType {
     public DataType nullable() {
         ObjectNode copy = descriptor.deepCopy();
         copy.put(IrFields.NULLABLE, true);
+        return new DataType(copy);
+    }
+
+    /**
+     * This type, with a text for people that says what its values are. The server keeps the text and does not use
+     * it. It takes the place of a description set before.
+     *
+     * @param description the text, such as {@code "The total with tax, in euros"}
+     * @return the type with the description
+     * @throws NullPointerException if the text is {@code null}
+     */
+    public DataType description(String description) {
+        ObjectNode copy = descriptor.deepCopy();
+        copy.put(IrFields.DESCRIPTION, Objects.requireNonNull(description, "description"));
         return new DataType(copy);
     }
 
@@ -300,6 +315,25 @@ public final class DataType {
 
     private static DataType of(String kind) {
         return new DataType(kind(kind));
+    }
+
+    private static DataType record(RecordField[] fields, boolean additionalFields) {
+        List<RecordField> list = List.of(fields);
+        Set<String> names = new HashSet<>();
+        ObjectNode descriptor = kind(RECORD);
+        ArrayNode fieldList = descriptor.putArray(IrFields.FIELDS);
+        for (RecordField field : list) {
+            if (!names.add(field.name())) {
+                throw new IllegalArgumentException("the record has two fields named " + field.name());
+            }
+            ObjectNode written = fieldList.addObject();
+            written.put(IrFields.NAME, field.name());
+            written.set(IrFields.TYPE, field.type().toJson());
+            written.put(IrFields.REQUIRED, field.required());
+            field.description().ifPresent(text -> written.put(IrFields.DESCRIPTION, text));
+        }
+        descriptor.put(IrFields.ADDITIONAL_FIELDS, additionalFields);
+        return new DataType(descriptor);
     }
 
     private static ObjectNode kind(String kind) {

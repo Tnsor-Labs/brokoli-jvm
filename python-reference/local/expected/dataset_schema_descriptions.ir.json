@@ -1,0 +1,242 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "customers_1",
+      "to": "merge_1"
+    },
+    {
+      "from": "visits_1",
+      "to": "merge_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Described Columns",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "json",
+        "path": "/data/customers.json",
+        "schema": {
+          "additional_columns": "closed",
+          "columns": [
+            {
+              "name": "id",
+              "type": {
+                "description": "The customer's number",
+                "kind": "int64"
+              }
+            },
+            {
+              "name": "address",
+              "type": {
+                "additional_fields": true,
+                "description": "As the customer wrote it",
+                "fields": [
+                  {
+                    "description": "Where the customer is",
+                    "name": "city",
+                    "required": true,
+                    "type": {
+                      "description": "Its name",
+                      "kind": "string"
+                    }
+                  },
+                  {
+                    "name": "geo",
+                    "required": false,
+                    "type": {
+                      "additional_fields": false,
+                      "fields": [
+                        {
+                          "name": "lat",
+                          "required": true,
+                          "type": {
+                            "kind": "float64"
+                          }
+                        }
+                      ],
+                      "kind": "record"
+                    }
+                  }
+                ],
+                "kind": "record",
+                "nullable": true
+              }
+            },
+            {
+              "name": "labels",
+              "type": {
+                "keys": "string",
+                "kind": "map",
+                "values": {
+                  "items": {
+                    "description": "One label",
+                    "kind": "string"
+                  },
+                  "kind": "array"
+                }
+              }
+            },
+            {
+              "name": "total",
+              "type": {
+                "description": "",
+                "kind": "decimal",
+                "precision": 18,
+                "scale": 2
+              }
+            }
+          ],
+          "contract": "brokoli.dataset-schema/v1"
+        }
+      },
+      "id": "customers_1",
+      "name": "Customers",
+      "type": "source_file"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "collision_policy": "prefix",
+        "join_type": "inner",
+        "left_key": "id",
+        "right_key": "id",
+        "schema": {
+          "additional_columns": "unknown",
+          "columns": [
+            {
+              "name": "id",
+              "type": {
+                "description": "The customer's number",
+                "kind": "int64"
+              }
+            },
+            {
+              "name": "address",
+              "type": {
+                "additional_fields": true,
+                "description": "As the customer wrote it",
+                "fields": [
+                  {
+                    "description": "Where the customer is",
+                    "name": "city",
+                    "required": true,
+                    "type": {
+                      "description": "Its name",
+                      "kind": "string"
+                    }
+                  },
+                  {
+                    "name": "geo",
+                    "required": false,
+                    "type": {
+                      "additional_fields": false,
+                      "fields": [
+                        {
+                          "name": "lat",
+                          "required": true,
+                          "type": {
+                            "kind": "float64"
+                          }
+                        }
+                      ],
+                      "kind": "record"
+                    }
+                  }
+                ],
+                "kind": "record",
+                "nullable": true
+              }
+            },
+            {
+              "name": "labels",
+              "type": {
+                "keys": "string",
+                "kind": "map",
+                "values": {
+                  "items": {
+                    "description": "One label",
+                    "kind": "string"
+                  },
+                  "kind": "array"
+                }
+              }
+            },
+            {
+              "name": "total",
+              "type": {
+                "description": "",
+                "kind": "decimal",
+                "precision": 18,
+                "scale": 2
+              }
+            },
+            {
+              "name": "right_address",
+              "type": {
+                "additional_fields": true,
+                "description": "Of the shop, à la carte",
+                "fields": [],
+                "kind": "record"
+              }
+            }
+          ],
+          "contract": "brokoli.dataset-schema/v1"
+        }
+      },
+      "id": "merge_1",
+      "name": "Merge",
+      "type": "join"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "_schema_hint": "query_result",
+        "conn_id": "crm",
+        "query": "SELECT id, address FROM visits",
+        "schema": {
+          "additional_columns": "unknown",
+          "columns": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "int64"
+              }
+            },
+            {
+              "name": "address",
+              "type": {
+                "additional_fields": true,
+                "description": "Of the shop, à la carte",
+                "fields": [],
+                "kind": "record"
+              }
+            }
+          ],
+          "contract": "brokoli.dataset-schema/v1"
+        }
+      },
+      "id": "visits_1",
+      "name": "Visits",
+      "type": "source_db"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "described-columns",
+  "schedule": "",
+  "tags": []
+}

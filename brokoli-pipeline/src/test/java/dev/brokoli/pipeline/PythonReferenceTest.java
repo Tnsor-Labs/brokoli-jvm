@@ -75,7 +75,9 @@ class PythonReferenceTest {
                 Arguments.of("dependencies_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::dependenciesDefaults),
                 Arguments.of("source_api_profiles", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::sourceApiProfiles));
+                        (Supplier<Pipeline>) PythonReferenceTest::sourceApiProfiles),
+                Arguments.of("dataset_schema_descriptions", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::datasetSchemaDescriptions));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -240,6 +242,26 @@ class PythonReferenceTest {
         DatasetRef left = p.sourceApi("Left", SourceApi.options().url("https://example.test/left").schema(rows));
         DatasetRef right = p.sourceApi("Right", SourceApi.options().url("https://example.test/right").schema(rows));
         p.join("Merge", left, right, Join.options().on("id").rightAlias("right_row"));
+        return p;
+    }
+
+    private static Pipeline datasetSchemaDescriptions() {
+        Pipeline p = Pipeline.builder("Described Columns").pipelineId("described-columns").build();
+        DataType address = DataType.openRecord(
+                RecordField.of("city", DataType.string().description("Its name")).description("Where the customer is"),
+                RecordField.of("geo", DataType.record(RecordField.of("lat", DataType.float64()))).optional())
+                .nullable().description("As the customer wrote it");
+        DatasetRef customers = p.sourceFile("Customers", SourceFile.options().path("/data/customers.json")
+                .format("json")
+                .schema(DatasetSchema.of(Column.of("id", DataType.int64().description("The customer's number")),
+                        Column.of("address", address),
+                        Column.of("labels", DataType.map(DataType.array(DataType.string().description("One label")))),
+                        Column.of("total", DataType.decimal(18, 2).description(""))).closed()));
+        DatasetRef visits = p.sourceDb("Visits", SourceDb.options().query("SELECT id, address FROM visits")
+                .connId("crm")
+                .schema(DatasetSchema.of(Column.of("id", DataType.int64()),
+                        Column.of("address", DataType.openRecord().description("Of the shop, \u00e0 la carte")))));
+        p.join("Merge", customers, visits, Join.options().on("id"));
         return p;
     }
 
