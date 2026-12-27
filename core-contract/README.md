@@ -1,6 +1,6 @@
 # Core contract
 
-Note: The bundled reference files in `bundles/` and `input/` are committed as intentional reference data for byte-exact contract comparison. They are regenerated from core's checkout using `core-contract/vendor.sh`. Do not edit these files by hand; instead, update `CORE_REF` and re-run `vendor.sh`.
+Note: The bundled reference files in `bundles/` and `input/` are committed as intentional reference data for byte-exact contract comparison. They are regenerated from core's checkout using `core-contract/vendor.sh`. Do not edit these files by hand; instead, re-run `vendor.sh`, which also writes `CORE_REF`.
 
 The parts of [Tnsor-Labs/brokoli](https://github.com/Tnsor-Labs/brokoli)'s contract this SDK is tested against, at the core commit in [`CORE_REF`](CORE_REF). Nothing here is edited by hand.
 
@@ -57,7 +57,8 @@ To re-vendor, check out core at the new commit and run:
 
 ```sh
 core-contract/vendor.sh ../brokoli
-git -C ../brokoli rev-parse HEAD > core-contract/CORE_REF
 ```
 
-`vendor.sh` reads the files from core's git objects, not its working tree, so line endings match core on every platform, and it builds the CLI with the Go toolchain core's `go.mod` names. Commit the result in its own PR, with the new `CORE_REF`.
+`vendor.sh` reads the files from core's git objects, not its working tree, so line endings match core on every platform, and it builds the CLI with the Go toolchain core's `go.mod` names. When everything is written it writes that commit to `CORE_REF`. Commit the result in its own PR.
+
+Go builds from the working tree, so `vendor.sh`, `check.sh` and `check-refusals.sh` stop when the core checkout has local changes, new files included, and name them. All three put files of their own in the checkout while they run, so run them one after the other, or on two checkouts.

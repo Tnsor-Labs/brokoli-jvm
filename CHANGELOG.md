@@ -11,6 +11,16 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The scripts that copy core's contract and the Python reference** --
+  @DarzVadckawy. `core-contract/vendor.sh` took files from core's last
+  commit but built core's CLI from the working tree, so a local change in
+  core ended up in the reference bundles without an error. It now stops
+  and names the change, as `check.sh` and `check-refusals.sh` do.
+  `python-reference/vendor.sh` runs the Python SDK from its last commit.
+  Both write the commits they used, to `CORE_REF` and `REFS`, which was a
+  step of its own, and leave no temporary files behind. Three modules also
+  ignored `src/test/resources`, and now read it.
+
 - **The encoding of the builder's version file** -- @DarzVadckawy. The
   build copied `brokoli-pipeline.properties` as UTF-8, while Java reads it
   as ISO-8859-1, and said so on every run. It now copies the file in the

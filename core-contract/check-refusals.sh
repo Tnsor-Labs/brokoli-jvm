@@ -3,6 +3,7 @@ set -euo pipefail
 
 core="$(cd "${1:?usage: core-contract/check-refusals.sh <core checkout>}" && pwd)"
 here="$(cd "$(dirname "$0")" && pwd)"
+"$here/require-clean.sh" "$core"
 
 toolchain="$(awk '$1 == "toolchain" { print $2 }' "$core/go.mod")"
 check="$core/engine/brokoli_jvm_refusals_test.go"

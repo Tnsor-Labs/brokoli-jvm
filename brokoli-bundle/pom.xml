@@ -43,6 +43,9 @@
     <build>
         <testResources>
             <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
                 <directory>${project.basedir}/../core-contract/docs</directory>
             </testResource>
         </testResources>

@@ -4,6 +4,7 @@ set -euo pipefail
 core="$(cd "${1:?usage: core-contract/check.sh <core checkout>}" && pwd)"
 here="$(cd "$(dirname "$0")" && pwd)"
 fresh="$(mktemp -d)"
+trap 'rm -rf "$fresh"' EXIT
 "$here/vendor.sh" "$core" "$fresh"
 
 status=0
