@@ -10,12 +10,15 @@ mkdir -p "$target/fixtures" "$target/expected" "$target/local/fixtures" "$target
 out="$(cd "$target" && pwd)"
 fixtures=tests/differential/fixtures
 
-printed="$(mktemp)"
-trap 'rm -f "$printed"' EXIT
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+printed="$work/printed"
+mkdir "$work/sdk"
+git -C "$sdk" archive HEAD | tar -x -C "$work/sdk"
 
 print_fixture() {
     local directory="$1" name="$2"
-    (cd "$out/$directory/fixtures" && PYTHONPATH="$sdk" python3 "$name.py") > "$printed"
+    (cd "$out/$directory/fixtures" && PYTHONPATH="$work/sdk" python3 "$name.py") > "$printed"
     local last
     last="$(tail -n 1 "$printed")"
     case "$last" in
@@ -38,3 +41,8 @@ for fixture in "$here/local/fixtures"/*.py; do
     fi
     print_fixture local "$name"
 done
+
+if [ "$out" = "$here" ]; then
+    printf 'brokoli-sdk %s\nbrokoli-typescript %s\n' \
+        "$(git -C "$sdk" rev-parse HEAD)" "$(git -C "$typescript" rev-parse HEAD)" > "$here/REFS"
+fi

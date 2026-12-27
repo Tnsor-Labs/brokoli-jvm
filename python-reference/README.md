@@ -10,7 +10,7 @@ The JVM SDK's tests build each of these pipelines with its own builder and compa
 
 ## Checking and re-vendoring
 
-`check.sh <brokoli-sdk checkout> <brokoli-typescript checkout>` runs every fixture again into a temporary directory and fails, naming each file, when one differs, when the TypeScript SDK has a fixture that is not vendored, or when a vendored one is gone. It runs the fixtures in `local/fixtures/` the same way and compares what they print with `local/expected/`. It needs `python3`, Linux or WSL, and checkouts with no local changes, because the Python SDK runs from the checkout's files.
+`check.sh <brokoli-sdk checkout> <brokoli-typescript checkout>` runs every fixture again into a temporary directory and fails, naming each file, when one differs, when the TypeScript SDK has a fixture that is not vendored, or when a vendored one is gone. It runs the fixtures in `local/fixtures/` the same way and compares what they print with `local/expected/`. It needs `python3` and Linux or WSL. The Python SDK runs from a copy of the checkout's last commit, so local changes in either checkout are not used.
 
 - The `python-reference` job runs it on every PR against both SDKs at the commits in `REFS`, so it fails only when a file here was changed by hand, or a local fixture was changed without running `vendor.sh` again.
 - The `Python reference drift` workflow runs it every Monday, and on demand, against both SDKs' `main`, so it fails when the Python SDK compiles a pipeline differently or the fixtures change. GitHub runs a scheduled workflow, and offers one on demand, only when its file is on the default branch, `main`, so this one starts running with the 0.1.0 release. Until then, run `check.sh` against both SDKs' `main` by hand before a PR that moves `REFS`.
@@ -19,9 +19,8 @@ To re-vendor, check out both SDKs at the new commits and run:
 
 ```sh
 python-reference/vendor.sh ../brokoli-sdk ../brokoli-typescript
-printf 'brokoli-sdk %s\nbrokoli-typescript %s\n' "$(git -C ../brokoli-sdk rev-parse HEAD)" "$(git -C ../brokoli-typescript rev-parse HEAD)" > python-reference/REFS
 ```
 
-Commit the result in its own PR, with the new `REFS`.
+`vendor.sh` also writes both commits to `REFS`. Commit the result in its own PR.
 
 To add a local case, write `local/fixtures/<name>.py`, check out both SDKs at the commits in `REFS`, and run the same `vendor.sh`. It writes the case's `local/expected/` files and writes the others as they already are.
