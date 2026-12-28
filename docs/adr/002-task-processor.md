@@ -72,7 +72,7 @@ A `@Default` value is read as its parameter's type and written in the form core'
 
 A type that does not resolve yet, because another processor generates it in a later round or because an import is missing, is not an error of this processor. The class is read again in the next round. If the type still does not resolve when processing ends, the class gets no task file and javac reports the missing symbol.
 
-Anything the processor cannot describe is a compile error on that method or parameter. The message starts with `@Task method Class.method`, then the parameter and the path inside it, such as `@Task method Tasks.run parameter shift.starts[] is a java.time.LocalTime, which has no Brokoli type; use ...`. A class with an invalid task gets no task file.
+Anything the processor cannot describe is a compile error on that method or parameter. When the cause is a field of a record, the error is on that field, or, if its record comes from a jar, on the nearest field around it whose record is compiled with the task, and else on the method or parameter. The processor passes javac the private field and not the record component: both are on the same line, but javac 17 gives an error on a component no line at all. The message starts with `@Task method Class.method`, then the parameter and the path inside it, such as `@Task method Tasks.run parameter shift.starts[] is a java.time.LocalTime, which has no Brokoli type; use ...`. A class with an invalid task gets no task file.
 
 The interface digest is computed by the bundle plugin, from the interface in this file, by the rule in `task-interface-canonicalization.md` section 5.
 

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 final class TypeMapper {
 
@@ -44,6 +45,12 @@ final class TypeMapper {
             Map.entry("java.time.LocalDate", Bptd.DATE),
             Map.entry("java.time.Instant", Bptd.TIMESTAMP),
             Map.entry("java.time.Duration", Bptd.DURATION));
+
+    private final Predicate<TypeElement> compiledFromSource;
+
+    TypeMapper(Predicate<TypeElement> compiledFromSource) {
+        this.compiledFromSource = compiledFromSource;
+    }
 
     Map<String, Object> map(TypeMirror type, boolean nullable, String context, Element at) {
         return map(type, nullable, context, at, new LinkedHashSet<>());
@@ -226,23 +233,41 @@ final class TypeMapper {
         nested.add(recordName);
         List<Map<String, Object>> fields = new ArrayList<>();
         for (RecordComponentElement component : record.getRecordComponents()) {
-            String fieldName = component.getSimpleName().toString();
-            String fieldContext = context + "." + fieldName;
-            if (!fieldName.matches(Bptd.IDENTIFIER)) {
-                throw new InvalidTaskException(fieldContext + " has a name that is not a Brokoli identifier ("
-                        + Bptd.IDENTIFIER + ")", at);
+            try {
+                fields.add(describeField(record, component, context, at, nested));
+            } catch (InvalidTaskException refused) {
+                throw onTheLineOf(component, record, refused, at);
             }
-            boolean nullable = isNullable(record, component);
-            Map<String, Object> field = new LinkedHashMap<>();
-            field.put(Bptd.NAME, fieldName);
-            field.put(Bptd.TYPE, map(component.asType(), nullable, fieldContext, at, nested));
-            field.put(Bptd.REQUIRED, true);
-            fields.add(field);
         }
         Map<String, Object> described = kind(Bptd.RECORD);
         described.put(Bptd.FIELDS, fields);
         described.put(Bptd.ADDITIONAL_FIELDS, false);
         return described;
+    }
+
+    private Map<String, Object> describeField(TypeElement record, RecordComponentElement component, String context,
+            Element at, Set<String> enclosingRecords) {
+        String name = component.getSimpleName().toString();
+        String fieldContext = context + "." + name;
+        if (!name.matches(Bptd.IDENTIFIER)) {
+            throw new InvalidTaskException(fieldContext + " has a name that is not a Brokoli identifier ("
+                    + Bptd.IDENTIFIER + ")", at);
+        }
+        Map<String, Object> field = new LinkedHashMap<>();
+        field.put(Bptd.NAME, name);
+        field.put(Bptd.TYPE, map(component.asType(), isNullable(record, component), fieldContext, at,
+                enclosingRecords));
+        field.put(Bptd.REQUIRED, true);
+        return field;
+    }
+
+    private InvalidTaskException onTheLineOf(RecordComponentElement component, TypeElement record,
+            InvalidTaskException refused, Element at) {
+        boolean alreadyOnADeeperField = refused.getElement() != at;
+        if (alreadyOnADeeperField || !compiledFromSource.test(record)) {
+            return refused;
+        }
+        return new InvalidTaskException(refused.getMessage(), fieldOf(record, component.getSimpleName().toString()));
     }
 
     private static TypeElement listedRecord(TypeMirror type) {

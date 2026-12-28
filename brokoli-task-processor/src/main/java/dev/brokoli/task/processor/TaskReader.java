@@ -17,7 +17,11 @@ import java.util.OptionalInt;
 
 final class TaskReader {
 
-    private final TypeMapper types = new TypeMapper();
+    private final TypeMapper types;
+
+    TaskReader(TypeMapper types) {
+        this.types = types;
+    }
 
     TaskDeclaration read(ExecutableElement method) {
         TypeElement owner = (TypeElement) method.getEnclosingElement();

@@ -38,7 +38,8 @@ import java.util.TreeSet;
  * <p>A method that cannot be a task is refused with a compile error on that method or parameter: one that is not
  * {@code public static}, sits in a class the harness cannot reach, takes or returns something other than
  * {@code Rows} or a {@code List} of a record, has a parameter or {@code @Default} the task interface cannot
- * describe, or uses a record or enum that code in its own package cannot reach. A nested class is flattened
+ * describe, or uses a record or enum that code in its own package cannot reach. When the cause is a field of a
+ * record that is compiled with the task, the error is on that field. A nested class is flattened
  * with {@code _}, so a nested {@code Tasks.Inner} and a top-level {@code Tasks_Inner} would both give
  * {@code Tasks_Inner_BrokoliTasks}: the one read second is refused with a compile error naming both, and gets
  * neither file.
@@ -64,7 +65,8 @@ public final class TaskProcessor extends AbstractProcessor {
     private static final String PARAMETERS = "parameters";
     private static final String JSON_EXTENSION = ".json";
 
-    private final TaskReader reader = new TaskReader();
+    private final TaskReader reader = new TaskReader(new TypeMapper(this::isCompiledFromSource));
+    private final Set<String> sourceTypes = new HashSet<>();
     private final Set<String> deferred = new TreeSet<>();
     private final Map<String, String> taskClasses = new HashMap<>();
 
@@ -103,12 +105,29 @@ public final class TaskProcessor extends AbstractProcessor {
             deferred.clear();
             return false;
         }
+        rememberSourceTypes(round);
         Set<TypeElement> owners = owners(round);
         deferred.clear();
         for (TypeElement owner : owners) {
             writeTaskFile(owner);
         }
         return false;
+    }
+
+    private void rememberSourceTypes(RoundEnvironment round) {
+        for (Element root : round.getRootElements()) {
+            if (root instanceof TypeElement type) {
+                sourceTypes.add(type.getQualifiedName().toString());
+            }
+        }
+    }
+
+    private boolean isCompiledFromSource(TypeElement type) {
+        TypeElement outermost = type;
+        while (outermost.getEnclosingElement() instanceof TypeElement enclosing) {
+            outermost = enclosing;
+        }
+        return sourceTypes.contains(outermost.getQualifiedName().toString());
     }
 
     private Set<TypeElement> owners(RoundEnvironment round) {

@@ -47,13 +47,20 @@ final class TestCompiler {
     }
 
     static Compilation compile(Path output, List<Processor> otherProcessors, Source... sources) {
+        return compile(output, List.of(), otherProcessors, sources);
+    }
+
+    static Compilation compile(Path output, List<Path> libraries, List<Processor> otherProcessors,
+            Source... sources) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try (StandardJavaFileManager files = compiler.getStandardFileManager(diagnostics, Locale.ROOT,
                 StandardCharsets.UTF_8)) {
             Files.createDirectories(output);
             files.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(output));
-            files.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(taskApi()));
+            List<Path> classpath = new ArrayList<>(libraries);
+            classpath.add(taskApi());
+            files.setLocationFromPaths(StandardLocation.CLASS_PATH, classpath);
             JavaCompiler.CompilationTask task = compiler.getTask(null, files, diagnostics, OPTIONS, null,
                     Arrays.stream(sources).map(Source::asFile).toList());
             List<Processor> processors = new ArrayList<>();
@@ -133,6 +140,28 @@ final class TestCompiler {
                     .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
                     .map(diagnostic -> diagnostic.getMessage(Locale.ROOT))
                     .toList();
+        }
+
+        List<String> errorLines() {
+            return diagnostics.stream()
+                    .filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
+                    .map(Compilation::sourceLine)
+                    .toList();
+        }
+
+        private static String sourceLine(Diagnostic<? extends JavaFileObject> diagnostic) {
+            if (diagnostic.getSource() == null) {
+                return "no source line";
+            }
+            try {
+                String line = diagnostic.getSource().getCharContent(true).toString().lines()
+                        .skip(diagnostic.getLineNumber() - 1)
+                        .findFirst()
+                        .orElseThrow();
+                return Path.of(diagnostic.getSource().getName()).getFileName() + ": " + line.strip();
+            } catch (IOException unreadable) {
+                throw new UncheckedIOException(unreadable);
+            }
         }
 
         List<String> warningCodes() {

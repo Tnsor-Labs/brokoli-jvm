@@ -11,6 +11,12 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The line of an error in a record's field** -- @DarzVadckawy. When a
+  field of a record has a type that Brokoli does not have, the compile
+  error of the task was on the task's parameter, often in another file. It
+  is now on the field. The message is the same. A record that comes from a
+  jar has no line, so its error stays on the parameter.
+
 - **The scripts that copy core's contract and the Python reference** --
   @DarzVadckawy. `core-contract/vendor.sh` took files from core's last
   commit but built core's CLI from the working tree, so a local change in
