@@ -15,7 +15,9 @@ Every entry names its owner.
   field of a record has a type that Brokoli does not have, the compile
   error of the task was on the task's parameter, often in another file. It
   is now on the field. The message is the same. A record that comes from a
-  jar has no line, so its error stays on the parameter.
+  jar has no line, so its error stays on the parameter. So does the error
+  of a task class that another processor generates, when the sources have
+  no `@Task` of their own.
 
 - **The scripts that copy core's contract and the Python reference** --
   @DarzVadckawy. `core-contract/vendor.sh` took files from core's last
