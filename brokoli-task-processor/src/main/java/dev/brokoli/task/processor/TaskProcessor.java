@@ -39,7 +39,8 @@ import java.util.TreeSet;
  * {@code public static}, sits in a class the harness cannot reach, takes or returns something other than
  * {@code Rows} or a {@code List} of a record, has a parameter or {@code @Default} the task interface cannot
  * describe, or uses a record or enum that code in its own package cannot reach. When the cause is a field of a
- * record that is compiled with the task, the error is on that field. A nested class is flattened
+ * record that is compiled with the task, the error is on that field, except when another processor generates the
+ * task's class and the sources have no task of their own. A nested class is flattened
  * with {@code _}, so a nested {@code Tasks.Inner} and a top-level {@code Tasks_Inner} would both give
  * {@code Tasks_Inner_BrokoliTasks}: the one read second is refused with a compile error naming both, and gets
  * neither file.

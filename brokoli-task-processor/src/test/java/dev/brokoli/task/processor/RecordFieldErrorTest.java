@@ -105,6 +105,57 @@ class RecordFieldErrorTest {
     }
 
     @Test
+    void isOnTheFieldWhenTheTaskIsReadAgainInALaterRound() {
+        Source generated = Source.of("fixtures.Extra", """
+                package fixtures;
+
+                public record Extra(String id) {
+                }
+                """);
+
+        Compilation compilation = TestCompiler.compile(output, List.of(new SourceGenerator(generated)),
+                task("Extra extra, fixtures.shifts.Shift shift"), SHIFT);
+
+        assertThat(compilation.errors()).hasSize(1);
+        assertThat(compilation.errorLines()).containsExactly(SHIFT_LINE);
+    }
+
+    @Test
+    void isOnTheParameterWhenTheFirstTaskIsInAGeneratedClass() {
+        Source generated = task("fixtures.shifts.Shift shift");
+
+        Compilation compilation = TestCompiler.compile(output, List.of(new SourceGenerator(generated)), SHIFT);
+
+        assertThat(compilation.errors()).hasSize(1);
+        assertThat(compilation.errorLines()).containsExactly("Tasks.java: fixtures.shifts.Shift shift) {");
+    }
+
+    @Test
+    void isOnTheFieldWhenTheSourcesHaveATaskNextToTheGeneratedClass() {
+        Source generated = task("fixtures.shifts.Shift shift");
+        Source written = Source.of("fixtures.Written", """
+                package fixtures;
+
+                import dev.brokoli.task.Rows;
+                import dev.brokoli.task.Task;
+
+                public final class Written {
+
+                    @Task
+                    public static Rows run(Rows input) {
+                        return input;
+                    }
+                }
+                """);
+
+        Compilation compilation = TestCompiler.compile(output, List.of(new SourceGenerator(generated)),
+                written, SHIFT);
+
+        assertThat(compilation.errors()).hasSize(1);
+        assertThat(compilation.errorLines()).containsExactly(SHIFT_LINE);
+    }
+
+    @Test
     void isReportedForEachTaskThatUsesTheRecord() {
         Source tasks = Source.of("fixtures.Tasks", """
                 package fixtures;
