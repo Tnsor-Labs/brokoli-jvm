@@ -16,6 +16,7 @@ with Pipeline("Copy changes", pipeline_id="copy-changes") as pipeline:
         cursor_null_policy="stop",
         drift_policy="fail",
         route_rejects=True,
+        dedup_policy="latest",
     )
     migrate(
         "Follow customers",

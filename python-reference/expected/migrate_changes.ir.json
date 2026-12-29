@@ -42,6 +42,7 @@
         "create_table": true,
         "cursor_column": "updated_at",
         "cursor_null_policy": "stop",
+        "dedup_policy": "latest",
         "dest_conn_id": "dwh",
         "dest_table": "orders",
         "dest_uri": "",
