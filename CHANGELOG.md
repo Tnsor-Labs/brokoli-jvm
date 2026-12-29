@@ -258,6 +258,11 @@ Every entry names its owner.
 
 ### Changed
 
+- **The map of a task node is one of its options** -- @DarzVadckawy.
+  `p.task(Scores.class, "score", NodeMap.over(customers))` is now
+  `p.task(Scores.class, "score", TaskNode.options().map(NodeMap.over(customers)))`,
+  as a `sourceDb` and every other node with a map has it.
+
 - **`python-reference/` is now checked against brokoli-sdk 0.14.0 and
   brokoli-typescript 0.3.0** -- @DarzVadckawy. Both let a group start with
   a condition. The fixtures, the renderings and the digests did not change.
@@ -281,6 +286,14 @@ Every entry names its owner.
   it does not.
 
 ### Added
+
+- **Retries, a timeout and limits on a task node** -- @DarzVadckawy. The
+  server stops a task after 30 seconds unless its node has a timeout, and
+  the builder could not set one, so a longer task always failed.
+  `p.task(Scores.class, "score", TaskNode.options().timeout(...))` now
+  takes a node key, retries, a retry delay, a timeout, a pool, and limits
+  for memory and CPU time. The memory limit is the most the task's JVM
+  may use for its heap.
 
 - **What a task does besides its output** -- @DarzVadckawy. The bundle of
   every task said `pure`, so the server could start a task that makes a

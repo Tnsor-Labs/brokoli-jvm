@@ -61,8 +61,9 @@ class MappedTaskTest {
         DatasetRef rows = p.sourceFile("Read", SourceFile.options().path("/data/rows.json").format("json"));
         DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
 
-        NodeRef score = p.task(MappedTaskTest.class, "score", NodeMap.over(customers).key("id"), rows);
-        p.task(MappedTaskTest.class, "batches", NodeMap.over(customers));
+        NodeRef score = p.task(MappedTaskTest.class, "score",
+                TaskNode.options().map(NodeMap.over(customers).key("id")), rows);
+        p.task(MappedTaskTest.class, "batches", TaskNode.options().map(NodeMap.over(customers)));
 
         JsonNode ir = JSON.readTree(p.toJson());
         String digest = p.taskBundles().get(0).digest();
@@ -82,8 +83,8 @@ class MappedTaskTest {
         Pipeline p = Pipeline.builder("Reports").project(project).build();
         DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
 
-        p.task(MappedTaskTest.class, "report", NodeMap.over(customers).key("id"));
-        p.task(MappedTaskTest.class, "files", NodeMap.over(customers));
+        p.task(MappedTaskTest.class, "report", TaskNode.options().map(NodeMap.over(customers).key("id")));
+        p.task(MappedTaskTest.class, "files", TaskNode.options().map(NodeMap.over(customers)));
 
         JsonNode nodes = JSON.readTree(p.toJson()).path("nodes");
         assertThat(nodes.get(1).path("config").path("map")).isEqualTo(JSON.readTree("""
@@ -102,7 +103,7 @@ class MappedTaskTest {
         Pipeline p = Pipeline.builder("Scores").project(project).build();
         DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
 
-        p.task(MappedTaskTest.class, "noop", NodeMap.over(customers));
+        p.task(MappedTaskTest.class, "noop", TaskNode.options().map(NodeMap.over(customers)));
 
         JsonNode noop = JSON.readTree(p.toJson()).path("nodes").get(1);
         assertThat(noop.path("config").path("map")).isEqualTo(JSON.readTree("""
@@ -118,7 +119,8 @@ class MappedTaskTest {
         DatasetRef customers = p.sourceDb("Customers", SourceDb.options().query("SELECT id FROM c").connId("shop"));
         String before = p.toJson();
 
-        assertThatThrownBy(() -> p.task(MappedTaskTest.class, "emit", NodeMap.over(customers)))
+        assertThatThrownBy(() -> p.task(MappedTaskTest.class, "emit",
+                TaskNode.options().map(NodeMap.over(customers))))
                 .isInstanceOf(PipelineException.class)
                 .hasMessage("task Emit: " + TASK_CLASS + ".emit declares no input port, but a task that runs once per"
                         + " item receives each item as its input");
@@ -131,9 +133,9 @@ class MappedTaskTest {
 
     @Test
     void refusesANullMap() {
-        Pipeline p = Pipeline.builder("Scores").project(project).build();
+        TaskNode options = TaskNode.options();
 
-        assertThatThrownBy(() -> p.task(MappedTaskTest.class, "score", (NodeMap) null))
+        assertThatThrownBy(() -> options.map(null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("map");
     }
