@@ -61,4 +61,4 @@ core-contract/vendor.sh ../brokoli
 
 `vendor.sh` reads the files from core's git objects, not its working tree, so line endings match core on every platform, and it builds the CLI with the Go toolchain core's `go.mod` names. When everything is written it writes that commit to `CORE_REF`. Commit the result in its own PR.
 
-Go builds from the working tree, so `vendor.sh`, `check.sh` and `check-refusals.sh` stop when the core checkout has local changes, new files included, and name them. All three put files of their own in the checkout while they run, so run them one after the other, or on two checkouts.
+Go builds from the working tree, so `vendor.sh`, `check.sh` and `check-refusals.sh` stop when the core checkout has local changes, new files included, and name them. Git does not show a `go.work`, because core ignores it, so the scripts set `GOWORK=off` and Go uses only the modules core's `go.mod` names. All three put files of their own in the checkout while they run, so run them one after the other, or on two checkouts.
