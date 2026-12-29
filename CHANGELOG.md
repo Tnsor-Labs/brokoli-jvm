@@ -11,6 +11,12 @@ Every entry names its owner.
 
 ### Fixed
 
+- **A task that declares a checked exception** -- @DarzVadckawy. A
+  `@Task` method with `throws IOException`, for example, did not compile,
+  and the error was in the class the processor generates. It may now
+  declare any exception. When it throws one, the run fails with it as the
+  error.
+
 - **The line of an error in a record's field** -- @DarzVadckawy. When a
   field of a record has a type that Brokoli does not have, the compile
   error of the task was on the task's parameter, often in another file. It

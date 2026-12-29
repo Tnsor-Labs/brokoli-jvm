@@ -26,6 +26,7 @@ final class TaskClassWriter {
     private static final String VALUES = "TaskValues";
     private static final String STRING = "java.lang.String";
     private static final String OBJECT = "java.lang.Object";
+    private static final String THROWS_ANYTHING = " throws java.lang.Throwable";
     private static final String VALUE_MAP = "java.util.Map<" + STRING + ", " + OBJECT + ">";
     private static final String VALUE_LIST = "java.util.List<" + OBJECT + ">";
     private static final String ENTRY_SEPARATOR = "#";
@@ -114,7 +115,8 @@ final class TaskClassWriter {
         }
         String call = owner.getQualifiedName() + "." + task.getSimpleName() + "(\n" + CONTINUATION
                 + String.join(",\n" + CONTINUATION, arguments) + ")";
-        return INDENT + "public static " + OBJECT + " " + task.getSimpleName() + "(" + VALUE_MAP + " kwargs) {\n"
+        return INDENT + "public static " + OBJECT + " " + task.getSimpleName() + "(" + VALUE_MAP + " kwargs)"
+                + (task.getThrownTypes().isEmpty() ? "" : THROWS_ANYTHING) + " {\n"
                 + INDENT + INDENT + "return " + VALUES + ".result(" + call + ",\n" + CONTINUATION
                 + writer(task.getReturnType()) + ");\n"
                 + INDENT + "}\n";

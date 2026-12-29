@@ -139,6 +139,7 @@ def onceLedger = newLedger()
 assert once.taskBundles()*.effects() == ['non_idempotent']
 def onceRun = runToEnd(once, [ledger: onceLedger.absolutePath])
 assert onceRun.status == 'failed'
+assert onceRun.error.contains('java.io.IOException: the bank did not answer')
 assert onceLedger.readLines() == ['paid']
 
 def keyed = paying('payWithKey')

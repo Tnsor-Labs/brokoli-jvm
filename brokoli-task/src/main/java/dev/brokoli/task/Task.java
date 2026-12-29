@@ -15,6 +15,9 @@ import java.lang.annotation.Target;
  * carries {@link Default}. Run settings such as retries and timeouts belong to the task's node in
  * the pipeline, not to the task.
  *
+ * <p>The method may declare any exception. When it throws one, the task fails with the exception's
+ * class, message and stack trace as the error, and the server retries it as the task's node says.
+ *
  * <pre>{@code
  * public final class Scores {
  *

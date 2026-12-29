@@ -111,3 +111,13 @@ Three mistakes a task author can make now fail with an error that names their ca
 ## Update (2026-12-26)
 
 The pipeline builder did not fill the ports of a null interface, though the decision above says that it does: it wrote the node of a task over `Rows` with no `interface`, and only `interface_digest` used the helper. Core sends no input to such a node and puts its result in one cell, so the task got no rows and the next node got one row with one column (#155). `TaskBundle.nodeInterface()` now returns the interface with its ports filled in, and `interface_digest` is the digest of the same document, so a caller of `brokoli-bundle` cannot get the one without the other. A pipeline with a `task` node is therefore always IR 2.2 or later, and a task over `Rows` can run once per item.
+
+## Update (2026-12-29)
+
+A `@Task` method may declare checked exceptions (#184). Before, the entry method called it without declaring any, so the generated class did not compile, with an error in code the author never wrote.
+
+The entry method of such a task declares `throws java.lang.Throwable`. Only the harness calls it, by reflection, and the harness reports whatever the task threw as `user_code`, with its class, message and stack trace. The entry method of a task that declares no exception is written as before, so its bundle keeps its digest.
+
+- **Copying the declared types,** as JavaPoet's `MethodSpec.overriding` does, was considered. The generated class could not name an exception class that is private to the task's class.
+- **Catching the exception and throwing an unchecked one around it** was considered. The error of the run would start with the wrapper and not with what the task threw.
+- **Refusing a checked exception,** as Temporal's Java SDK advises for its activities, was considered. There, a workflow calls the activity's method and would have to catch it. No Java code calls a `@Task` method through this SDK.
