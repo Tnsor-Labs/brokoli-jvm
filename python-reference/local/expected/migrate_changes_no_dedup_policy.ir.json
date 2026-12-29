@@ -1,0 +1,68 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Copy changes",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "cdc": true,
+        "cdc_max_batch": 500,
+        "delete_policy": "soft_delete",
+        "dest_conn_id": "dwh",
+        "dest_table": "customers",
+        "dest_uri": "",
+        "key_columns": [
+          "id"
+        ],
+        "mode": "append",
+        "source_conn_id": "crm",
+        "source_query": "SELECT * FROM public.customers",
+        "source_table": "public.customers",
+        "source_uri": ""
+      },
+      "id": "follow_customers_1",
+      "name": "Follow customers",
+      "type": "migrate"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "create_table": true,
+        "cursor_column": "updated_at",
+        "cursor_null_policy": "stop",
+        "dest_conn_id": "dwh",
+        "dest_table": "orders",
+        "dest_uri": "",
+        "drift_policy": "fail",
+        "incremental": true,
+        "key_columns": [
+          "id"
+        ],
+        "mode": "upsert",
+        "route_rejects": true,
+        "source_conn_id": "crm",
+        "source_query": "SELECT * FROM orders",
+        "source_uri": ""
+      },
+      "id": "new_orders_1",
+      "name": "New orders",
+      "type": "migrate"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "copy-changes",
+  "schedule": "",
+  "tags": []
+}
