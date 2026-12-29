@@ -2,6 +2,7 @@ import dev.brokoli.pipeline.Pipeline
 import dev.brokoli.pipeline.SinkDb
 import dev.brokoli.pipeline.SourceDb
 import dev.brokoli.pipeline.SourceFile
+import dev.brokoli.pipeline.TaskNode
 import dev.brokoli.pipeline.TaskProject
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
@@ -10,6 +11,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.security.MessageDigest
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 def server = System.getenv('BROKOLI_E2E_SERVER')
@@ -60,9 +62,10 @@ def upload = { bundle ->
 }
 def finished = ['success', 'failed', 'cancelled']
 def waitSeconds = 120
-def runToEnd = { Pipeline built, String ir, Map parameters ->
+def runToEnd = { Pipeline built, Map parameters ->
     built.taskBundles().each(upload)
-    def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(ir), 'application/json')
+    def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(built.toJson()),
+            'application/json')
     def run = post("/api/pipelines/${pipeline.id}/run", [parameters: parameters])
     def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
     def detail = get("/api/runs/${run.id}")
@@ -73,8 +76,8 @@ def runToEnd = { Pipeline built, String ir, Map parameters ->
     assert detail.status in finished : "run ${run.id} did not finish within ${waitSeconds} s, its last status was ${detail.status}"
     detail
 }
-def runToSuccess = { Pipeline built, Map parameters, String ir = built.toJson() ->
-    def detail = runToEnd(built, ir, parameters)
+def runToSuccess = { Pipeline built, Map parameters ->
+    def detail = runToEnd(built, parameters)
     assert detail.status == 'success' : "run ${detail.id} ended ${detail.status}: ${detail.error}"
     detail
 }
@@ -122,13 +125,8 @@ def paymentTasks = tasks.loadClass('com.example.readings.Payments')
 def paying = { String method ->
     def payment = pipelineNamed("JVM SDK ${method}")
     payment.sourceFile('Read readings', SourceFile.options().path(readings.absolutePath).format('json'))
-            .then(payment.task(paymentTasks, method))
+            .then(payment.task(paymentTasks, method, TaskNode.options().retries(2).retryDelay(Duration.ofMillis(100))))
     payment
-}
-def triedThreeTimes = { Pipeline built ->
-    def ir = json.parseText(built.toJson())
-    ir.nodes.findAll { it.type == 'task' }.each { it.config += [max_retries: 2, retry_delay: 100] }
-    JsonOutput.toJson(ir)
 }
 def newLedger = {
     def ledger = File.createTempFile('ledger', '.txt')
@@ -139,14 +137,14 @@ def newLedger = {
 def once = paying('payOnce')
 def onceLedger = newLedger()
 assert once.taskBundles()*.effects() == ['non_idempotent']
-def onceRun = runToEnd(once, triedThreeTimes(once), [ledger: onceLedger.absolutePath])
+def onceRun = runToEnd(once, [ledger: onceLedger.absolutePath])
 assert onceRun.status == 'failed'
 assert onceLedger.readLines() == ['paid']
 
 def keyed = paying('payWithKey')
 def keyedLedger = newLedger()
 assert keyed.taskBundles()*.effects() == ['idempotent_with_key']
-runToSuccess(keyed, [ledger: keyedLedger.absolutePath], triedThreeTimes(keyed))
+runToSuccess(keyed, [ledger: keyedLedger.absolutePath])
 def keys = keyedLedger.readLines()
 assert keys.size() == 2
 assert keys[0] ==~ /[0-9a-f]{64}/

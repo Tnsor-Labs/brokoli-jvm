@@ -76,7 +76,7 @@ public interface WithNodeOptions<SELF extends WithNodeOptions<SELF>> {
      * @param timeout the timeout, a whole number of seconds
      * @return the new options
      * @throws IllegalArgumentException if the timeout is negative or not a whole number of seconds, or is zero for
-     *         a {@link Code}
+     *         a {@link Code} or a {@link TaskNode}
      */
     default SELF timeout(Duration timeout) {
         return node(node().timeout(timeout));

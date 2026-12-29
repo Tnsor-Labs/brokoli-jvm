@@ -512,7 +512,7 @@ final class CoreRefusals {
 
     private static Pipeline mappedTask(TaskProject project, String method) {
         Pipeline p = Pipeline.builder("Shop").project(project).build();
-        p.task(MappedTaskTest.class, method, NodeMap.over(customers(p)));
+        p.task(MappedTaskTest.class, method, TaskNode.options().map(NodeMap.over(customers(p))));
         return p;
     }
 

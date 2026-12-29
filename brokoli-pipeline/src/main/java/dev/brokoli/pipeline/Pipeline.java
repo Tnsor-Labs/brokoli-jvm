@@ -874,7 +874,8 @@ public final class Pipeline {
      * packages the pipeline's task project into one task-bundle/v2 archive per task, as
      * {@code brokoli-maven-plugin} does; the node references its task's archive by digest, carries the task's
      * interface, and adds the task's parameters to the pipeline's. {@link #taskBundles()} returns the archives the
-     * pipeline's task nodes reference.
+     * pipeline's task nodes reference. The server stops the task after 30 seconds;
+     * {@link #task(Class, String, TaskNode, NodeRef...)} takes another timeout.
      *
      * @param taskClass the class that declares the method
      * @param method the method's name, such as {@code "dailyRollup"}
@@ -889,40 +890,44 @@ public final class Pipeline {
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef task(Class<?> taskClass, String method, NodeRef... inputs) {
-        return task(taskClass, method, Optional.empty(), inputs);
+        return task(taskClass, method, TaskNode.options(), inputs);
     }
 
     /**
-     * Adds a {@code task} node that runs a {@code @Task} method once per item of a collection, instead of once over
-     * its whole input, as {@link NodeMap} says, and is otherwise the node {@link #task(Class, String, NodeRef...)}
-     * adds. Each run's input holds one item.
+     * Adds a {@code task} node that runs a {@code @Task} method with options of its own, such as retries and a timeout,
+     * and is otherwise the node {@link #task(Class, String, NodeRef...)} adds:
      *
-     * <p>If the task outputs an artifact, or a collection of artifacts, the node's output has one row per file, and its
-     * {@code map_key} column names the item the file came from: the item's value of the map's key, or its position from
-     * 0 if the map has no key. A server older than 0.29.0 refuses such a node when the pipeline is saved. A
-     * {@code @Task} method cannot declare such an output yet: it returns {@code Rows} or a {@code List} of a record.
+     * <pre>{@code
+     * p.task(Scores.class, "dailyRollup", TaskNode.options().retries(3).timeout(Duration.ofMinutes(10)), rows);
+     * p.task(Scores.class, "scoreCustomer", TaskNode.options().map(NodeMap.over(customers).key("id")));
+     * }</pre>
+     *
+     * <p>With a {@link NodeMap} the task runs once per item of a collection, instead of once over its whole input, and
+     * each run's input holds one item. If such a task outputs an artifact, or a collection of artifacts, the node's
+     * output has one row per file, and its {@code map_key} column names the item the file came from: the item's value
+     * of the map's key, or its position from 0 if the map has no key. A server older than 0.29.0 refuses such a node
+     * when the pipeline is saved. A {@code @Task} method cannot declare such an output yet: it returns {@code Rows} or
+     * a {@code List} of a record.
      *
      * @param taskClass the class that declares the method
-     * @param method the method's name, such as {@code "scoreCustomer"}
-     * @param map the collection the task runs once per item of, such as {@code NodeMap.over(customers)}
-     * @param inputs the other nodes the task runs after, if any
+     * @param method the method's name, such as {@code "dailyRollup"}
+     * @param options the limits, the collection the task runs once per item of, and the node's options
+     * @param inputs the nodes whose output the task reads or, if it runs once per item, the other nodes it runs after,
+     *         if any
      * @return the node
-     * @throws PipelineException if the pipeline has no task project, the project has no such task, the task declares
-     *         no input port, which the server refuses for a task that runs once per item, an input or a collection
-     *         belongs to another pipeline, is a condition that routes branches, or is a sink, a notify or a migrate,
-     *         which the server refuses an edge from, or the task declares a parameter that another task of the
-     *         pipeline declares differently
+     * @throws PipelineException if the pipeline has no task project, the project has no such task, the task runs once
+     *         per item and declares no input port, which the server refuses, the node key is the id of another node of
+     *         the pipeline, an input or a collection belongs to another pipeline, is a condition that routes branches,
+     *         or is a sink, a notify or a migrate, which the server refuses an edge from, or the task declares a
+     *         parameter that another task of the pipeline declares differently
      * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
      *         a cap core applies on upload
      * @throws NullPointerException if a value is {@code null}
      */
-    public NodeRef task(Class<?> taskClass, String method, NodeMap map, NodeRef... inputs) {
-        return task(taskClass, method, Optional.of(Objects.requireNonNull(map, "map")), inputs);
-    }
-
-    private NodeRef task(Class<?> taskClass, String method, Optional<NodeMap> map, NodeRef... inputs) {
+    public NodeRef task(Class<?> taskClass, String method, TaskNode options, NodeRef... inputs) {
         Objects.requireNonNull(taskClass, "taskClass");
         Objects.requireNonNull(method, "method");
+        Objects.requireNonNull(options, "options");
         List<NodeRef> from = List.of(inputs);
         from.forEach(this::requireOwn);
         TaskBundle bundle = packaged(taskClass, method).stream()
@@ -932,15 +937,19 @@ public final class Pipeline {
         Map<String, JsonNode> declared = new LinkedHashMap<>();
         bundle.parameters().ifPresent(found -> found.properties().forEach(p -> declared.put(p.getKey(), p.getValue())));
         declared.forEach((parameter, declaration) -> requireSameDeclaration(bundle, parameter, declaration));
-        MapRules.requireMappableTask(bundle, map);
+        MapRules.requireMappableTask(bundle, options.map());
         String digest = bundle.digest();
         ObjectNode reference = JSON.objectNode();
         reference.put(IrFields.DIGEST, digest);
         reference.put(IrFields.FORMAT, TaskBundle.FORMAT);
         ObjectNode config = JSON.objectNode();
         config.set(IrFields.TASK_BUNDLE, reference);
+        options.node().writeRetriesAndTimeout(config);
+        options.maxMemoryMb().ifPresent(megabytes -> config.put(IrFields.MAX_MEMORY_MB, megabytes));
+        options.maxCpuTime().ifPresent(cpuTime -> config.put(IrFields.MAX_CPU_SECONDS, cpuTime.toSeconds()));
+        options.node().writePool(config);
         String id = add(IrFields.TASK, bundle.name(), config, bundle.nodeInterface(),
-                MapRules.withCollections(from, config, map), NodeOptions.defaults());
+                MapRules.withCollections(from, config, options.map()), options.node());
         parameters.putAll(declared);
         bundles.putIfAbsent(digest, bundle);
         return new NodeRef(id, this);

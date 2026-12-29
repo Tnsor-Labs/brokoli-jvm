@@ -130,7 +130,18 @@ String digest = p.digest();
 
 `task` adds a `task` node for a `@Task` method. The first call packages the project into one bundle per task, as the Maven plugin does, and the node references its task's bundle by digest. `p.taskBundles()` returns the bundles to upload before the pipeline. A node's id is made from its name, so `"Read"` is `read_1`. `p.render()` is the canonical rendering of core's `ir-canonicalization.md`, and `p.digest()` is its `sha256:`.
 
-The builder takes the pipeline's schedule, SLA, dependencies, webhook and hooks, and every node takes a node key, retries, a retry delay, a timeout and a pool. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
+The server stops a task after 30 seconds. `TaskNode.options()` sets another timeout, with retries, a pool, limits for memory and CPU time, and a map:
+
+```java
+p.task(Scores.class, "dailyRollup", TaskNode.options()
+        .timeout(Duration.ofMinutes(10))
+        .retries(3)
+        .maxMemoryMb(512), rows);
+```
+
+`maxMemoryMb` is the most the task's JVM may use for its heap. Without it the server's own limit applies, and if the server has none, the JVM chooses one from the memory of the machine. `maxCpuTime` is applied only by a server on Linux.
+
+The builder takes the pipeline's schedule, SLA, dependencies, webhook and hooks, and the options of a node set its node key, retries, retry delay, timeout and pool, where the node takes them. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
 
 ```java
 Pipeline p = Pipeline.builder("Hourly Slices")

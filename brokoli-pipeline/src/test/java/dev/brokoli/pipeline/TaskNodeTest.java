@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -82,6 +83,82 @@ class TaskNodeTest {
                 [{"from":"read_1","to":"score_1"}]"""));
         assertThat(ir.path("parameters")).isEqualTo(JSON.readTree(THRESHOLD));
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void writesTheOptionsOfATaskNodeAfterItsBundleAndTheMapLast() {
+        Pipeline p = Pipeline.builder("Scores").project(project).build();
+        DatasetRef rows = p.sourceFile("Read", SourceFile.options().path("/data/rows.json").format("json"));
+
+        NodeRef score = p.task(TaskNodeTest.class, "score", TaskNode.options()
+                .map(NodeMap.over(rows).key("id"))
+                .pool("bank")
+                .maxCpuTime(Duration.ofMinutes(2))
+                .maxMemoryMb(512)
+                .timeout(Duration.ofMinutes(10))
+                .retryDelay(Duration.ofMillis(1500))
+                .retries(3, Backoff.FIXED)
+                .nodeKey("score-rows"));
+
+        String digest = p.taskBundles().get(0).digest();
+        assertThat(score.nodeId()).isEqualTo("score-rows");
+        assertThat(config(p, 1).toString()).isEqualTo("""
+                {"task_bundle":{"digest":"%s","format":"brokoli.task-bundle/v2"},"max_retries":3,\
+                "retry_backoff":"fixed","retry_delay":1500,"timeout":600,"max_memory_mb":512,"max_cpu_seconds":120,\
+                "pool":"bank","map":{"over":"read_1","key":"id"}}""".formatted(digest));
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void writesATaskNodeWithDefaultOptionsAsOneWithout() {
+        Pipeline without = Pipeline.builder("Scores").project(project).build();
+        without.task(TaskNodeTest.class, "score", without.sourceFile("Read", SourceFile.options().path("/in.csv")));
+        Pipeline defaults = Pipeline.builder("Scores").project(project).build();
+        defaults.task(TaskNodeTest.class, "score", TaskNode.options(),
+                defaults.sourceFile("Read", SourceFile.options().path("/in.csv")));
+
+        assertThat(defaults.toJson()).isEqualTo(without.toJson());
+        assertThat(config(defaults, 1).propertyNames()).containsExactly("task_bundle");
+    }
+
+    @Test
+    void refusesANodeKeyThatIsTheIdOfAnotherNodeAndAddsNoTask() {
+        Pipeline p = Pipeline.builder("Scores").project(project).build();
+        p.sourceFile("Read", SourceFile.options().path("/data/rows.json").nodeKey("score"));
+        String before = p.toJson();
+
+        assertThatThrownBy(() -> p.task(TaskNodeTest.class, "score", TaskNode.options().nodeKey("score")))
+                .isInstanceOf(PipelineException.class)
+                .hasMessageContaining("score");
+        assertThat(p.toJson()).isEqualTo(before);
+        assertThat(p.taskBundles()).isEmpty();
+    }
+
+    @Test
+    void refusesLimitsTheServerWouldNotApply() {
+        TaskNode options = TaskNode.options();
+
+        assertThatThrownBy(() -> options.timeout(Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("timeout PT0S is not positive");
+        assertThatThrownBy(() -> options.maxMemoryMb(0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("memory limit 0 MB is not positive");
+        assertThatThrownBy(() -> options.maxCpuTime(Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CPU time limit PT0S is not positive");
+        assertThatThrownBy(() -> options.maxCpuTime(Duration.ofMillis(1500)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("CPU time limit PT1.5S is not a whole number of seconds, which the server takes");
+    }
+
+    @Test
+    void refusesNullOptions() {
+        Pipeline p = Pipeline.builder("Scores").project(project).build();
+
+        assertThatThrownBy(() -> p.task(TaskNodeTest.class, "score", (TaskNode) null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("options");
     }
 
     @Test
@@ -210,6 +287,10 @@ class TaskNodeTest {
                 .isInstanceOf(PipelineException.class)
                 .hasMessage("nodes from different pipelines cannot be connected: read_1 is not a node of pipeline"
                         + " Scores");
+    }
+
+    private static JsonNode config(Pipeline p, int node) {
+        return JSON.readTree(p.toJson()).path("nodes").get(node).path("config");
     }
 
     private static void write(Path file, String text) throws IOException {
