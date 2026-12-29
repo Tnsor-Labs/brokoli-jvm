@@ -126,3 +126,7 @@ Four places where the processor ignored what a user wrote now follow the rule th
 The processor never claims `@Task` or `@Default`: `process` returns `false`, so another processor still sees them, as Error Prone's DoNotClaimAnnotations rule and AutoValue do. Under `-Xlint:all`, javac then warns that no processor claimed them. The README shows `-Xlint:-processing` for a build that uses `-Werror` (#16).
 
 A `float64` in the task file is written as the shortest decimal that reads back as the same `double`, laid out by ECMAScript's Number-to-string rule, as RFC 8785 section 3.2.2.3 requires: `1e+23`, `0.000001`, `5e-324`. That is the text Go's `encoding/json` and JavaScript's `JSON.stringify` write, and the same source now gives the same task file on JDK 17, 21 and 25 (#10). `Double.toString` is not used directly, because before JDK 19 it does not always give the shortest digits (JDK-4511638). The bundle plugin renders `interface_digest`'s canonical JSON with the same writer, `dev.brokoli.task.internal.JsonNumbers`.
+
+## Update (2026-12-29)
+
+The task file has the `effects` of each task, `pure`, `idempotent_with_key` or `non_idempotent`, also when `@Task` does not say (#177). `brokoli-bundle` refuses a task file without them, because an older processor would otherwise drop what a task declares and its bundle would say `pure`.

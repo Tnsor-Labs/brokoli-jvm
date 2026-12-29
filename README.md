@@ -72,6 +72,26 @@ The processor leaves `@Task` and `@Default` unclaimed, so other processors still
 </compilerArgs>
 ```
 
+### A task that changes another system
+
+The server may start a task again in the same run: when it fails and its node has retries, and when the worker that runs it dies. A task that only returns rows can take that. A task that makes a payment or sends a message says so with `effects`:
+
+```java
+@Task(effects = Effects.IDEMPOTENT_WITH_KEY)
+public static Rows charge(Rows input) {
+    String key = Effects.idempotencyKey();
+    return input.map(order -> order.with("charge", bank.charge(order.getLong("cents"), key + "-" + order.getLong("id"))));
+}
+```
+
+| `effects` | What the server does |
+|---|---|
+| `Effects.PURE`, the default | It may start the task again. |
+| `Effects.IDEMPOTENT_WITH_KEY` | It may start the task again, and gives it a key that is the same each time in the run. A system that takes such a key makes the change once. |
+| `Effects.NON_IDEMPOTENT` | It starts the task once in a run. If the task fails or its worker dies after that, the run fails. |
+
+`Effects.idempotencyKey()` throws when there is no key, so no change is made without one. When a person resumes a run from this task, that is a new run: the task is started again, with a new key. All this needs a server v0.35.1 or newer; an older one may start every task again.
+
 ## Packaging tasks
 
 `brokoli-maven-plugin` writes one task bundle per `@Task` method when the project is packaged:

@@ -25,7 +25,7 @@ class ManifestJsonTest {
     @Test
     void writesTheBuilderAfterTheSourceDigestAndTheFilesLast() {
         Manifest manifest = new Manifest("Rollup", "sha256:i", "sha256:s", "brokoli-jvm/0.1.0",
-                List.of(Payload.jvm("com.example.T_BrokoliTasks", "run", "sha256:s")),
+                List.of(Payload.jvm("com.example.T_BrokoliTasks", "run", "pure", "sha256:s")),
                 List.of(new FileEntry("com/example/T.class", 3, "abc")));
 
         assertThat(text(manifest)).isEqualTo("{\"format\":\"brokoli.task-bundle/v2\",\"name\":\"Rollup\","

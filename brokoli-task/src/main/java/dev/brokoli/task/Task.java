@@ -37,4 +37,13 @@ public @interface Task {
      * @return the display name, or an empty string to take it from the method name
      */
     String name() default "";
+
+    /**
+     * What the task does besides returning its output, and so whether the server may start it again in the same run.
+     * A task that changes another system, such as one that makes a payment, says
+     * {@link Effects#IDEMPOTENT_WITH_KEY} or {@link Effects#NON_IDEMPOTENT}.
+     *
+     * @return the effects, {@link Effects#PURE} when the task does not say
+     */
+    Effects effects() default Effects.PURE;
 }

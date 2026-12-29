@@ -60,10 +60,9 @@ def upload = { bundle ->
 }
 def finished = ['success', 'failed', 'cancelled']
 def waitSeconds = 120
-def runToSuccess = { Pipeline built, Map parameters ->
+def runToEnd = { Pipeline built, String ir, Map parameters ->
     built.taskBundles().each(upload)
-    def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(built.toJson()),
-            'application/json')
+    def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(ir), 'application/json')
     def run = post("/api/pipelines/${pipeline.id}/run", [parameters: parameters])
     def deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(waitSeconds)
     def detail = get("/api/runs/${run.id}")
@@ -72,7 +71,11 @@ def runToSuccess = { Pipeline built, Map parameters ->
         detail = get("/api/runs/${run.id}")
     }
     assert detail.status in finished : "run ${run.id} did not finish within ${waitSeconds} s, its last status was ${detail.status}"
-    assert detail.status == 'success' : "run ${run.id} ended ${detail.status}: ${detail.error}"
+    detail
+}
+def runToSuccess = { Pipeline built, Map parameters, String ir = built.toJson() ->
+    def detail = runToEnd(built, ir, parameters)
+    assert detail.status == 'success' : "run ${detail.id} ended ${detail.status}: ${detail.error}"
     detail
 }
 def rowsOf = { run, node -> get("/api/runs/${run.id}/nodes/${node.nodeId()}/preview").rows }
@@ -114,5 +117,39 @@ def reversedTwice = taken.collect { sensor, bytes ->
     [sensor: sensor, type: 'blob', photo: hex(bytes.reverse()) * 2]
 }
 assert rowsOf(runToSuccess(check, [:]), stored) == reversedTwice
+
+def paymentTasks = tasks.loadClass('com.example.readings.Payments')
+def paying = { String method ->
+    def payment = pipelineNamed("JVM SDK ${method}")
+    payment.sourceFile('Read readings', SourceFile.options().path(readings.absolutePath).format('json'))
+            .then(payment.task(paymentTasks, method))
+    payment
+}
+def triedThreeTimes = { Pipeline built ->
+    def ir = json.parseText(built.toJson())
+    ir.nodes.findAll { it.type == 'task' }.each { it.config += [max_retries: 2, retry_delay: 100] }
+    JsonOutput.toJson(ir)
+}
+def newLedger = {
+    def ledger = File.createTempFile('ledger', '.txt')
+    ledger.deleteOnExit()
+    ledger
+}
+
+def once = paying('payOnce')
+def onceLedger = newLedger()
+assert once.taskBundles()*.effects() == ['non_idempotent']
+def onceRun = runToEnd(once, triedThreeTimes(once), [ledger: onceLedger.absolutePath])
+assert onceRun.status == 'failed'
+assert onceLedger.readLines() == ['paid']
+
+def keyed = paying('payWithKey')
+def keyedLedger = newLedger()
+assert keyed.taskBundles()*.effects() == ['idempotent_with_key']
+runToSuccess(keyed, [ledger: keyedLedger.absolutePath], triedThreeTimes(keyed))
+def keys = keyedLedger.readLines()
+assert keys.size() == 2
+assert keys[0] ==~ /[0-9a-f]{64}/
+assert keys[0] == keys[1]
 
 true

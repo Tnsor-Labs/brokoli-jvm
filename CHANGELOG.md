@@ -282,6 +282,14 @@ Every entry names its owner.
 
 ### Added
 
+- **What a task does besides its output** -- @DarzVadckawy. The bundle of
+  every task said `pure`, so the server could start a task that makes a
+  payment twice. `@Task(effects = Effects.NON_IDEMPOTENT)` has a run start
+  the task once. With `Effects.IDEMPOTENT_WITH_KEY` the server may start it
+  again, and `Effects.idempotencyKey()` returns a key that is the same each
+  time in the run, or throws when there is none. A task that does not say
+  stays `pure`. Needs a server v0.35.1 or newer.
+
 - **Execution profiles for a `sourceApi`** -- @DarzVadckawy.
   `SourceApi.profile` takes `ExecutionProfile.publicApiSafe()`,
   `highThroughput(20)` or `strict()`, the three both other SDKs have, and

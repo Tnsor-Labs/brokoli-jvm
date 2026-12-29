@@ -12,6 +12,7 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 
@@ -48,7 +49,8 @@ final class TaskReader {
         Map<String, Object> inputRow = types.datasetRow(input.asType(), label + " input", input);
         Map<String, Object> resultRow = types.datasetRow(method.getReturnType(), label + " result", method);
         return new TaskDeclaration(method.getSimpleName().toString(), displayName(method, label),
-                nodeInterface(inputRow, resultRow), parameters(parameters.subList(1, parameters.size()), label));
+                effects(method), nodeInterface(inputRow, resultRow),
+                parameters(parameters.subList(1, parameters.size()), label));
     }
 
     private static void checkCallable(ExecutableElement method, TypeElement owner, String label) {
@@ -91,6 +93,10 @@ final class TaskReader {
                     + surrogate.getAsInt() + "; Brokoli text must be valid Unicode", method);
         }
         return explicit;
+    }
+
+    private static String effects(ExecutableElement method) {
+        return method.getAnnotation(Task.class).effects().name().toLowerCase(Locale.ROOT);
     }
 
     private static Map<String, Object> nodeInterface(Map<String, Object> inputRow, Map<String, Object> resultRow) {

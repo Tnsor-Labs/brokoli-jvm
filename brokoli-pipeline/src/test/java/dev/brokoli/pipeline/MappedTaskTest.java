@@ -26,7 +26,8 @@ class MappedTaskTest {
     private static final String TASK_FILE = """
             {"format":"brokoli.jvm-tasks/v1","class":"%1$s","tasks":[\
             %2$s,%3$s,%4$s,%5$s,%6$s,\
-            {"method":"noop","entrypoint":"%1$s_BrokoliTasks#noop","name":"Noop","interface":null,"parameters":null}]}
+            {"method":"noop","entrypoint":"%1$s_BrokoliTasks#noop","name":"Noop","effects":"pure","interface":null,\
+            "parameters":null}]}
             """.formatted(TASK_CLASS,
             task("score", "Score", "{\"input\":{\"value\":" + DATASET + "}}", DATASET),
             task("report", "Report", "{\"input\":{\"value\":" + DATASET + "}}", ARTIFACT),
@@ -143,7 +144,7 @@ class MappedTaskTest {
 
     private static String task(String method, String name, String inputs, String output) {
         return """
-                {"method":"%1$s","entrypoint":"%2$s_BrokoliTasks#%1$s","name":"%3$s","interface":\
+                {"method":"%1$s","entrypoint":"%2$s_BrokoliTasks#%1$s","name":"%3$s","effects":"pure","interface":\
                 {"contract":"brokoli.task-interface/v1","inputs":%4$s,"outputs":{"result":{"value":%5$s}}},\
                 "parameters":null}""".formatted(method, TASK_CLASS, name, inputs, output);
     }

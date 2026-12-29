@@ -14,7 +14,8 @@ import java.util.Objects;
  * <p>Every bundle holds the same files: everything under the classes directory except
  * {@code META-INF/brokoli/}, at its path relative to that directory, and each jar under {@code lib/} by its file
  * name. Only the manifest differs: its {@code name} is the task's display name, its entrypoint is the task's
- * generated entry method, and its {@code interface_digest} is the digest of the task's interface.
+ * generated entry method, its {@code effects} are the ones the task declares, and its {@code interface_digest} is
+ * the digest of the task's interface.
  */
 public final class TaskBundles {
 

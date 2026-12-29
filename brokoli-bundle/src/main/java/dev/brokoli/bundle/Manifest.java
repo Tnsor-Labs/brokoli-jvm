@@ -20,7 +20,6 @@ record Manifest(String name, String interfaceDigest, String sourceDigest, String
         static final String JVM_ID = "jvm-any";
         static final String JVM_RUNTIME = "jvm";
         static final String ANY = "any";
-        static final String PURE = "pure";
 
         Payload {
             Objects.requireNonNull(id, "id");
@@ -33,8 +32,8 @@ record Manifest(String name, String interfaceDigest, String sourceDigest, String
             Objects.requireNonNull(payloadDigest, "payloadDigest");
         }
 
-        static Payload jvm(String module, String symbol, String payloadDigest) {
-            return new Payload(JVM_ID, JVM_RUNTIME, ANY, ANY, module, symbol, PURE, payloadDigest);
+        static Payload jvm(String module, String symbol, String effects, String payloadDigest) {
+            return new Payload(JVM_ID, JVM_RUNTIME, ANY, ANY, module, symbol, effects, payloadDigest);
         }
     }
 

@@ -78,7 +78,7 @@ class AttachedBundlesTest {
             }
             tasks.append("{\"method\":\"").append(method).append("\",\"entrypoint\":\"").append(owner)
                     .append("_BrokoliTasks#").append(method).append("\",\"name\":\"").append(method)
-                    .append("\",\"interface\":null,\"parameters\":null}");
+                    .append("\",\"effects\":\"pure\",\"interface\":null,\"parameters\":null}");
         }
         Path classes = project.resolve("classes");
         Path file = classes.resolve("META-INF/brokoli/tasks/" + owner + ".json");

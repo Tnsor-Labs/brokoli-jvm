@@ -24,8 +24,9 @@ class TaskBundlesTest {
     private static final String TASK_FILE = """
             {"format":"brokoli.jvm-tasks/v1","class":"com.example.Transforms","tasks":[\
             {"method":"dailyRollup","entrypoint":"com.example.Transforms_BrokoliTasks#dailyRollup",\
-            "name":"Daily Rollup","interface":null,"parameters":null},\
+            "name":"Daily Rollup","effects":"pure","interface":null,"parameters":null},\
             {"method":"score","entrypoint":"com.example.Transforms_BrokoliTasks#score","name":"Score",\
+            "effects":"non_idempotent",\
             "interface":{"contract":"brokoli.task-interface/v1","inputs":{"input":{"value":{"kind":"dataset",\
             "row":{"kind":"record","fields":[{"name":"id","type":{"kind":"int64"},"required":true}],\
             "additional_fields":false}}}},"outputs":{"result":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}}},\
@@ -42,11 +43,11 @@ class TaskBundlesTest {
         List<TaskBundle> bundles = TaskBundles.of(classes, List.of(), null);
 
         assertThat(bundles).extracting(TaskBundle::name, TaskBundle::className, TaskBundle::method,
-                TaskBundle::entrypoint).containsExactly(
+                TaskBundle::entrypoint, TaskBundle::effects).containsExactly(
                         tuple("Daily Rollup", "com.example.Transforms", "dailyRollup",
-                                "com.example.Transforms_BrokoliTasks#dailyRollup"),
+                                "com.example.Transforms_BrokoliTasks#dailyRollup", "pure"),
                         tuple("Score", "com.example.Transforms", "score",
-                                "com.example.Transforms_BrokoliTasks#score"));
+                                "com.example.Transforms_BrokoliTasks#score", "non_idempotent"));
         assertThat(bundles.get(0).interfaceDigest()).isEqualTo(TaskInterfaces.interfaceDigest(null));
         assertThat(bundles.get(1).interfaceDigest()).isNotEqualTo(bundles.get(0).interfaceDigest());
         assertThat(bundles.get(1).sourceDigest()).isEqualTo(bundles.get(0).sourceDigest());
@@ -96,7 +97,7 @@ class TaskBundlesTest {
                 + bundle.sourceDigest() + "\",\"build\":{\"builder\":\"brokoli-jvm/0.1.0\"},"
                 + "\"payloads\":[{\"id\":\"jvm-any\",\"runtime\":\"jvm\",\"os\":\"any\",\"arch\":\"any\","
                 + "\"entrypoint\":{\"module\":\"com.example.Transforms_BrokoliTasks\",\"symbol\":\"score\"},"
-                + "\"effects\":\"pure\",\"payload_digest\":\"" + bundle.sourceDigest() + "\"}],"
+                + "\"effects\":\"non_idempotent\",\"payload_digest\":\"" + bundle.sourceDigest() + "\"}],"
                 + "\"files\":[{\"path\":\"application.properties\",");
     }
 
@@ -223,6 +224,17 @@ class TaskBundlesTest {
                 .isInstanceOf(BundleException.class)
                 .hasMessageStartingWith("task file META-INF/brokoli/tasks/com.example.T.json is not valid JSON: ")
                 .hasMessageContaining("format");
+    }
+
+    @Test
+    void refusesATaskFileThatDoesNotSayTheEffects() throws IOException {
+        Path classes = project.resolve("classes");
+        write(classes.resolve("META-INF/brokoli/tasks/com.example.T.json"),
+                TASK_FILE.replace("\"effects\":\"pure\",", ""));
+
+        assertThatThrownBy(() -> TaskBundles.of(classes, List.of(), null))
+                .isInstanceOf(BundleException.class)
+                .hasMessage("task file META-INF/brokoli/tasks/com.example.T.json has no \"effects\" text");
     }
 
     @Test

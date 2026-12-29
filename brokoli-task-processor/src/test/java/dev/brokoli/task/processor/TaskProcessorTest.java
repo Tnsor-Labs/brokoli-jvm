@@ -70,6 +70,49 @@ class TaskProcessorTest {
     }
 
     @Test
+    void writesTheEffectsOfEachTaskInTheWordsOfTheBundle() {
+        Compilation compilation = compileTasks(output, """
+                @Task
+                public static Rows undeclared(Rows input) {
+                    return input;
+                }
+
+                @Task(effects = Effects.PURE)
+                public static Rows pure(Rows input) {
+                    return input;
+                }
+
+                @Task(effects = Effects.IDEMPOTENT_WITH_KEY)
+                public static Rows charge(Rows input) {
+                    return input;
+                }
+
+                @Task(effects = Effects.NON_IDEMPOTENT)
+                public static Rows send(Rows input) {
+                    return input;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(compilation.task(TASKS, "undeclared").get("effects").asString()).isEqualTo("pure");
+        assertThat(compilation.task(TASKS, "pure").get("effects").asString()).isEqualTo("pure");
+        assertThat(compilation.task(TASKS, "charge").get("effects").asString()).isEqualTo("idempotent_with_key");
+        assertThat(compilation.task(TASKS, "send").get("effects").asString()).isEqualTo("non_idempotent");
+    }
+
+    @Test
+    void leavesEffectsThatDoNotExistToTheCompiler() {
+        Compilation compilation = compileTasks(output, """
+                @Task(effects = Effects.ONCE)
+                public static Rows send(Rows input) {
+                    return input;
+                }
+                """);
+
+        assertThat(compilation.errorLines()).containsExactly("Tasks.java: @Task(effects = Effects.ONCE)");
+    }
+
+    @Test
     void aClassWithoutTasksGetsNoTaskFile() {
         Compilation compilation = compileTasks(output, """
                 public static Rows notATask(Rows input) {

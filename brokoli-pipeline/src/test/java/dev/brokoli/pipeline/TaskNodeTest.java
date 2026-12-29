@@ -39,10 +39,12 @@ class TaskNodeTest {
     private static final String TASK_FILE = """
             {"format":"brokoli.jvm-tasks/v1","class":"%1$s","tasks":[\
             {"method":"score","entrypoint":"%1$s_BrokoliTasks#score","name":"Score",\
-            "interface":%2$s,"parameters":%3$s},\
-            {"method":"load","entrypoint":"%1$s_BrokoliTasks#load","name":"Load","interface":%4$s,"parameters":null},\
-            {"method":"noop","entrypoint":"%1$s_BrokoliTasks#noop","name":"Noop","interface":null,"parameters":null},\
-            {"method":"rank","entrypoint":"%1$s_BrokoliTasks#rank","name":"Rank","interface":null,\
+            "effects":"pure","interface":%2$s,"parameters":%3$s},\
+            {"method":"load","entrypoint":"%1$s_BrokoliTasks#load","name":"Load","effects":"pure",\
+            "interface":%4$s,"parameters":null},\
+            {"method":"noop","entrypoint":"%1$s_BrokoliTasks#noop","name":"Noop","effects":"pure",\
+            "interface":null,"parameters":null},\
+            {"method":"rank","entrypoint":"%1$s_BrokoliTasks#rank","name":"Rank","effects":"pure","interface":null,\
             "parameters":{"threshold":{"type":{"kind":"int64"},"required":true}}}]}
             """.formatted(TASK_CLASS, SCORE_INTERFACE, THRESHOLD, NO_INPUT_INTERFACE);
 
