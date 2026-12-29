@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export GOWORK=off
 
 core="$(cd "${1:?usage: core-contract/vendor.sh <core checkout> [output directory]}" && pwd)"
 here="$(cd "$(dirname "$0")" && pwd)"

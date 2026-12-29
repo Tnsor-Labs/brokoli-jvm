@@ -26,7 +26,9 @@ Every entry names its owner.
   and names the change, as `check.sh` and `check-refusals.sh` do.
   `python-reference/vendor.sh` runs the Python SDK from its last commit.
   Both write the commits they used, to `CORE_REF` and `REFS`, which was a
-  step of its own, and leave no temporary files behind. Three modules also
+  step of its own, and leave no temporary files behind. A `go.work` in
+  core's checkout, which git does not show, no longer changes what they
+  build. Three modules also
   ignored `src/test/resources`, and now read it.
 
 - **The encoding of the builder's version file** -- @DarzVadckawy. The
@@ -262,7 +264,7 @@ Every entry names its owner.
   `python-reference/local/` now has such a group, whose branches meet in a
   `union`, and the builder renders it byte for byte as the Python SDK does.
 
-- **CI runs the end-to-end test and the benchmarks on core v0.34.2** --
+- **CI runs the end-to-end test and the benchmarks on core v0.35.1** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
   a task as text. Core sends bytes since v0.34.0, and the Javadoc and the
   README name that version. The end-to-end test now reads three values from
@@ -270,7 +272,7 @@ Every entry names its owner.
   an empty one. It passes them through a task over `Rows` and a task over
   records, and checks the bytes the server stores.
 
-- **`CORE_REF` is now core v0.34.2** -- @hc12r, @DarzVadckawy. The
+- **`CORE_REF` is now core v0.35.1** -- @hc12r, @DarzVadckawy. The
   vendored IR 2.3 schema gains `when_paused` on a dependency rule. The
   refusal cases now cover a node with too many inputs in a group, which
   core refuses since v0.33.0. A `call` or a `wait` in a group and the
