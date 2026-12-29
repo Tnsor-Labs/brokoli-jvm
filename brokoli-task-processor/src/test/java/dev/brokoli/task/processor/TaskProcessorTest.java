@@ -109,7 +109,7 @@ class TaskProcessorTest {
                 }
                 """);
 
-        assertThat(compilation.errors()).singleElement().asString().contains("cannot find symbol", "ONCE");
+        assertThat(compilation.errorLines()).containsExactly("Tasks.java: @Task(effects = Effects.ONCE)");
     }
 
     @Test
