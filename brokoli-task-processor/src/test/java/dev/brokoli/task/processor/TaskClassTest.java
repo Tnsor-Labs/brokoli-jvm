@@ -10,6 +10,9 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -217,7 +220,72 @@ class TaskClassTest {
     }
 
     @Test
-    void aTaskCompilesInAPackageThatDeclaresItsOwnStringObjectAndTaskValues() {
+    void aTaskMayDeclareAnyExceptionAndTheHarnessGetsTheOneItThrows() {
+        Compilation compilation = compileTasks(output, """
+                private static final class BankException extends Exception {
+                    private BankException(String message) {
+                        super(message);
+                    }
+                }
+
+                @Task
+                public static Rows read(Rows input) throws java.io.IOException, InterruptedException {
+                    throw new java.io.IOException("no file");
+                }
+
+                @Task
+                public static Rows pay(Rows input) throws BankException {
+                    throw new BankException("no answer");
+                }
+
+                @Task
+                public static Rows any(Rows input) throws Throwable {
+                    throw new Throwable("anything");
+                }
+
+                @Task
+                public static Rows echo(Rows input) throws Exception {
+                    return input;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThatThrownBy(() -> compilation.call(entrypoint(compilation, "read"), Map.of()))
+                .cause().isInstanceOf(IOException.class).hasMessage("no file");
+        assertThatThrownBy(() -> compilation.call(entrypoint(compilation, "pay"), Map.of()))
+                .cause().hasMessage("no answer");
+        assertThatThrownBy(() -> compilation.call(entrypoint(compilation, "any"), Map.of()))
+                .cause().isExactlyInstanceOf(Throwable.class).hasMessage("anything");
+        assertThat(json(compilation.call(entrypoint(compilation, "echo"), kwargs("""
+                {"input": [{"sensor": "a"}]}""")))).isEqualTo(json("""
+                [{"sensor": "a"}]"""));
+    }
+
+    @Test
+    void theEntryMethodDeclaresAnExceptionOnlyWhenTheTaskDoes() throws ReflectiveOperationException, IOException {
+        Compilation compilation = compileTasks(output, """
+                @Task
+                public static Rows quiet(Rows input) {
+                    return input;
+                }
+
+                @Task
+                public static Rows loud(Rows input) throws java.io.IOException {
+                    return input;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {output.toUri().toURL()},
+                TaskClassTest.class.getClassLoader())) {
+            Class<?> entries = loader.loadClass(TASKS + TaskClassWriter.SUFFIX);
+            assertThat(entries.getMethod("quiet", Map.class).getExceptionTypes()).isEmpty();
+            assertThat(entries.getMethod("loud", Map.class).getExceptionTypes()).containsExactly(Throwable.class);
+        }
+    }
+
+    @Test
+    void aTaskCompilesInAPackageThatDeclaresItsOwnJavaLangTypesAndTaskValues() {
         Compilation compilation = compileUnit(output, TASKS, """
                 public final class Tasks {
 
@@ -226,13 +294,14 @@ class TaskClassTest {
                     }
 
                     @Task
-                    public static List<Reading> tag(List<Reading> input, java.lang.String suffix) {
+                    public static List<Reading> tag(List<Reading> input, java.lang.String suffix)
+                            throws java.io.IOException {
                         return input.stream()
                                 .map(reading -> new Reading(reading.sensor() + suffix, reading.value(), reading.counts()))
                                 .toList();
                     }
                 }
-                """, shadowing("String"), shadowing("Object"), shadowing("TaskValues"));
+                """, shadowing("String"), shadowing("Object"), shadowing("Throwable"), shadowing("TaskValues"));
 
         Object result = compilation.call(entrypoint(compilation, "tag"), kwargs("""
                 {"input": [{"sensor": "a", "value": 1.5, "counts": {"x": [1, 2]}}], "suffix": "-eu"}"""));
