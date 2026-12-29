@@ -35,7 +35,7 @@ public final class TaskBundle {
         this.task = task;
         this.files = files;
         this.manifest = new Manifest(task.name(), TaskInterfaces.interfaceDigest(task.nodeInterface()), sourceDigest,
-                builder, List.of(Payload.jvm(task.module(), task.symbol(), sourceDigest)),
+                builder, List.of(Payload.jvm(task.module(), task.symbol(), task.effects(), sourceDigest)),
                 files.stream().map(FileEntry::of).toList());
         this.manifestBytes = ManifestJson.write(manifest).length;
     }
@@ -78,6 +78,16 @@ public final class TaskBundle {
      */
     public String entrypoint() {
         return task.module() + "#" + task.symbol();
+    }
+
+    /**
+     * What the task does besides returning its output, as its {@code @Task} says and the manifest's payload carries
+     * it in {@code effects}.
+     *
+     * @return {@code "pure"}, {@code "idempotent_with_key"} or {@code "non_idempotent"}
+     */
+    public String effects() {
+        return task.effects();
     }
 
     /**

@@ -16,6 +16,7 @@ final class Fixtures {
             package fixtures;
 
             import dev.brokoli.task.Default;
+            import dev.brokoli.task.Effects;
             import dev.brokoli.task.Rows;
             import dev.brokoli.task.Task;
             import java.math.BigDecimal;

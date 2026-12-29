@@ -29,7 +29,7 @@ class BundleCapsTest {
     private static final String TASK_FILE = """
             {"format":"brokoli.jvm-tasks/v1","class":"com.example.Transforms","tasks":[\
             {"method":"dailyRollup","entrypoint":"com.example.Transforms_BrokoliTasks#dailyRollup",\
-            "name":"Daily Rollup","interface":null,"parameters":null}]}
+            "name":"Daily Rollup","effects":"pure","interface":null,"parameters":null}]}
             """;
 
     @TempDir

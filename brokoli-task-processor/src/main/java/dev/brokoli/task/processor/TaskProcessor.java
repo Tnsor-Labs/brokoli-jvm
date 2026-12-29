@@ -28,7 +28,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Reads every {@link Task} method at compile time and writes its task interface and pipeline parameters to
+ * Reads every {@link Task} method at compile time and writes its task interface, pipeline parameters and effects to
  * {@code META-INF/brokoli/tasks/<class>.json} in the class output, one file per class that declares tasks.
  * For the same class it generates {@code <Class>_BrokoliTasks} in the same package, with one
  * {@code public static Object <method>(Map<String, Object>)} per task: the entry method core's harness calls,
@@ -61,6 +61,7 @@ public final class TaskProcessor extends AbstractProcessor {
     private static final String TASKS = "tasks";
     private static final String METHOD = "method";
     private static final String ENTRYPOINT = "entrypoint";
+    private static final String EFFECTS = "effects";
     private static final String NAME = "name";
     private static final String INTERFACE = "interface";
     private static final String PARAMETERS = "parameters";
@@ -238,6 +239,7 @@ public final class TaskProcessor extends AbstractProcessor {
             entry.put(METHOD, task.method());
             entry.put(ENTRYPOINT, TaskClassWriter.entrypoint(owner, task.method()));
             entry.put(NAME, task.name());
+            entry.put(EFFECTS, task.effects());
             entry.put(INTERFACE, task.nodeInterface());
             entry.put(PARAMETERS, task.parameters());
             entries.add(entry);

@@ -101,3 +101,12 @@ The annotation processor (next PR, in its own `brokoli-task-processor` module) d
 - **Every other getter that finds bytes says so** and names `getBytes`, because a task written for an older server reads such a column with `getString`.
 
 This needs core v0.34.0 or newer. An older one sends the column as text that has lost some of the bytes, which `getBytes` refuses.
+
+## Update (2026-12-29)
+
+`@Task` takes `effects`, which says what the task does besides returning its output (#177). Since v0.35.1 core reads it from the bundle and decides with it whether a run may start the task again (ADR-033 section 14). Neither the Python nor the TypeScript SDK can declare it yet.
+
+- **An enum, `Effects`,** with core's three words: `PURE`, `IDEMPOTENT_WITH_KEY` and `NON_IDEMPOTENT`. The compiler refuses any other value. It is on `@Task` and not on the node, unlike retries and timeouts, because it is a fact about the task's code, and core reads it from the bundle.
+- **`PURE` is the default,** as in core's `brokoli bundle jvm`. ADR-033 counts undeclared code as `non_idempotent`, but core kept `pure` as well, so that a task that says nothing keeps its retries.
+- **`Effects.idempotencyKey()` reads the key** core gives an `idempotent_with_key` task in `BROKOLI_EFFECT_IDEMPOTENCY_KEY`, and throws when there is none. A server older than v0.35.1 sets no variable, and a task that sent `null` as its key could make a payment twice without an error. Naming only the variable in the Javadoc would leave that check to every author.
+- **The key as a parameter of the task** was considered, `run(Rows input, @IdempotencyKey String key)`. A test could pass any key, but it needs one more annotation, and the processor and the entry method would have to know it. A test can call the code that makes the change with a key of its own.

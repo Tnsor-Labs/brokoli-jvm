@@ -21,6 +21,7 @@ final class TaskFile {
     private static final String METHOD = "method";
     private static final String ENTRYPOINT = "entrypoint";
     private static final String NAME = "name";
+    private static final String EFFECTS = "effects";
     private static final String INTERFACE = "interface";
     private static final String PARAMETERS = "parameters";
     private static final char ENTRYPOINT_SEPARATOR = '#';
@@ -61,7 +62,8 @@ final class TaskFile {
                     + entrypoint + "\", expected Class#method");
         }
         return new TaskEntry(owner, method, entrypoint.substring(0, separator), entrypoint.substring(separator + 1),
-                text(path, task, NAME), objectOrNull(path, owner, method, task, INTERFACE),
+                text(path, task, NAME), text(path, task, EFFECTS),
+                objectOrNull(path, owner, method, task, INTERFACE),
                 objectOrNull(path, owner, method, task, PARAMETERS));
     }
 
@@ -99,7 +101,7 @@ final class TaskFile {
     }
 
     record TaskEntry(String owner, String method, String module, String symbol, String name,
-            JsonNode nodeInterface, JsonNode parameters) {
+            String effects, JsonNode nodeInterface, JsonNode parameters) {
 
         TaskEntry {
             Objects.requireNonNull(owner, "owner");
@@ -107,6 +109,7 @@ final class TaskFile {
             Objects.requireNonNull(module, "module");
             Objects.requireNonNull(symbol, "symbol");
             Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(effects, "effects");
         }
     }
 }
