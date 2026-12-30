@@ -25,6 +25,8 @@ final class TaskFile {
     private static final String INTERFACE = "interface";
     private static final String PARAMETERS = "parameters";
     private static final char ENTRYPOINT_SEPARATOR = '#';
+    private static final String SAME_VERSION = "; run a clean build with brokoli-task-processor in the same version"
+            + " as the brokoli-maven-plugin or brokoli-pipeline that reads the file";
 
     static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -38,12 +40,12 @@ final class TaskFile {
         JsonNode document = parse(path, body);
         if (!FORMAT.equals(document.path(FORMAT_KEY).asString(null))) {
             throw new BundleException("task file " + path + " has format " + document.path(FORMAT_KEY)
-                    + ", expected \"" + FORMAT + "\"; rebuild with the brokoli-task-processor of this version");
+                    + ", expected \"" + FORMAT + "\"" + SAME_VERSION);
         }
         String owner = text(path, document, CLASS);
         JsonNode tasks = document.path(TASKS);
         if (!tasks.isArray()) {
-            throw new BundleException("task file " + path + " has no \"" + TASKS + "\" list");
+            throw new BundleException("task file " + path + " has no \"" + TASKS + "\" list" + SAME_VERSION);
         }
         List<TaskEntry> entries = new ArrayList<>();
         for (JsonNode task : tasks.values()) {
@@ -69,12 +71,15 @@ final class TaskFile {
 
     private static JsonNode objectOrNull(String path, String owner, String method, JsonNode task, String key) {
         JsonNode value = task.path(key);
+        if (value.isMissingNode()) {
+            throw new BundleException("task file " + path + " has no \"" + key + "\"" + SAME_VERSION);
+        }
         if (value.isNull()) {
             return null;
         }
         if (!value.isObject()) {
             throw new BundleException("task " + owner + "." + method + " in " + path + " has an \"" + key
-                    + "\" that is neither an object nor null");
+                    + "\" that is neither an object nor null" + SAME_VERSION);
         }
         return value;
     }
@@ -95,7 +100,7 @@ final class TaskFile {
     private static String text(String path, JsonNode object, String key) {
         JsonNode value = object.path(key);
         if (!value.isString() || value.stringValue().isEmpty()) {
-            throw new BundleException("task file " + path + " has no \"" + key + "\" text");
+            throw new BundleException("task file " + path + " has no \"" + key + "\" text" + SAME_VERSION);
         }
         return value.stringValue();
     }

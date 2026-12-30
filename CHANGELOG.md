@@ -270,6 +270,11 @@ Every entry names its owner.
 
 ### Changed
 
+- **The error for a task file of another processor version** --
+  @DarzVadckawy. It said only `has no "effects" text`. It now says to run
+  a clean build with `brokoli-task-processor` in the same version as the
+  `brokoli-maven-plugin` or `brokoli-pipeline` that reads the file.
+
 - **The map of a task node is one of its options** -- @DarzVadckawy.
   `p.task(Scores.class, "score", NodeMap.over(customers))` is now
   `p.task(Scores.class, "score", TaskNode.options().map(NodeMap.over(customers)))`,
