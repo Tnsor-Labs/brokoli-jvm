@@ -62,6 +62,8 @@ Take and return `Rows` to leave the row schema undeclared, or a `List` of a reco
 </plugin>
 ```
 
+Give the processor the same version as `brokoli-maven-plugin` and `brokoli-pipeline`, which read the file it writes.
+
 The processor leaves `@Task` and `@Default` unclaimed, so other processors still see them, as Error Prone's [DoNotClaimAnnotations](https://errorprone.info/bugpattern/DoNotClaimAnnotations) rule asks. Under `-Xlint:all`, javac therefore warns `No processor claimed any of these annotations`, as it does for AutoValue. A build that also uses `-Werror` turns that one check off:
 
 ```xml
@@ -110,6 +112,8 @@ public static Rows charge(Rows input) {
     </executions>
 </plugin>
 ```
+
+The plugin and `brokoli-task-processor` need the same version. A property such as `brokoli.version` sets it once for both. When you change it, run `mvn clean package`: without `clean`, Maven finds nothing to compile and keeps the task file of the old processor.
 
 `mvn package` then writes `target/<finalName>-<method>.tar.gz` for each task and prints its digest, the `sha256:` a pipeline uses to reference it. Each bundle is attached with the method name as its classifier, so `mvn install` and `mvn deploy` publish it next to the jar. A bundle holds the project's classes and resources, and the jar of every `compile` and `runtime` dependency under `lib/`, `brokoli-task` included. The build fails on a bundle core would refuse on upload: more than 10000 entries, more than 64 MiB of files, or an archive over 64 MiB, with a message naming what takes the most. `-Dbrokoli.bundle.skip` skips the goal.
 

@@ -3,6 +3,8 @@ package dev.brokoli.bundle;
 import dev.brokoli.bundle.internal.Digests;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -32,6 +34,9 @@ class TaskBundlesTest {
             "additional_fields":false}}}},"outputs":{"result":{"value":{"kind":"dataset","row":{"kind":"unknown"}}}}},\
             "parameters":null}]}
             """;
+
+    private static final String SAME_VERSION = "; run a clean build with brokoli-task-processor in the same version"
+            + " as the brokoli-maven-plugin or brokoli-pipeline that reads the file";
 
     @TempDir
     Path project;
@@ -222,8 +227,7 @@ class TaskBundlesTest {
         assertThatThrownBy(() -> TaskBundles.of(classes, List.of(), null))
                 .isInstanceOf(BundleException.class)
                 .hasMessage("task file META-INF/brokoli/tasks/com.example.T.json has format \"brokoli.jvm-tasks/v2\","
-                        + " expected \"brokoli.jvm-tasks/v1\"; rebuild with the brokoli-task-processor of this"
-                        + " version");
+                        + " expected \"brokoli.jvm-tasks/v1\"" + SAME_VERSION);
     }
 
     @Test
@@ -246,7 +250,34 @@ class TaskBundlesTest {
 
         assertThatThrownBy(() -> TaskBundles.of(classes, List.of(), null))
                 .isInstanceOf(BundleException.class)
-                .hasMessage("task file META-INF/brokoli/tasks/com.example.T.json has no \"effects\" text");
+                .hasMessage("task file META-INF/brokoli/tasks/com.example.T.json has no \"effects\" text"
+                        + SAME_VERSION);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"class, ' text'", "tasks, ' list'", "method, ' text'", "entrypoint, ' text'", "name, ' text'",
+            "interface, ''", "parameters, ''"})
+    void asksForTheSameVersionWhenATaskFileMissesAKey(String key, String kind) throws IOException {
+        Path classes = project.resolve("classes");
+        write(classes.resolve("META-INF/brokoli/tasks/com.example.T.json"),
+                TASK_FILE.replace("\"" + key + "\":", "\"other\":"));
+
+        assertThatThrownBy(() -> TaskBundles.of(classes, List.of(), null))
+                .isInstanceOf(BundleException.class)
+                .hasMessage("task file META-INF/brokoli/tasks/com.example.T.json has no \"" + key + "\"" + kind
+                        + SAME_VERSION);
+    }
+
+    @Test
+    void refusesAnInterfaceThatIsNeitherAnObjectNorNull() throws IOException {
+        Path classes = project.resolve("classes");
+        write(classes.resolve("META-INF/brokoli/tasks/com.example.T.json"),
+                TASK_FILE.replace("\"interface\":null", "\"interface\":[]"));
+
+        assertThatThrownBy(() -> TaskBundles.of(classes, List.of(), null))
+                .isInstanceOf(BundleException.class)
+                .hasMessage("task com.example.Transforms.dailyRollup in META-INF/brokoli/tasks/com.example.T.json has"
+                        + " an \"interface\" that is neither an object nor null" + SAME_VERSION);
     }
 
     @Test
