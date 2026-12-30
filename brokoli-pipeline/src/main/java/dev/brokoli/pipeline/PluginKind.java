@@ -18,5 +18,10 @@ public enum PluginKind {
     /**
      * It makes a new output from its input.
      */
-    TRANSFORM
+    TRANSFORM,
+
+    /**
+     * It does something, such as starting a job in another system, with or without an input.
+     */
+    ACTION
 }

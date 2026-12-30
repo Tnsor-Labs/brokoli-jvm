@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -18,7 +19,9 @@ import static dev.brokoli.pipeline.RefusalCase.BIND;
 import static dev.brokoli.pipeline.RefusalCase.FETCH;
 import static dev.brokoli.pipeline.RefusalCase.JSON;
 import static dev.brokoli.pipeline.RefusalCase.PAGINATE;
+import static dev.brokoli.pipeline.RefusalCase.PARTS;
 import static dev.brokoli.pipeline.RefusalCase.SAVE;
+import static dev.brokoli.pipeline.RefusalCase.STATEMENTS;
 import static dev.brokoli.pipeline.RefusalCase.WAIT;
 import static dev.brokoli.pipeline.RefusalCase.WRITE;
 import static dev.brokoli.pipeline.RefusalCase.changed;
@@ -30,6 +33,7 @@ import static dev.brokoli.pipeline.RefusalCase.text;
 final class CoreRefusals {
 
     private static final String POSTGRES = "postgres://db/shop";
+    private static final String SQLITE = "sqlite:///data/shop.db";
     private static final String API = "https://api.example.com/customers";
     private static final String ITEM = "${item.id}";
     private static final String REGION = "${item.region}";
@@ -55,6 +59,7 @@ final class CoreRefusals {
                 start("bash", p -> p.bash("Start", Bash.options().command("echo ready"))),
                 start("wait", p -> p.wait("Start", Wait.fileExists("/in/ready"))),
                 start("call", p -> p.call("Start", Call.pipeline("load-orders"))),
+                start("plugin's action", p -> p.plugin("Start", Plugin.action("acme_refresh"))),
                 text("a call with no pipeline", "load-orders", "", id -> shop(p -> {
                     read(p).then(p.call("After", Call.pipeline(id)));
                     p.call("Alone", Call.pipeline("clean-up"));
@@ -773,7 +778,23 @@ final class CoreRefusals {
                         read(p).then(p.sinkDb("Load", SinkDb.options().table("t").uri(uri).upsert("id"))))),
                 text("an upsert by a migrate into ClickHouse", WRITE, POSTGRES, "clickhouse://db/shop",
                         uri -> shop(p -> p.migrate("Copy", Migrate.options().sourceConnId("oltp").query("SELECT 1")
-                                .table("t").targetUri(uri).upsert("id")))));
+                                .table("t").targetUri(uri).upsert("id")))),
+                text("a dedup policy SQLite does not know in a sink_db", STATEMENTS, POSTGRES, SQLITE, uri -> shop(p ->
+                        read(p).then(p.sinkDb("Load", SinkDb.options().table("t").uri(uri).upsert("id")
+                                .dedupPolicy(DedupPolicy.FIRST))))),
+                text("a dedup policy SQLite does not know in a migrate", STATEMENTS, POSTGRES, SQLITE,
+                        uri -> shop(p -> p.migrate("Copy", Migrate.options().sourceUri("mysql://oltp/shop")
+                                .query("SELECT 1").table("t").targetUri(uri).upsert("id")
+                                .dedupPolicy(DedupPolicy.FAIL)))),
+                partSize("below the least", 5, 4),
+                partSize("above the most", 1024, 1025));
+    }
+
+    private static RefusalCase partSize(String name, int good, int bad) {
+        IntFunction<Pipeline> archive = size -> shop(p -> read(p).then(p.sinkFile("Archive",
+                SinkFile.options().path("events.csv").connId("exports-s3").partSizeMb(size))));
+        return new RefusalCase("a part size " + name, PARTS, () -> archive.apply(good),
+                ir -> config(ir, "archive_1").put("part_size_mb", bad), () -> archive.apply(bad));
     }
 
     private static Stream<RefusalCase> partitions() {

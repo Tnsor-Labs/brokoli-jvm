@@ -30,7 +30,7 @@ The pipeline builder refuses many pipelines core refuses, and each rule is copie
 - core accepts the `refused` pipeline, so the builder refuses a pipeline that is now valid;
 - core refuses the `accepted` one, so the builder writes a pipeline core does not take.
 
-It also runs the pipelines in `python-reference/` through core's `ValidatePipeline`. Core has to accept them, except `wait_contract` and `migrate_dbt_options`, which it has to refuse for edges the builder refuses too. `io_options` is not run, because core looks for the Node executable it names on the machine. A server refuses a node of a plugin it does not have, so the check gives core a plugin with the node types of `dependencies` and `dependencies_defaults`. `acme_clean` is a transform, which core runs since v0.33.0.
+It also runs the pipelines in `python-reference/` through core's `ValidatePipeline`. Core has to accept them, except `wait_contract` and `migrate_dbt_options`, which it has to refuse for edges the builder refuses too. `io_options` is not run, because core looks for the Node executable it names on the machine. A server refuses a node of a plugin it does not have, so the check gives core a plugin with the node types of `dependencies`, `dependencies_defaults` and `dedup_parts_and_actions`. `acme_clean` is a transform, which core runs since v0.33.0, and `acme_refresh` is an action, which core knows since v0.34.2.
 
 The `core` of a case is the core function that refuses it. `ValidatePipeline` and `Pipeline.Validate` run when a pipeline is saved. `Pipeline.Validate` checks the dependencies, and gets the pipeline's own `pipeline_id` as its id, because the server compares ids it has looked up. The others run only when the node does:
 
@@ -38,6 +38,8 @@ The `core` of a case is the core function that refuses it. `ValidatePipeline` an
 | --- | --- |
 | `RefuseUnearnedWrite` | an upsert by a `migrate` into ClickHouse |
 | `parseWaitCondition` | a `wait` without the path, URL or pipeline id of its condition, or with a duration that is not Go's or not positive |
+| `GenerateSQL` | an upsert into a SQLite database with another dedup policy than `latest`, by a `sink_db` or a `migrate` |
+| `uploadPartSize` | a `sink_file` with a part size that is not from 5 to 1024 MiB |
 | `bindSQLParams` | a query with a `${param...}` or `${item...}` reference in backticks, on every database |
 | `FetchPaginatedResumable` | an offset, cursor or next link pagination without what its strategy needs |
 | `runSourceAPI` | more than one request at once in a `strict` profile with a cursor, next link or link header pagination |

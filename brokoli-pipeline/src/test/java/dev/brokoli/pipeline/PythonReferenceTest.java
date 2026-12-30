@@ -47,6 +47,7 @@ class PythonReferenceTest {
                 Arguments.of("group", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::group),
                 Arguments.of("files_and_sinks", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::filesAndSinks),
                 Arguments.of("apply_pipelines", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::applyPipelines),
+                Arguments.of("migrate_changes", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::migrateChanges),
                 Arguments.of("call", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::call),
                 Arguments.of("dependencies", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::dependencies),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
@@ -67,8 +68,8 @@ class PythonReferenceTest {
                         (Supplier<Pipeline>) PythonReferenceTest::groupBranchesMeet),
                 Arguments.of("group_starts_with_condition", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::groupStartsWithCondition),
-                Arguments.of("migrate_changes_no_dedup_policy", LOCAL_EXPECTED,
-                        (Supplier<Pipeline>) PythonReferenceTest::migrateChanges),
+                Arguments.of("dedup_parts_and_actions", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::dedupPartsAndActions),
                 Arguments.of("migrate_changes_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::migrateChangesDefaults),
                 Arguments.of("call_defaults", LOCAL_EXPECTED,
@@ -514,11 +515,39 @@ class PythonReferenceTest {
                 .cursorColumn("updated_at")
                 .cursorNullPolicy(CursorNullPolicy.STOP)
                 .driftPolicy(DriftPolicy.FAIL)
+                .dedupPolicy(DedupPolicy.LATEST)
                 .routeRejects(true));
         p.migrate("Follow customers", crm.table("customers")
                 .cdc("public.customers", "id")
                 .cdcMaxBatch(500)
                 .deletePolicy(DeletePolicy.SOFT_DELETE));
+        return p;
+    }
+
+    private static Pipeline dedupPartsAndActions() {
+        Pipeline p = Pipeline.builder("Nightly").pipelineId("nightly").build();
+        Plugin refresh = Plugin.action("acme_refresh");
+        DatasetRef started = p.plugin("Refresh", refresh.config(Map.of("connections", List.of("acme", "lake"))));
+        DatasetRef orders = p.plugin("Refresh orders", started, refresh.config(Map.of("conn_id", "acme")));
+        p.sinkDb("Load", orders, SinkDb.options()
+                .connId("dwh")
+                .table("orders")
+                .upsert("id")
+                .createTable(true)
+                .dedupPolicy(DedupPolicy.FIRST)
+                .pool("dwh"));
+        p.sinkFile("Archive", orders, SinkFile.options()
+                .path("archive/orders.csv")
+                .connId("exports-s3")
+                .partSizeMb(64)
+                .retries(1));
+        p.migrate("Copy customers", Migrate.options()
+                .sourceConnId("crm")
+                .targetConnId("dwh")
+                .query("SELECT * FROM customers")
+                .table("customers")
+                .upsert("id")
+                .dedupPolicy(DedupPolicy.FAIL));
         return p;
     }
 

@@ -23,6 +23,7 @@ class SinkDbTest {
 
         p.sinkDb("Load", SinkDb.options()
                 .pool("warehouse")
+                .dedupPolicy(DedupPolicy.FIRST)
                 .tableEngine("ReplacingMergeTree")
                 .createTable(true)
                 .timeout(Duration.ofMinutes(5))
@@ -36,7 +37,8 @@ class SinkDbTest {
         assertThat(config(p).toString()).isEqualTo("""
                 {"table":"events","mode":"upsert","conn_id":"warehouse","uri":"postgres://db:5432/events",\
                 "key_columns":["id","updated_at"],"truncate":false,"max_retries":2,"retry_backoff":"exponential",\
-                "timeout":300,"create_table":true,"table_engine":"ReplacingMergeTree","pool":"warehouse"}""");
+                "timeout":300,"create_table":true,"table_engine":"ReplacingMergeTree","dedup_policy":"first",\
+                "pool":"warehouse"}""");
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
     }
 
@@ -81,7 +83,7 @@ class SinkDbTest {
     void refusesKeyColumnsForAModeThatIsNotAnUpsert() {
         assertThatThrownBy(() -> new SinkDb("orders", WriteMode.APPEND, List.of("id"), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                NodeOptions.defaults()))
+                Optional.empty(), NodeOptions.defaults()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("the key columns [id] are only written for an upsert, but the mode is append");
     }
@@ -102,6 +104,52 @@ class SinkDbTest {
                 .isInstanceOf(PipelineException.class)
                 .hasMessage(refusal);
         assertThat(p.toJson()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "sqlite:///data/shop.db, FIRST, first",
+            "sqlite:///data/shop, FAIL, fail",
+            "/data/shop.db, FAIL, fail",
+            "/data/shop.sqlite, FIRST, first"})
+    void refusesADedupPolicySqliteDoesNotKnowAndLeavesThePipelineAsItWas(String uri, DedupPolicy policy,
+            String written) {
+        Pipeline p = Pipeline.builder("Load").build();
+        String before = p.toJson();
+
+        assertThatThrownBy(() -> p.sinkDb("Load", SinkDb.options().table("t").uri(uri).upsert("id")
+                .dedupPolicy(policy)))
+                .isInstanceOf(PipelineException.class)
+                .hasMessage("sink_db Load: the URI is a SQLite database, where an upsert always writes the last row of"
+                        + " a key, so it cannot have the dedup policy " + written);
+        assertThat(p.toJson()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "sqlite:///data/shop.db, UPSERT, LATEST",
+            "/data/shop.db, UPSERT, LATEST",
+            "sqlite:///data/shop.db, APPEND, FIRST",
+            "/data/shop.db, OVERWRITE, FAIL",
+            "postgres://db:5432/shop.db, UPSERT, FIRST",
+            "mysql://db:3306/shop.sqlite, UPSERT, FAIL",
+            "shop, UPSERT, FIRST"})
+    void writesEveryOtherDedupPolicy(String uri, WriteMode mode, DedupPolicy policy) {
+        Pipeline p = Pipeline.builder("Load").build();
+
+        p.sinkDb("Load", written(SinkDb.options().table("t").uri(uri).dedupPolicy(policy), mode));
+
+        assertThat(config(p).path("dedup_policy").stringValue()).isEqualTo(policy.irValue());
+    }
+
+    @Test
+    void writesADedupPolicyForAConnectionWhoseDatabaseOnlyTheServerKnows() {
+        Pipeline p = Pipeline.builder("Load").build();
+
+        p.sinkDb("Load", SinkDb.options().table("t").connId("dwh").upsert("id").dedupPolicy(DedupPolicy.FAIL));
+
+        assertThat(config(p).toString()).isEqualTo("""
+                {"table":"t","mode":"upsert","conn_id":"dwh","key_columns":["id"],"dedup_policy":"fail"}""");
     }
 
     @ParameterizedTest

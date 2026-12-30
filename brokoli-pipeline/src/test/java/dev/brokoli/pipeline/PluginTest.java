@@ -81,6 +81,28 @@ class PluginTest {
     }
 
     @Test
+    void startsAPipelineWithAnActionAndTakesAnInputForOne() {
+        Plugin refresh = Plugin.action("acme_refresh").config(Map.of("conn_id", "acme"));
+        DatasetRef first = p.plugin("Refresh", refresh);
+        assertThat(p.validate()).isEmpty();
+
+        p.plugin("Refresh", first, refresh);
+
+        assertThat(JSON.readTree(p.toJson()).path("nodes").get(1).toString()).isEqualTo("""
+                {"id":"refresh_2","type":"acme_refresh","name":"Refresh","config":{"conn_id":"acme"},\
+                "capabilities":["compute","dataset-output"]}""");
+        assertThat(p.validate()).isEmpty();
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void doesNotStartAPipelineWithAnActionThatNeedsTheOutputOfATransform() {
+        p.plugin("Clean", CLEAN).then(p.plugin("Refresh", Plugin.action("acme_refresh")));
+
+        assertThat(p.validate()).singleElement().asString().contains("has no node to start with");
+    }
+
+    @Test
     void writesTheStreamInPlaceOfASettingWithItsName() {
         p.plugin("Orders", ORDERS.config(Map.of("stream", "other")));
         p.plugin("Clean", CLEAN.config(Map.of("stream", "other")));
@@ -118,7 +140,7 @@ class PluginTest {
             "call", "apply_pipelines"})
     void refusesATypeThatIsBrokolis(String type) {
         for (Runnable node : List.<Runnable>of(() -> Plugin.source(type, "orders"), () -> Plugin.sink(type, "orders"),
-                () -> Plugin.transform(type))) {
+                () -> Plugin.transform(type), () -> Plugin.action(type))) {
             assertThatThrownBy(node::run)
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(type + " is a node type of Brokoli, not of a plugin");

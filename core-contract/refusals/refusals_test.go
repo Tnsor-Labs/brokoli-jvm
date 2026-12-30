@@ -13,6 +13,7 @@ import (
 
 	"github.com/Tnsor-Labs/brokoli/extensions"
 	"github.com/Tnsor-Labs/brokoli/models"
+	"github.com/Tnsor-Labs/brokoli/pkg/common"
 	"github.com/Tnsor-Labs/brokoli/pkg/fetchers"
 	"github.com/Tnsor-Labs/brokoli/pkg/netguard"
 )
@@ -33,6 +34,8 @@ var jvmFixturesThatNeedNode = map[string]bool{
 	"io_options": true,
 }
 
+const jvmAction = "acme_refresh"
+
 type jvmInstalledPlugin map[string]bool
 
 var jvmFixturesPlugin = jvmInstalledPlugin{
@@ -40,11 +43,16 @@ var jvmFixturesPlugin = jvmInstalledPlugin{
 	"acme_events": true,
 	"acme_clean":  true,
 	"sink_acme":   true,
+	jvmAction:     true,
 }
 
 func (jvmInstalledPlugin) Name() string { return "acme" }
 
 func (plugin jvmInstalledPlugin) CanHandle(nodeType string) bool { return plugin[nodeType] }
+
+func (jvmInstalledPlugin) DeclaredCapabilities(nodeType string) ([]string, bool) {
+	return []string{models.CapabilityCompute, models.CapabilityAction}, nodeType == jvmAction
+}
 
 func (jvmInstalledPlugin) Execute(extensions.ExecutionContext) (*extensions.ExecutionResult, error) {
 	return nil, errors.New("the plugin of the fixtures only validates")
@@ -136,6 +144,11 @@ func jvmCoreRefusal(t *testing.T, core string, pipeline models.Pipeline) []strin
 	case "RefuseUnearnedWrite":
 		config := jvmNode(t, pipeline, models.NodeTypeMigrate).Config
 		return jvmErrors(RefuseUnearnedWrite(getStr(config, "dest_uri"), getStr(config, "mode")))
+	case "GenerateSQL":
+		return jvmErrors(writeJvmRow(t, pipeline))
+	case "uploadPartSize":
+		_, err := uploadPartSize(jvmNode(t, pipeline, models.NodeTypeSinkFile))
+		return jvmErrors(err)
 	case "parseWaitCondition":
 		_, _, _, err := parseWaitCondition(jvmNode(t, pipeline, models.NodeTypeWait))
 		return jvmErrors(err)
@@ -159,6 +172,31 @@ func jvmNode(t *testing.T, pipeline models.Pipeline, nodeType models.NodeType) m
 	}
 	t.Fatalf("no %s node", nodeType)
 	return models.Node{}
+}
+
+func writeJvmRow(t *testing.T, pipeline models.Pipeline) error {
+	t.Helper()
+	write := jvmWrite(t, pipeline)
+	if canBulkWrite(write) {
+		return nil
+	}
+	_, err := GenerateSQL(write, &common.DataSet{Columns: []string{"id"}, Rows: []common.DataRow{{"id": 1}}})
+	return err
+}
+
+func jvmWrite(t *testing.T, pipeline models.Pipeline) SQLGenConfig {
+	t.Helper()
+	for _, node := range pipeline.Nodes {
+		if node.Type == models.NodeTypeMigrate {
+			migration, err := (&Runner{}).newMigration(node)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return migration.write
+		}
+	}
+	_, write := sinkWriteConfig(jvmNode(t, pipeline, models.NodeTypeSinkDB))
+	return write
 }
 
 func jvmErrors(err error) []string {

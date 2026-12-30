@@ -273,8 +273,7 @@ Every entry names its owner.
   brokoli-typescript 0.4.0** -- @DarzVadckawy. Both let a group start with
   a condition, and `python-reference/local/` now has such a group, whose
   branches meet in a `union`. The builder renders it byte for byte as the
-  Python SDK does. The `migrate_changes` pipeline of the SDKs now has a
-  `dedup_policy`, which the builder does not write yet.
+  Python SDK does.
 
 - **CI runs the end-to-end test and the benchmarks on core v0.36.0** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
@@ -294,6 +293,17 @@ Every entry names its owner.
   `requires`.
 
 ### Added
+
+- **A dedup policy, a part size and plugin actions** -- @DarzVadckawy.
+  `SinkDb.dedupPolicy` and `Migrate.dedupPolicy` say which row an upsert
+  writes when several have the same key columns: `DedupPolicy.LATEST`, the
+  server's default, `FIRST`, or `FAIL`, which fails the run. SQLite only
+  knows `LATEST`, so another one for an upsert into the URI of a SQLite
+  database is refused while the pipeline is built. `SinkFile.partSizeMb`
+  sets the size of the parts a file on S3 or Azure is sent in, from 5 to
+  1024 MiB. `Plugin.action` adds a node that does something with or
+  without an input, and `validate()` lets a pipeline start with one. All
+  of it needs a server v0.34.2 or newer.
 
 - **Retries, a timeout and limits on a task node** -- @DarzVadckawy. The
   server stops a task after 30 seconds unless its node has a timeout, and

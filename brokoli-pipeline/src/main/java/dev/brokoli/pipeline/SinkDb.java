@@ -20,12 +20,13 @@ import java.util.Optional;
  * @param truncate whether an overwrite clears the table with {@code TRUNCATE} instead of {@code DELETE}, if set
  * @param createTable whether the server creates the table from the input's columns when it does not exist, if set
  * @param tableEngine the engine of a table the server creates on ClickHouse, if set
+ * @param dedupPolicy which row an upsert writes when several rows have the same key columns, if set
  * @param map the collection the node upserts once per item of, if set
  * @param node the options every node has
  */
 public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Optional<String> connId,
         Optional<String> uri, Optional<Boolean> truncate, Optional<Boolean> createTable, Optional<String> tableEngine,
-        Optional<NodeMap> map, NodeOptions node) implements WithPool<SinkDb> {
+        Optional<DedupPolicy> dedupPolicy, Optional<NodeMap> map, NodeOptions node) implements WithPool<SinkDb> {
 
     /**
      * Creates the options, with a copy of the key columns.
@@ -38,6 +39,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @param truncate whether an overwrite truncates, if set
      * @param createTable whether the server creates the table, if set
      * @param tableEngine the engine of a created ClickHouse table, if set
+     * @param dedupPolicy which row of a key an upsert writes, if set
      * @param map the collection the node upserts once per item of, if set
      * @param node the options every node has
      * @throws IllegalArgumentException if the mode is an upsert with no key columns, or another mode with key
@@ -53,6 +55,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
         Objects.requireNonNull(truncate, "truncate");
         Objects.requireNonNull(createTable, "createTable");
         Objects.requireNonNull(tableEngine, "tableEngine");
+        Objects.requireNonNull(dedupPolicy, "dedupPolicy");
         Objects.requireNonNull(map, "map");
         Objects.requireNonNull(node, "node");
         if (mode == WriteMode.UPSERT && keyColumns.isEmpty()) {
@@ -73,7 +76,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public static SinkDb options() {
         return new SinkDb("", WriteMode.APPEND, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -83,7 +86,8 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @return the new options
      */
     public SinkDb table(String table) {
-        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, map, node);
+        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, dedupPolicy, map,
+                node);
     }
 
     /**
@@ -99,7 +103,8 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
             throw new IllegalArgumentException("an upsert needs the key columns it matches rows on; give them with"
                     + " upsert(\"id\") instead of mode(WriteMode.UPSERT)");
         }
-        return new SinkDb(table, mode, List.of(), connId, uri, truncate, createTable, tableEngine, map, node);
+        return new SinkDb(table, mode, List.of(), connId, uri, truncate, createTable, tableEngine, dedupPolicy, map,
+                node);
     }
 
     /**
@@ -112,8 +117,8 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @throws NullPointerException if a key column is {@code null}
      */
     public SinkDb upsert(String... keyColumns) {
-        return new SinkDb(table, WriteMode.UPSERT, List.of(keyColumns), connId, uri, truncate, createTable,
-                tableEngine, map, node);
+        return new SinkDb(table, WriteMode.UPSERT, List.of(keyColumns), connId, uri, truncate, createTable, tableEngine,
+                dedupPolicy, map, node);
     }
 
     /**
@@ -123,8 +128,8 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @return the new options
      */
     public SinkDb connId(String connId) {
-        return new SinkDb(table, mode, keyColumns, Optional.of(Objects.requireNonNull(connId, "connId")), uri,
-                truncate, createTable, tableEngine, map, node);
+        return new SinkDb(table, mode, keyColumns, Optional.of(Objects.requireNonNull(connId, "connId")), uri, truncate,
+                createTable, tableEngine, dedupPolicy, map, node);
     }
 
     /**
@@ -137,8 +142,8 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @return the new options
      */
     public SinkDb uri(String uri) {
-        return new SinkDb(table, mode, keyColumns, connId, Optional.of(Objects.requireNonNull(uri, "uri")),
-                truncate, createTable, tableEngine, map, node);
+        return new SinkDb(table, mode, keyColumns, connId, Optional.of(Objects.requireNonNull(uri, "uri")), truncate,
+                createTable, tableEngine, dedupPolicy, map, node);
     }
 
     /**
@@ -150,7 +155,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb truncate(boolean truncate) {
         return new SinkDb(table, mode, keyColumns, connId, uri, Optional.of(truncate), createTable, tableEngine,
-                map, node);
+                dedupPolicy, map, node);
     }
 
     /**
@@ -161,7 +166,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb createTable(boolean createTable) {
         return new SinkDb(table, mode, keyColumns, connId, uri, truncate, Optional.of(createTable), tableEngine,
-                map, node);
+                dedupPolicy, map, node);
     }
 
     /**
@@ -172,7 +177,23 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     public SinkDb tableEngine(String tableEngine) {
         return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable,
-                Optional.of(Objects.requireNonNull(tableEngine, "tableEngine")), map, node);
+                Optional.of(Objects.requireNonNull(tableEngine, "tableEngine")), dedupPolicy, map, node);
+    }
+
+    /**
+     * These options with which row is written when several rows of the input have the same key columns. It has no
+     * effect on rows that are appended or overwrite the table. A server older than 0.34.2 ignores it for most databases
+     * and writes the last row.
+     *
+     * <p>SQLite only knows {@link DedupPolicy#LATEST}. {@link Pipeline#sinkDb(String, SinkDb)} refuses another one for
+     * the URI of a SQLite database, and the run fails when a connection leads to one.
+     *
+     * @param dedupPolicy which row is written
+     * @return the new options
+     */
+    public SinkDb dedupPolicy(DedupPolicy dedupPolicy) {
+        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine,
+                Optional.of(Objects.requireNonNull(dedupPolicy, "dedupPolicy")), map, node);
     }
 
     /**
@@ -185,7 +206,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      * @return the new options
      */
     public SinkDb map(NodeMap map) {
-        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine,
+        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, dedupPolicy,
                 Optional.of(Objects.requireNonNull(map, "map")), node);
     }
 
@@ -197,6 +218,7 @@ public record SinkDb(String table, WriteMode mode, List<String> keyColumns, Opti
      */
     @Override
     public SinkDb node(NodeOptions node) {
-        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, map, node);
+        return new SinkDb(table, mode, keyColumns, connId, uri, truncate, createTable, tableEngine, dedupPolicy, map,
+                node);
     }
 }

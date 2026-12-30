@@ -20,6 +20,8 @@ record RefusalCase(String name, String core, Supplier<Pipeline> accepted, Consum
     static final String PAGINATE = "FetchPaginatedResumable";
     static final String FETCH = "runSourceAPI";
     static final String BIND = "bindSQLParams";
+    static final String STATEMENTS = "GenerateSQL";
+    static final String PARTS = "uploadPartSize";
 
     static final JsonMapper JSON = JsonMapper.builder()
             .enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED)

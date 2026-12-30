@@ -62,7 +62,7 @@ final class Capabilities {
         return switch (kind) {
             case SOURCE -> DATASET_SOURCE;
             case SINK -> SINK_ONLY;
-            case TRANSFORM -> DATASET_COMPUTE;
+            case TRANSFORM, ACTION -> DATASET_COMPUTE;
         };
     }
 

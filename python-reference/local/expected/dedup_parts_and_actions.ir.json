@@ -1,0 +1,113 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "refresh_1",
+      "to": "refresh_orders_1"
+    },
+    {
+      "from": "refresh_orders_1",
+      "to": "load_1"
+    },
+    {
+      "from": "refresh_orders_1",
+      "to": "archive_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Nightly",
+  "nodes": [
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "conn_id": "exports-s3",
+        "format": "csv",
+        "max_retries": 1,
+        "part_size_mb": 64,
+        "path": "archive/orders.csv",
+        "retry_backoff": "exponential"
+      },
+      "id": "archive_1",
+      "name": "Archive",
+      "type": "sink_file"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "dedup_policy": "fail",
+        "dest_conn_id": "dwh",
+        "dest_table": "customers",
+        "dest_uri": "",
+        "key_columns": [
+          "id"
+        ],
+        "mode": "upsert",
+        "source_conn_id": "crm",
+        "source_query": "SELECT * FROM customers",
+        "source_uri": ""
+      },
+      "id": "copy_customers_1",
+      "name": "Copy customers",
+      "type": "migrate"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "conn_id": "dwh",
+        "create_table": true,
+        "dedup_policy": "first",
+        "key_columns": [
+          "id"
+        ],
+        "mode": "upsert",
+        "pool": "dwh",
+        "table": "orders"
+      },
+      "id": "load_1",
+      "name": "Load",
+      "type": "sink_db"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "connections": [
+          "acme",
+          "lake"
+        ]
+      },
+      "id": "refresh_1",
+      "name": "Refresh",
+      "type": "acme_refresh"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "conn_id": "acme"
+      },
+      "id": "refresh_orders_1",
+      "name": "Refresh orders",
+      "type": "acme_refresh"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "nightly",
+  "schedule": "",
+  "tags": []
+}

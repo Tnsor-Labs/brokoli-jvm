@@ -358,12 +358,13 @@ public final class Pipeline {
      * @param name the node's name, such as {@code "Load"}
      * @param options the table, how it is written, the database, the map and the node's options
      * @return the node
-     * @throws PipelineException if the URI is of a ClickHouse database and the mode is an upsert, which ClickHouse
-     *         does not have; an option has an {@code ${item...}} reference, which a {@code sink_db} does not take; the
-     *         options have a map and are not an upsert, or create or truncate the table, which the server refuses, or
-     *         the map zips collections, or its collection belongs to another pipeline, is a condition that routes
-     *         branches, or is a sink, a notify or a migrate, which the server refuses an edge from; or the node key is
-     *         the id of another node of the pipeline
+     * @throws PipelineException if the URI is of a ClickHouse database and the mode is an upsert, which ClickHouse does
+     *         not have; the URI is of a SQLite database and an upsert has another dedup policy than
+     *         {@link DedupPolicy#LATEST}, which SQLite does not know; an option has an {@code ${item...}} reference,
+     *         which a {@code sink_db} does not take; the options have a map and are not an upsert, or create or
+     *         truncate the table, which the server refuses, or the map zips collections, or its collection belongs to
+     *         another pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the
+     *         server refuses an edge from; or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public NodeRef sinkDb(String name, SinkDb options) {
@@ -696,8 +697,8 @@ public final class Pipeline {
     }
 
     /**
-     * Adds a node that a plugin on the server provides, with no input yet; {@link NodeRef#then(NodeRef)} gives a sink
-     * or a transform one.
+     * Adds a node that a plugin on the server provides, with no input yet; {@link NodeRef#then(NodeRef)} gives a sink,
+     * a transform or an action one.
      *
      * @param name the node's name, such as {@code "Orders"}
      * @param options what the node does, its type, its stream, the plugin's settings and the node key
@@ -809,12 +810,13 @@ public final class Pipeline {
      *        and the node's options
      * @return the node
      * @throws PipelineException if the target URI is of a ClickHouse database and the copy is an upsert, a cdc or has a
-     *         delete policy, which all need the upsert ClickHouse does not have; the options have a cursor column and
-     *         are not an upsert, or are a cdc or have a delete policy; they have a delete policy and no key columns;
-     *         they have a partition and are not an upsert whose key columns hold the partition column, create the
-     *         table, which the server refuses because a retried range could duplicate rows, or have a cursor column,
-     *         a cdc or a delete policy; the query has a reference where {@link Migrate#query(String)} says none can
-     *         be; or the node key is the id of another node of the pipeline
+     *         delete policy, which all need the upsert ClickHouse does not have; it is of a SQLite database and such a
+     *         copy has another dedup policy than {@link DedupPolicy#LATEST}, which SQLite does not know; the options
+     *         have a cursor column and are not an upsert, or are a cdc or have a delete policy; they have a delete
+     *         policy and no key columns; they have a partition and are not an upsert whose key columns hold the
+     *         partition column, create the table, which the server refuses because a retried range could duplicate
+     *         rows, or have a cursor column, a cdc or a delete policy; the query has a reference where
+     *         {@link Migrate#query(String)} says none can be; or the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
      */
     public DatasetRef migrate(String name, Migrate options) {
@@ -1066,14 +1068,14 @@ public final class Pipeline {
     /**
      * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
      * refuse them: a pipeline with no node, with a {@code contract_gate} or a {@code condition} that has no input, with
-     * no node to start with, or with more than one node where a node other than a {@code migrate} or a {@code call}
-     * has no edge. A server older than 0.32.0 refuses such a {@code call} too. A pipeline can start with a node that
-     * reads data without an input, such as a source, a {@code dbt} or a {@code migrate}, with a {@code call} that no
-     * edge leads to, or with such a {@code code}, {@code bash} or {@code wait}, which a server older than 0.32.0
-     * refuses. It cannot start with a {@code task}, because a {@code @Task} method always takes input rows. Only the
-     * nodes outside every group count, as in the Python SDK: the nodes of a group are checked when the group is added.
-     * Every other problem the builder knows of is refused by the call that makes it. A pipeline with no problem here
-     * can still be refused for what only the server knows, such as a connection it does not have.
+     * no node to start with, or with more than one node where a node other than a {@code migrate} or a {@code call} has
+     * no edge. A server older than 0.32.0 refuses such a {@code call} too. A pipeline can start with a node that reads
+     * data without an input, such as a source, a {@code dbt} or a {@code migrate}, with a {@code call} or an action of
+     * a plugin that no edge leads to, or with such a {@code code}, {@code bash} or {@code wait}, which a server older
+     * than 0.32.0 refuses. It cannot start with a {@code task}, because a {@code @Task} method always takes input rows.
+     * Only the nodes outside every group count, as in the Python SDK: the nodes of a group are checked when the group
+     * is added. Every other problem the builder knows of is refused by the call that makes it. A pipeline with no
+     * problem here can still be refused for what only the server knows, such as a connection it does not have.
      *
      * <p>In a pipeline of IR 2.1 or later, which is one with a branch, a group or a {@code task} node, the server also
      * refuses a {@code condition} with a blank expression and an edge drawn from one with
@@ -1099,8 +1101,8 @@ public final class Pipeline {
         if (outside.stream().noneMatch(node -> node.isSource()
                 || node.runsWithoutInput() && !fed.contains(node.id()))) {
             problems.add("pipeline " + name + " has no node to start with, such as a source, a dbt, a migrate, a"
-                    + " task with no input port, or a code, bash, wait or call that no edge leads to, and the server"
-                    + " refuses a pipeline without one");
+                    + " task with no input port, or a code, bash, wait, call or action of a plugin that no edge leads"
+                    + " to, and the server refuses a pipeline without one");
         }
         if (outside.size() > 1) {
             Set<String> connected = new HashSet<>();
@@ -1161,8 +1163,8 @@ public final class Pipeline {
         ObjectNode config = (ObjectNode) JsonValues.of(options.type() + " " + name + ": " + IrFields.CONFIG,
                 options.config());
         options.stream().ifPresent(stream -> config.put(IrFields.STREAM, stream));
-        return new DatasetRef(add(options.type(), Capabilities.of(options.kind()), name, config, null, inputs,
-                options.node()), this);
+        return new DatasetRef(add(options.type(), Capabilities.of(options.kind()), options.kind() == PluginKind.ACTION,
+                name, config, null, inputs, options.node()), this);
     }
 
     private NodeRef sinkFile(String name, List<NodeRef> inputs, SinkFile options) {
@@ -1176,6 +1178,7 @@ public final class Pipeline {
         options.dialect().ifPresent(dialect -> config.put(IrFields.DIALECT, dialect));
         options.createTable().ifPresent(create -> config.put(IrFields.CREATE_TABLE, create));
         options.batchSize().ifPresent(rows -> config.put(IrFields.BATCH_SIZE, rows));
+        options.partSizeMb().ifPresent(size -> config.put(IrFields.PART_SIZE_MB, size));
         options.node().writeRetriesAndTimeout(config);
         options.node().writePool(config);
         SinkMapRules.requireWritable(IrFields.SINK_FILE, name, config, inputs, options.map());
@@ -1208,8 +1211,10 @@ public final class Pipeline {
 
     private NodeRef sinkDb(String name, List<NodeRef> inputs, SinkDb options) {
         Objects.requireNonNull(name, "name");
-        options.uri().ifPresent(uri -> DatabaseWrites.requireWritable(IrFields.SINK_DB + " " + name, "the URI", uri,
-                options.mode()));
+        String node = IrFields.SINK_DB + " " + name;
+        options.uri().ifPresent(uri -> DatabaseWrites.requireWritable(node, "the URI", uri, options.mode()));
+        options.uri().filter(uri -> options.mode() == WriteMode.UPSERT)
+                .ifPresent(uri -> DatabaseWrites.requireDedup(node, "the URI", uri, options.dedupPolicy()));
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.TABLE, options.table());
         config.put(IrFields.MODE, options.mode().irValue());
@@ -1222,6 +1227,7 @@ public final class Pipeline {
         options.node().writeRetriesAndTimeout(config);
         options.createTable().ifPresent(createTable -> config.put(IrFields.CREATE_TABLE, createTable));
         options.tableEngine().ifPresent(engine -> config.put(IrFields.TABLE_ENGINE, engine));
+        options.dedupPolicy().ifPresent(policy -> config.put(IrFields.DEDUP_POLICY, policy.irValue()));
         options.node().writePool(config);
         SinkMapRules.requireWritable(IrFields.SINK_DB, name, config, inputs, options.map());
         List<NodeRef> from = MapRules.withCollections(inputs, config, options.map());
@@ -1339,6 +1345,7 @@ public final class Pipeline {
             config.put(IrFields.SOURCE_TABLE, table);
         });
         options.cdcMaxBatch().ifPresent(changes -> config.put(IrFields.CDC_MAX_BATCH, changes));
+        options.dedupPolicy().ifPresent(policy -> config.put(IrFields.DEDUP_POLICY, policy.irValue()));
     }
 
     private static ObjectNode partitionJson(MigratePartition partition) {
@@ -1406,11 +1413,14 @@ public final class Pipeline {
 
     private String add(String type, String nodeName, ObjectNode config, JsonNode nodeInterface,
             List<NodeRef> inputs, NodeOptions options) {
-        return add(type, Capabilities.of(type), nodeName, config, nodeInterface, inputs, options);
+        boolean runsWithoutInput = type.equals(IrFields.TASK)
+                ? !nodeInterface.path(IrFields.INPUTS).has(IrFields.INPUT)
+                : Capabilities.runsWithoutInput(type);
+        return add(type, Capabilities.of(type), runsWithoutInput, nodeName, config, nodeInterface, inputs, options);
     }
 
-    private String add(String type, List<String> capabilities, String nodeName, ObjectNode config,
-            JsonNode nodeInterface, List<NodeRef> inputs, NodeOptions options) {
+    private String add(String type, List<String> capabilities, boolean runsWithoutInput, String nodeName,
+            ObjectNode config, JsonNode nodeInterface, List<NodeRef> inputs, NodeOptions options) {
         Objects.requireNonNull(nodeName, "name");
         SinkMapRules.requireGroupedSink(type, nodeName, config);
         inputs.forEach(this::requireOwn);
@@ -1423,7 +1433,7 @@ public final class Pipeline {
                     + " map to the group, or add the node outside it");
         });
         inputs.forEach(input -> requireSameGroup(input.nodeId(), id, group));
-        Node added = new Node(id, type, nodeName, config, capabilities, nodeInterface);
+        Node added = new Node(id, type, nodeName, config, capabilities, runsWithoutInput, nodeInterface);
         inputs.forEach(input -> EdgeRules.requireAllowed(input.nodeId(), typeOf(input), id, type,
                 added.takesNoEdgeFrom(input)));
         Map<String, String> routing = new HashMap<>(conditions);
@@ -2087,7 +2097,7 @@ public final class Pipeline {
     }
 
     private record Node(String id, String type, String name, ObjectNode config, List<String> capabilities,
-            JsonNode nodeInterface) {
+            boolean runsWithoutInput, JsonNode nodeInterface) {
 
         boolean isSource() {
             return Capabilities.isSource(type, capabilities);
@@ -2095,12 +2105,6 @@ public final class Pipeline {
 
         boolean takesNoEdgeFrom(NodeRef from) {
             return isSource() && !MapRules.over(config).contains(from.nodeId());
-        }
-
-        boolean runsWithoutInput() {
-            return type.equals(IrFields.TASK)
-                    ? !nodeInterface.path(IrFields.INPUTS).has(IrFields.INPUT)
-                    : Capabilities.runsWithoutInput(type);
         }
 
         ObjectNode toJson() {

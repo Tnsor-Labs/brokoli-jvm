@@ -296,6 +296,8 @@ p.migrate("Follow customers", Migrate.options()
 
 `cursorColumn` reads the rows at or past the largest value the last run saw in that column, so the copy must be an upsert, and it does not see a row deleted at the source. `cdc` does: it copies a PostgreSQL table once and then follows its change log, and it takes the table and its key columns. `deletePolicy` keeps a row that left the source and marks it in `__brokoli_deleted_at`. `driftPolicy` says what happens to a column the source gained, for a copy with `createTable(true)`, and `routeRejects(true)` writes the rows the target refuses to a table of their own and goes on. A cursor column cannot go with a `cdc` or a delete policy, and a partition with none of the three. All of these need core v0.29.0: an older server ignores them and copies everything.
 
+When several rows of an upsert have the same key columns, the server writes the last one. `dedupPolicy(DedupPolicy.FIRST)` on a `sinkDb` or `migrate` writes the first, and `DedupPolicy.FAIL` fails the run before anything is written. SQLite only knows `LATEST`, so another policy for an upsert into the URI of a SQLite database is refused while the pipeline is built. It needs core v0.34.2: an older server ignores it for most databases.
+
 An upsert by a `sinkDb` or `migrate` into the URI of a ClickHouse database is refused while the pipeline is built, because ClickHouse has no upsert, and so is a `migrate` with a `cdc` or a delete policy, which both need one. The builder writes the URI of every other database, and the server refuses the ones it does not write to yet: as of v0.34.2, Snowflake, Databricks and Redshift, and BigQuery for an upsert. Before v0.34.2 it refuses Oracle too. It does so when the pipeline is saved, except for a `migrate` into Databricks, or into Oracle before v0.34.2, or an upsert by a `migrate` into BigQuery, which fails when the node runs. A connection is not checked, since only the server knows its database.
 
 A `code`, `sourceDb`, `sourceApi` or `task` node can run once per item of a collection, the rows of another node's output, instead of once over its whole input:
@@ -374,7 +376,7 @@ DatasetRef orders = report.plugin("Orders", Plugin.source("source_acme", "orders
 report.plugin("Save", orders, Plugin.sink("sink_acme", "orders_copy"));
 ```
 
-The type and the stream are the ones the plugin declares, and it has to be installed on the server before the deploy. `Plugin.transform(type)` makes new rows from the ones of its input, and has no stream. It needs core v0.33.0: an older server runs only the sources and sinks of a plugin and refuses it.
+The type and the stream are the ones the plugin declares, and it has to be installed on the server before the deploy. `Plugin.transform(type)` makes new rows from the ones of its input, and has no stream. It needs core v0.33.0: an older server runs only the sources and sinks of a plugin and refuses it. `Plugin.action(type)` does something, such as starting a job in another system, with or without an input, so a pipeline can start with one. It needs core v0.34.2, and so do the saved connections a plugin gets from its settings: `config(Map.of("conn_id", "acme"))` names one, and a list in `connections` names several.
 
 An `applyPipelines` creates, updates and retires pipelines to match the rows it is given, for one pipeline per customer, table or site:
 

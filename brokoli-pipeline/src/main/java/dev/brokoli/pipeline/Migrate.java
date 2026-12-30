@@ -42,6 +42,7 @@ import java.util.regex.Pattern;
  * @param routeRejects whether the rows the target refuses go to a table of their own, if set
  * @param sourceTable the table a cdc follows, which makes the copy a cdc, if set
  * @param cdcMaxBatch how many changes a run of a cdc applies, 10000 on the server unless set
+ * @param dedupPolicy which row an upsert writes when several rows have the same key columns, if set
  * @param node the options every node has
  */
 public record Migrate(String sourceUri, String targetUri, String query, String table, WriteMode mode,
@@ -50,7 +51,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         Optional<MigratePartition> partition, Optional<String> cursorColumn,
         Optional<CursorNullPolicy> cursorNullPolicy, Optional<DriftPolicy> driftPolicy,
         Optional<DeletePolicy> deletePolicy, Optional<Boolean> routeRejects, Optional<String> sourceTable,
-        OptionalInt cdcMaxBatch, NodeOptions node) implements WithPool<Migrate> {
+        OptionalInt cdcMaxBatch, Optional<DedupPolicy> dedupPolicy, NodeOptions node) implements WithPool<Migrate> {
 
     private static final Pattern COLUMN_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -76,6 +77,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
      * @param routeRejects whether refused rows go to a table of their own, if set
      * @param sourceTable the table a cdc follows, if set
      * @param cdcMaxBatch the changes a run of a cdc applies, if set
+     * @param dedupPolicy which row of a key an upsert writes, if set
      * @param node the options every node has
      * @throws IllegalArgumentException if an upsert or a cdc has no key columns, or a copy that is neither has them,
      *         the chunk size or the cdc's max batch is not positive, the cursor column is not a simple SQL
@@ -102,6 +104,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         Objects.requireNonNull(routeRejects, "routeRejects");
         Objects.requireNonNull(sourceTable, "sourceTable");
         Objects.requireNonNull(cdcMaxBatch, "cdcMaxBatch");
+        Objects.requireNonNull(dedupPolicy, "dedupPolicy");
         Objects.requireNonNull(node, "node");
         if (mode == WriteMode.UPSERT && keyColumns.isEmpty()) {
             throw new IllegalArgumentException("an upsert needs the key columns it matches rows on; give them with"
@@ -138,7 +141,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         return new Migrate("", "", "", "", WriteMode.APPEND, List.of(), Optional.empty(), Optional.empty(),
                 Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                OptionalInt.empty(), NodeOptions.defaults());
+                OptionalInt.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -150,7 +153,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate sourceUri(String sourceUri) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, sourceTable, cdcMaxBatch, node);
+                routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -165,7 +168,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate targetUri(String targetUri) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, sourceTable, cdcMaxBatch, node);
+                routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -178,7 +181,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate query(String query) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, sourceTable, cdcMaxBatch, node);
+                routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -190,7 +193,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate table(String table) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, sourceTable, cdcMaxBatch, node);
+                routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -210,7 +213,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         List<String> kept = sourceTable.isPresent() ? keyColumns : List.of();
         return new Migrate(sourceUri, targetUri, query, table, mode, kept, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, sourceTable, cdcMaxBatch, node);
+                routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -225,7 +228,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate upsert(String... keyColumns) {
         return new Migrate(sourceUri, targetUri, query, table, WriteMode.UPSERT, List.of(keyColumns), sourceConnId,
                 targetConnId, dialect, chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy,
-                deletePolicy, routeRejects, sourceTable, cdcMaxBatch, node);
+                deletePolicy, routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -238,7 +241,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns,
                 Optional.of(Objects.requireNonNull(sourceConnId, "sourceConnId")), targetConnId, dialect, chunkSize,
                 createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy, routeRejects,
-                sourceTable, cdcMaxBatch, node);
+                sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -251,7 +254,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId,
                 Optional.of(Objects.requireNonNull(targetConnId, "targetConnId")), dialect, chunkSize, createTable,
                 partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy, routeRejects, sourceTable,
-                cdcMaxBatch, node);
+                cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -264,7 +267,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId,
                 Optional.of(Objects.requireNonNull(dialect, "dialect")), chunkSize, createTable, partition,
                 cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy, routeRejects, sourceTable, cdcMaxBatch,
-                node);
+                dedupPolicy, node);
     }
 
     /**
@@ -276,7 +279,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate chunkSize(int chunkSize) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 OptionalInt.of(chunkSize), createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy,
-                deletePolicy, routeRejects, sourceTable, cdcMaxBatch, node);
+                deletePolicy, routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -288,7 +291,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate createTable(boolean createTable) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, Optional.of(createTable), partition, cursorColumn, cursorNullPolicy, driftPolicy,
-                deletePolicy, routeRejects, sourceTable, cdcMaxBatch, node);
+                deletePolicy, routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -302,7 +305,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate partition(MigratePartition partition) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, Optional.of(Objects.requireNonNull(partition, "partition")), cursorColumn,
-                cursorNullPolicy, driftPolicy, deletePolicy, routeRejects, sourceTable, cdcMaxBatch, node);
+                cursorNullPolicy, driftPolicy, deletePolicy, routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -318,7 +321,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate cursorColumn(String cursorColumn) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, Optional.of(Objects.requireNonNull(cursorColumn, "cursorColumn")),
-                cursorNullPolicy, driftPolicy, deletePolicy, routeRejects, sourceTable, cdcMaxBatch, node);
+                cursorNullPolicy, driftPolicy, deletePolicy, routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -333,7 +336,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn,
                 Optional.of(Objects.requireNonNull(cursorNullPolicy, "cursorNullPolicy")), driftPolicy, deletePolicy,
-                routeRejects, sourceTable, cdcMaxBatch, node);
+                routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -347,7 +350,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy,
                 Optional.of(Objects.requireNonNull(driftPolicy, "driftPolicy")), deletePolicy, routeRejects,
-                sourceTable, cdcMaxBatch, node);
+                sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -362,7 +365,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy,
                 Optional.of(Objects.requireNonNull(deletePolicy, "deletePolicy")), routeRejects, sourceTable,
-                cdcMaxBatch, node);
+                cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -375,7 +378,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate routeRejects(boolean routeRejects) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                Optional.of(routeRejects), sourceTable, cdcMaxBatch, node);
+                Optional.of(routeRejects), sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     /**
@@ -397,7 +400,8 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate cdc(String sourceTable, String... keyColumns) {
         return new Migrate(sourceUri, targetUri, query, table, mode, List.of(keyColumns), sourceConnId, targetConnId,
                 dialect, chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, Optional.of(Objects.requireNonNull(sourceTable, "sourceTable")), cdcMaxBatch, node);
+                routeRejects, Optional.of(Objects.requireNonNull(sourceTable, "sourceTable")), cdcMaxBatch, dedupPolicy,
+                node);
     }
 
     /**
@@ -411,7 +415,26 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate cdcMaxBatch(int cdcMaxBatch) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, sourceTable, OptionalInt.of(cdcMaxBatch), node);
+                routeRejects, sourceTable, OptionalInt.of(cdcMaxBatch), dedupPolicy, node);
+    }
+
+    /**
+     * These options with which row is written when several rows of the input have the same key columns. It has no
+     * effect on a copy that appends or overwrites, nor on the changes of a {@link #cdc(String, String...)}. A server
+     * older than 0.34.2 ignores it for most databases and writes the last row.
+     *
+     * <p>SQLite only knows {@link DedupPolicy#LATEST}. {@link Pipeline#migrate(String, Migrate)} refuses another one
+     * for the URI of a SQLite database, and the run fails when a connection leads to one. With another policy than
+     * {@link DedupPolicy#LATEST}, a row that the target refuses fails the run also with {@link #routeRejects(boolean)}.
+     *
+     * @param dedupPolicy which row is written
+     * @return the new options
+     */
+    public Migrate dedupPolicy(DedupPolicy dedupPolicy) {
+        return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
+                chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
+                routeRejects, sourceTable, cdcMaxBatch,
+                Optional.of(Objects.requireNonNull(dedupPolicy, "dedupPolicy")), node);
     }
 
     /**
@@ -424,7 +447,7 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
     public Migrate node(NodeOptions node) {
         return new Migrate(sourceUri, targetUri, query, table, mode, keyColumns, sourceConnId, targetConnId, dialect,
                 chunkSize, createTable, partition, cursorColumn, cursorNullPolicy, driftPolicy, deletePolicy,
-                routeRejects, sourceTable, cdcMaxBatch, node);
+                routeRejects, sourceTable, cdcMaxBatch, dedupPolicy, node);
     }
 
     private static void requirePositive(String option, OptionalInt value) {
