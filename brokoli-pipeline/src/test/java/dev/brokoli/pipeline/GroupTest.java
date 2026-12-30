@@ -497,8 +497,8 @@ class GroupTest {
                 g -> g.sourceDb("Read", SourceDb.options().query("SELECT 1")));
 
         assertThat(p.validate()).containsExactly("pipeline Tables has no node to start with, such as a source, a"
-                + " dbt, a migrate, a task with no input port, or a code, bash, wait or call that no edge leads to, and"
-                + " the server refuses a pipeline without one");
+                + " dbt, a migrate, a task with no input port, or a code, bash, wait, call or action of a plugin that"
+                + " no edge leads to, and the server refuses a pipeline without one");
     }
 
     @Test

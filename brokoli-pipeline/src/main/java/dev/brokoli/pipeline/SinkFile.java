@@ -11,6 +11,7 @@ import java.util.OptionalInt;
  * <pre>{@code
  * SinkFile.options().path("/data/out.json").format("json")
  * SinkFile.options().path("/data/customers.sql").format("sql").table("customers").dialect("postgres")
+ * SinkFile.options().path("archive/events.csv").connId("exports-s3").partSizeMb(64)
  * SinkFile.options().path("orders/${item.region}.csv").map(NodeMap.over(orders).groupBy("region"))
  * }</pre>
  *
@@ -28,14 +29,17 @@ import java.util.OptionalInt;
  * @param dialect the SQL dialect that decides how an SQL file quotes names, such as {@code "postgres"}, if set
  * @param createTable whether an SQL file creates the table first, if set
  * @param batchSize how many rows go in one statement of an SQL file, if set; the server's default is 100
+ * @param partSizeMb the size in MiB of the parts a file on S3 or Azure is sent in, if set; the server's default is 16
  * @param map the collection the node writes one file per item of, if set
  * @param node the options every node has
  */
 public record SinkFile(String path, String format, Optional<String> compress, Optional<String> connId,
         Optional<String> table, Optional<String> dialect, Optional<Boolean> createTable, OptionalInt batchSize,
-        Optional<NodeMap> map, NodeOptions node) implements WithPool<SinkFile> {
+        OptionalInt partSizeMb, Optional<NodeMap> map, NodeOptions node) implements WithPool<SinkFile> {
 
     private static final String CSV = "csv";
+    private static final int MIN_PART_SIZE_MB = 5;
+    private static final int MAX_PART_SIZE_MB = 1024;
 
     /**
      * Creates the options.
@@ -48,9 +52,10 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      * @param dialect the SQL dialect of an SQL file, if set
      * @param createTable whether an SQL file creates the table first, if set
      * @param batchSize how many rows go in one statement of an SQL file, if set
+     * @param partSizeMb the size in MiB of the parts of a file on S3 or Azure, if set
      * @param map the collection the node writes one file per item of, if set
      * @param node the options every node has
-     * @throws IllegalArgumentException if the batch size is not positive
+     * @throws IllegalArgumentException if the batch size is not positive, or the part size is not from 5 to 1024
      * @throws NullPointerException if a value is {@code null}
      */
     public SinkFile {
@@ -62,6 +67,7 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
         Objects.requireNonNull(dialect, "dialect");
         Objects.requireNonNull(createTable, "createTable");
         Objects.requireNonNull(batchSize, "batchSize");
+        Objects.requireNonNull(partSizeMb, "partSizeMb");
         Objects.requireNonNull(map, "map");
         Objects.requireNonNull(node, "node");
         batchSize.ifPresent(size -> {
@@ -69,17 +75,23 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
                 throw new IllegalArgumentException("batch size " + size + " is not positive");
             }
         });
+        partSizeMb.ifPresent(size -> {
+            if (size < MIN_PART_SIZE_MB || size > MAX_PART_SIZE_MB) {
+                throw new IllegalArgumentException("a part size of " + size + " MiB is not from " + MIN_PART_SIZE_MB
+                        + " to " + MAX_PART_SIZE_MB);
+            }
+        });
     }
 
     /**
-     * The default options: no path, the {@code "csv"} format, no compression, connection, SQL option or map,
-     * and {@link NodeOptions#defaults()}.
+     * The default options: no path, the {@code "csv"} format, no compression, connection, SQL option, part size or
+     * map, and {@link NodeOptions#defaults()}.
      *
      * @return the default options
      */
     public static SinkFile options() {
         return new SinkFile("", CSV, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), OptionalInt.empty(), Optional.empty(), NodeOptions.defaults());
+                Optional.empty(), OptionalInt.empty(), OptionalInt.empty(), Optional.empty(), NodeOptions.defaults());
     }
 
     /**
@@ -89,7 +101,8 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      * @return the new options
      */
     public SinkFile path(String path) {
-        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize, map, node);
+        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize, partSizeMb, map,
+                node);
     }
 
     /**
@@ -100,7 +113,8 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      * @return the new options
      */
     public SinkFile format(String format) {
-        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize, map, node);
+        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize, partSizeMb, map,
+                node);
     }
 
     /**
@@ -113,7 +127,7 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      */
     public SinkFile compress(String compress) {
         return new SinkFile(path, format, Optional.of(Objects.requireNonNull(compress, "compress")), connId, table,
-                dialect, createTable, batchSize, map, node);
+                dialect, createTable, batchSize, partSizeMb, map, node);
     }
 
     /**
@@ -123,8 +137,8 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      * @return the new options
      */
     public SinkFile connId(String connId) {
-        return new SinkFile(path, format, compress, Optional.of(Objects.requireNonNull(connId, "connId")),
-                table, dialect, createTable, batchSize, map, node);
+        return new SinkFile(path, format, compress, Optional.of(Objects.requireNonNull(connId, "connId")), table,
+                dialect, createTable, batchSize, partSizeMb, map, node);
     }
 
     /**
@@ -135,7 +149,7 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      */
     public SinkFile table(String table) {
         return new SinkFile(path, format, compress, connId, Optional.of(Objects.requireNonNull(table, "table")),
-                dialect, createTable, batchSize, map, node);
+                dialect, createTable, batchSize, partSizeMb, map, node);
     }
 
     /**
@@ -146,7 +160,7 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      */
     public SinkFile dialect(String dialect) {
         return new SinkFile(path, format, compress, connId, table,
-                Optional.of(Objects.requireNonNull(dialect, "dialect")), createTable, batchSize, map, node);
+                Optional.of(Objects.requireNonNull(dialect, "dialect")), createTable, batchSize, partSizeMb, map, node);
     }
 
     /**
@@ -156,8 +170,8 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      * @return the new options
      */
     public SinkFile createTable(boolean createTable) {
-        return new SinkFile(path, format, compress, connId, table, dialect, Optional.of(createTable), batchSize, map,
-                node);
+        return new SinkFile(path, format, compress, connId, table, dialect, Optional.of(createTable), batchSize,
+                partSizeMb, map, node);
     }
 
     /**
@@ -169,7 +183,22 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      */
     public SinkFile batchSize(int batchSize) {
         return new SinkFile(path, format, compress, connId, table, dialect, createTable, OptionalInt.of(batchSize),
-                map, node);
+                partSizeMb, map, node);
+    }
+
+    /**
+     * These options with the size of the parts in which the server sends a file to S3 or Azure. S3 takes 10,000 parts
+     * and Azure 50,000, so with the server's 16 MiB a file can have 156 GiB on S3 and 781 GiB on Azure; a larger one
+     * needs larger parts. The server holds several parts in memory at once. It has no effect without a connection to
+     * S3 or Azure, and a server older than 0.34.2 ignores it.
+     *
+     * @param partSizeMb the size of a part in MiB, from 5 to 1024, such as {@code 64}
+     * @return the new options
+     * @throws IllegalArgumentException if the size is not from 5 to 1024
+     */
+    public SinkFile partSizeMb(int partSizeMb) {
+        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize,
+                OptionalInt.of(partSizeMb), map, node);
     }
 
     /**
@@ -182,7 +211,7 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      * @return the new options
      */
     public SinkFile map(NodeMap map) {
-        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize,
+        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize, partSizeMb,
                 Optional.of(Objects.requireNonNull(map, "map")), node);
     }
 
@@ -194,6 +223,7 @@ public record SinkFile(String path, String format, Optional<String> compress, Op
      */
     @Override
     public SinkFile node(NodeOptions node) {
-        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize, map, node);
+        return new SinkFile(path, format, compress, connId, table, dialect, createTable, batchSize, partSizeMb, map,
+                node);
     }
 }

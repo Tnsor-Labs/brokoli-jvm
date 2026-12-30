@@ -9,6 +9,9 @@ final class MigrateRules {
         String node = IrFields.MIGRATE + " " + name;
         DatabaseWrites.requireWritable(node, "the target URI", options.targetUri(), options.mode());
         requireTargetThatMergesRows(node, options);
+        if (options.mode() == WriteMode.UPSERT || options.sourceTable().isPresent()) {
+            DatabaseWrites.requireDedup(node, "the target URI", options.targetUri(), options.dedupPolicy());
+        }
         options.cursorColumn().ifPresent(column -> requireIncrementalUpsert(node, options, column));
         options.partition().ifPresent(partition -> requirePartitionedUpsert(node, options, partition));
         if (options.deletePolicy().isPresent() && options.keyColumns().isEmpty()) {

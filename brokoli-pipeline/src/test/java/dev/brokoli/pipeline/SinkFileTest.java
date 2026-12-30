@@ -15,12 +15,25 @@ class SinkFileTest {
         Pipeline p = Pipeline.builder("Seed").build();
         DatasetRef rows = p.sourceFile("Read", SourceFile.options().path("/in.csv"));
 
-        p.sinkFile("Seed", rows, SinkFile.options().path("/out.sql").format("sql").batchSize(50).createTable(true)
+        p.sinkFile("Seed", rows, SinkFile.options().path("/out.sql").format("sql")
+                .partSizeMb(64).batchSize(50).createTable(true)
                 .dialect("postgres").table("customers").connId("lake").compress("gzip").retries(1));
 
         assertThat(JSON.readTree(p.toJson()).path("nodes").get(1).path("config").toString()).startsWith("""
                 {"path":"/out.sql","format":"sql","compress":"gzip","conn_id":"lake","table":"customers",\
-                "dialect":"postgres","create_table":true,"batch_size":50,""");
+                "dialect":"postgres","create_table":true,"batch_size":50,"part_size_mb":64,""");
+    }
+
+    @Test
+    void writesAPartSizeFrom5To1024AndRefusesAnyOther() {
+        for (int size : new int[] {5, 1024}) {
+            assertThat(SinkFile.options().partSizeMb(size).partSizeMb()).hasValue(size);
+        }
+        for (int size : new int[] {4, 1025}) {
+            assertThatThrownBy(() -> SinkFile.options().partSizeMb(size))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("a part size of " + size + " MiB is not from 5 to 1024");
+        }
     }
 
     @Test

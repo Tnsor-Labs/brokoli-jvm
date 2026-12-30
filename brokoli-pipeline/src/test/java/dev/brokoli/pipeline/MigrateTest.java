@@ -134,7 +134,7 @@ class MigrateTest {
         assertThatThrownBy(() -> new Migrate("", "", "", "", WriteMode.APPEND, List.of("id"), Optional.empty(),
                 Optional.empty(), Optional.empty(), OptionalInt.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), OptionalInt.empty(), NodeOptions.defaults()))
+                Optional.empty(), OptionalInt.empty(), Optional.empty(), NodeOptions.defaults()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("the key columns [id] are only written for an upsert or a cdc, but the mode is append");
     }
@@ -179,6 +179,7 @@ class MigrateTest {
         p.migrate("Copy", copy()
                 .pool("dwh")
                 .retries(2)
+                .dedupPolicy(DedupPolicy.FAIL)
                 .routeRejects(true)
                 .driftPolicy(DriftPolicy.IGNORE)
                 .cursorNullPolicy(CursorNullPolicy.WARN)
@@ -190,8 +191,8 @@ class MigrateTest {
                 {"source_uri":"","dest_uri":"","source_query":"SELECT * FROM orders","dest_table":"orders",\
                 "mode":"upsert","source_conn_id":"oltp","dest_conn_id":"dwh","key_columns":["id"],\
                 "create_table":true,"incremental":true,"cursor_column":"updated_at","cursor_null_policy":"warn",\
-                "drift_policy":"ignore","route_rejects":true,"max_retries":2,"retry_backoff":"exponential",\
-                "pool":"dwh"}""");
+                "drift_policy":"ignore","route_rejects":true,"dedup_policy":"fail","max_retries":2,\
+                "retry_backoff":"exponential","pool":"dwh"}""");
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
         assertThat(p.validate()).isEmpty();
     }
@@ -224,7 +225,13 @@ class MigrateTest {
         MigratePartition byId = MigratePartition.numeric("id", 0, 10);
         String partitioned = "a partitioned copy cannot have a cursor column, a cdc or a delete policy, which keep one"
                 + " state for the whole table";
+        Migrate intoSqlite = copy().targetUri("sqlite:///data/shop.db").dedupPolicy(DedupPolicy.FIRST);
+        String keepsTheLastRow = "the target URI is a SQLite database, where an upsert always writes the last row of a"
+                + " key, so it cannot have the dedup policy first";
         return Stream.of(
+                Arguments.of(intoSqlite.upsert("id"), keepsTheLastRow),
+                Arguments.of(intoSqlite.cdc("public.orders", "id"), keepsTheLastRow),
+                Arguments.of(intoSqlite.upsert("id").deletePolicy(DeletePolicy.SOFT_DELETE), keepsTheLastRow),
                 Arguments.of(copy().cursorColumn("updated_at"),
                         "a copy with the cursor column updated_at must be an upsert, because the rows at the last"
                                 + " value are read again, but the mode is append; give the key columns with"
@@ -261,6 +268,19 @@ class MigrateTest {
     }
 
     @Test
+    void writesADedupPolicyIntoSqliteThatHasNoEffectOrIsTheOneItKnows() {
+        Pipeline p = Pipeline.builder("Copy").build();
+        Migrate intoSqlite = copy().targetUri("sqlite:///data/shop.db");
+
+        p.migrate("Append", intoSqlite.dedupPolicy(DedupPolicy.FIRST));
+        p.migrate("Upsert", intoSqlite.upsert("id").dedupPolicy(DedupPolicy.LATEST));
+
+        assertThat(JSON.readTree(p.toJson()).path("nodes").valueStream()
+                .map(node -> node.path("config").path("dedup_policy").stringValue()))
+                .containsExactly("first", "latest");
+    }
+
+    @Test
     void refusesACdcWithoutATableOrKeysACursorThatIsNoColumnNameAndABatchThatIsNotPositive() {
         assertThatThrownBy(() -> Migrate.options().cdc(" ", "id"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -292,6 +312,9 @@ class MigrateTest {
         assertThatThrownBy(() -> Migrate.options().driftPolicy(null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("driftPolicy");
+        assertThatThrownBy(() -> Migrate.options().dedupPolicy(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("dedupPolicy");
         assertThatThrownBy(() -> Migrate.options().deletePolicy(null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("deletePolicy");

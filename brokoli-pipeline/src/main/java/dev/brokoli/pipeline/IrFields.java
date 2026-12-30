@@ -70,6 +70,7 @@ final class IrFields {
     static final String TRUNCATE = "truncate";
     static final String CREATE_TABLE = "create_table";
     static final String TABLE_ENGINE = "table_engine";
+    static final String DEDUP_POLICY = "dedup_policy";
     static final String JOIN_TYPE = "join_type";
     static final String LEFT_KEY = "left_key";
     static final String RIGHT_KEY = "right_key";
@@ -88,6 +89,7 @@ final class IrFields {
     static final String SOURCE_TYPE = "source_type";
     static final String API_RESPONSE = "api_response";
     static final String BATCH_SIZE = "batch_size";
+    static final String PART_SIZE_MB = "part_size_mb";
     static final String AUTH_USER = "auth_user";
     static final String AUTH_PASSWORD = "auth_password";
     static final String LANGUAGE = "language";
