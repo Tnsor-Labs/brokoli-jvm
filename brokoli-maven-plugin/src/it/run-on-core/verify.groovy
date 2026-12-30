@@ -10,6 +10,7 @@ import groovy.json.JsonSlurper
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.TimeUnit
@@ -50,20 +51,24 @@ readings.text = JsonOutput.toJson([[sensor: 'north', count: 3], [sensor: 'east',
 
 def project = TaskProject.of(classes.toPath(), [taskJars[0].toPath()])
 def pipelineNamed = { String name -> Pipeline.builder("${name} ${UUID.randomUUID()}").project(project).build() }
-def upload = { bundle ->
-    def pluginArchive = new File(basedir, "target/run-on-core-1.0-${bundle.method()}.tar.gz").bytes
-    def pluginDigest = 'sha256:' + MessageDigest.getInstance('SHA-256').digest(pluginArchive).encodeHex()
+def store = { bundle ->
     def archive = new ByteArrayOutputStream()
     def digest = bundle.writeTo(archive)
-    assert digest == pluginDigest : "the pipeline packaged ${bundle.method()} as ${digest}, but the plugin's bundle is ${pluginDigest}"
     def stored = send('POST', "/api/task-bundles-v2/${digest}",
             HttpRequest.BodyPublishers.ofByteArray(archive.toByteArray()), 'application/octet-stream')
     assert stored.digest == digest
 }
+def upload = { bundle ->
+    def pluginArchive = new File(basedir, "target/run-on-core-1.0-${bundle.method()}.tar.gz").bytes
+    def pluginDigest = 'sha256:' + MessageDigest.getInstance('SHA-256').digest(pluginArchive).encodeHex()
+    def digest = bundle.digest()
+    assert digest == pluginDigest : "the pipeline packaged ${bundle.method()} as ${digest}, but the plugin's bundle is ${pluginDigest}"
+    store(bundle)
+}
 def finished = ['success', 'failed', 'cancelled']
 def waitSeconds = 120
-def runToEnd = { Pipeline built, Map parameters ->
-    built.taskBundles().each(upload)
+def runToEnd = { Pipeline built, Map parameters, Closure uploadBundle = upload ->
+    built.taskBundles().each(uploadBundle)
     def pipeline = send('POST', '/api/pipelines', HttpRequest.BodyPublishers.ofString(built.toJson()),
             'application/json')
     def run = post("/api/pipelines/${pipeline.id}/run", [parameters: parameters])
@@ -150,5 +155,30 @@ def keys = keyedLedger.readLines()
 assert keys.size() == 2
 assert keys[0] ==~ /[0-9a-f]{64}/
 assert keys[0] == keys[1]
+
+def newerJava = 99
+def newerClasses = Files.createTempDirectory('newer-classes').toFile()
+classes.eachFileRecurse { file ->
+    def copy = new File(newerClasses, classes.toPath().relativize(file.toPath()).toString())
+    if (file.directory) {
+        copy.mkdirs()
+    } else {
+        def body = file.bytes
+        if (file.name.endsWith('.class')) {
+            body[7] = (byte) (newerJava + 44)
+        }
+        copy.bytes = body
+    }
+}
+def tooNew = Pipeline.builder("JVM SDK newer Java ${UUID.randomUUID()}")
+        .project(TaskProject.of(newerClasses.toPath(), [taskJars[0].toPath()])).build()
+def tooNewLedger = newLedger()
+tooNew.sourceFile('Read readings', SourceFile.options().path(readings.absolutePath).format('json'))
+        .then(tooNew.task(paymentTasks, 'payOnce'))
+def tooNewRun = runToEnd(tooNew, [ledger: tooNewLedger.absolutePath], store)
+newerClasses.deleteDir()
+assert tooNewRun.status == 'failed'
+assert tooNewRun.error =~ /requires jvm >=99, and this machine has \d+/
+assert tooNewLedger.readLines() == []
 
 true

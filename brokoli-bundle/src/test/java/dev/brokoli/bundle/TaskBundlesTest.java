@@ -102,6 +102,18 @@ class TaskBundlesTest {
     }
 
     @Test
+    void saysInEveryManifestWhichJavaTheClassesNeed() throws IOException {
+        Path classes = classes();
+        Files.write(classes.resolve("com/example/Newer.class"),
+                new byte[] {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE, 0, 0, 0, 65});
+
+        for (TaskBundle bundle : TaskBundles.of(classes, List.of(), null)) {
+            assertThat(new String(filesOf(bundle).get("manifest.json"), StandardCharsets.UTF_8))
+                    .contains("\"runtime\":\"jvm\",\"requires\":\"\\u003e=21\",\"os\":\"any\"");
+        }
+    }
+
+    @Test
     void writesTheSameBytesEveryTimeAndReturnsTheirDigest() throws IOException {
         TaskBundle bundle = TaskBundles.of(classes(), List.of(), null).get(0);
         ByteArrayOutputStream first = new ByteArrayOutputStream();

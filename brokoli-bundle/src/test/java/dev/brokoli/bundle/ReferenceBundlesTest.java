@@ -32,7 +32,8 @@ class ReferenceBundlesTest {
         String sourceDigest = BundleFile.sourceDigest(files);
         String[] entrypoint = CoreContract.values(arguments, "--entrypoint").get(0).split("#");
         Manifest manifest = new Manifest(CoreContract.values(arguments, "--name").get(0), sourceDigest, sourceDigest,
-                null, List.of(Payload.jvm(entrypoint[0], entrypoint[1], "pure", sourceDigest)),
+                null, List.of(Payload.jvm(ClassVersions.requires(files), entrypoint[0], entrypoint[1], "pure",
+                        sourceDigest)),
                 files.stream().map(FileEntry::of).toList());
 
         ByteArrayOutputStream tar = new ByteArrayOutputStream();

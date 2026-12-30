@@ -55,6 +55,10 @@ final class ManifestJson {
         json.append(',');
         field("runtime", payload.runtime());
         json.append(',');
+        payload.requires().ifPresent(requires -> {
+            field("requires", requires);
+            json.append(',');
+        });
         field("os", payload.os());
         json.append(',');
         field("arch", payload.arch());
