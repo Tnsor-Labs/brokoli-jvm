@@ -31,11 +31,12 @@ public final class TaskBundle {
     private final Manifest manifest;
     private final long manifestBytes;
 
-    TaskBundle(TaskEntry task, List<BundleFile> files, String sourceDigest, String builder) {
+    TaskBundle(TaskEntry task, List<BundleFile> files, Optional<String> requires, String sourceDigest,
+            String builder) {
         this.task = task;
         this.files = files;
         this.manifest = new Manifest(task.name(), TaskInterfaces.interfaceDigest(task.nodeInterface()), sourceDigest,
-                builder, List.of(Payload.jvm(task.module(), task.symbol(), task.effects(), sourceDigest)),
+                builder, List.of(Payload.jvm(requires, task.module(), task.symbol(), task.effects(), sourceDigest)),
                 files.stream().map(FileEntry::of).toList());
         this.manifestBytes = ManifestJson.write(manifest).length;
     }

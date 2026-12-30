@@ -294,6 +294,14 @@ Every entry names its owner.
 
 ### Added
 
+- **A bundle says which Java its classes need** -- @DarzVadckawy. A task
+  compiled for Java 21 failed on a server with Java 17 when its class was
+  loaded, with an error about class file versions. The payload of such a
+  bundle now has `requires`, `>=21`, and a server v0.36.0 or newer fails
+  the step before the task starts, with both versions in the error. Only
+  the project's own classes count, not the ones in its dependencies. The
+  bundle of classes for Java 17 or older is the same as before.
+
 - **A dedup policy, a part size and plugin actions** -- @DarzVadckawy.
   `SinkDb.dedupPolicy` and `Migrate.dedupPolicy` say which row an upsert
   writes when several have the same key columns: `DedupPolicy.LATEST`, the

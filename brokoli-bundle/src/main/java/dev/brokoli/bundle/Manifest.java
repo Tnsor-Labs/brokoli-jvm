@@ -2,6 +2,7 @@ package dev.brokoli.bundle;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 record Manifest(String name, String interfaceDigest, String sourceDigest, String builder, List<Payload> payloads,
         List<FileEntry> files) {
@@ -14,8 +15,8 @@ record Manifest(String name, String interfaceDigest, String sourceDigest, String
         files = List.copyOf(files);
     }
 
-    record Payload(String id, String runtime, String os, String arch, String module, String symbol,
-            String effects, String payloadDigest) {
+    record Payload(String id, String runtime, Optional<String> requires, String os, String arch, String module,
+            String symbol, String effects, String payloadDigest) {
 
         static final String JVM_ID = "jvm-any";
         static final String JVM_RUNTIME = "jvm";
@@ -24,6 +25,7 @@ record Manifest(String name, String interfaceDigest, String sourceDigest, String
         Payload {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(runtime, "runtime");
+            Objects.requireNonNull(requires, "requires");
             Objects.requireNonNull(os, "os");
             Objects.requireNonNull(arch, "arch");
             Objects.requireNonNull(module, "module");
@@ -32,8 +34,9 @@ record Manifest(String name, String interfaceDigest, String sourceDigest, String
             Objects.requireNonNull(payloadDigest, "payloadDigest");
         }
 
-        static Payload jvm(String module, String symbol, String effects, String payloadDigest) {
-            return new Payload(JVM_ID, JVM_RUNTIME, ANY, ANY, module, symbol, effects, payloadDigest);
+        static Payload jvm(Optional<String> requires, String module, String symbol, String effects,
+                String payloadDigest) {
+            return new Payload(JVM_ID, JVM_RUNTIME, requires, ANY, ANY, module, symbol, effects, payloadDigest);
         }
     }
 

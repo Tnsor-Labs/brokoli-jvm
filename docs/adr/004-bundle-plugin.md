@@ -68,3 +68,12 @@ Two new modules. `brokoli-bundle` is a library that reads the task files the pro
 ## Update (2026-12-29)
 
 The payload's `effects` are the ones the task declares with `@Task(effects = ...)`, where they were always `pure` (#177). They are only in the manifest. A task that declares nothing gets the same archive as before from the same files.
+
+## Update (2026-12-30)
+
+The payload has `requires` when the project's classes need a Java newer than 17 (#188). Core reads it since v0.36.0 (`CheckVersion` in `pkg/taskbundlev2/requires.go`) and fails the step before the task starts, with both versions in the error. Without it the step fails when Java loads the class.
+
+- **How the version is found.** It is the highest version in the header of the `.class` files under the classes directory, written as a lower bound such as `>=21`. The rule is the one of `brokoli bundle jvm` (`javaOf` in `cmd/bundle.go`, Tnsor-Labs/brokoli#1396). Core also looks for the task's class in the jars, because its command can be given one that holds it. Here the entry class is always under the classes directory, so the jars are not opened.
+- **Java 17 or older writes nothing.** Every server that runs JVM tasks has Java 17, and the bundle keeps its digest.
+- **The dependencies do not count.** A jar can hold classes for a newer Java that it uses only there, in `META-INF/versions` or behind a check at run time, and counting them would refuse a task that runs. So a dependency that really needs a newer Java still fails when its class is loaded.
+- **Preview features are not covered.** A class compiled with `--enable-preview` needs exactly its own Java version and that option, and the range only says the lowest version.

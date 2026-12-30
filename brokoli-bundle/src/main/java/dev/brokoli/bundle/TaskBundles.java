@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Packages the tasks of a compiled JVM project into task-bundle/v2 archives, one per {@code @Task} method, in the
@@ -16,6 +17,11 @@ import java.util.Objects;
  * name. Only the manifest differs: its {@code name} is the task's display name, its entrypoint is the task's
  * generated entry method, its {@code effects} are the ones the task declares, and its {@code interface_digest} is
  * the digest of the task's interface.
+ *
+ * <p>When a class under the classes directory is compiled for a Java newer than 17, the manifest says which one the
+ * tasks need, such as {@code >=21}. A server v0.36.0 or newer then refuses to run them on an older Java before a task
+ * starts. The classes in the jars do not count, because a jar can hold classes for a newer Java that it uses only
+ * there; one that really needs it fails when the class is loaded.
  */
 public final class TaskBundles {
 
@@ -49,11 +55,12 @@ public final class TaskBundles {
         }
         List<BundleFile> files = ProjectFiles.collect(classesDirectory, jars);
         String sourceDigest = BundleFile.sourceDigest(files);
+        Optional<String> requires = ClassVersions.requires(files);
         List<TaskBundle> bundles = new ArrayList<>();
         for (Path taskFile : taskFiles) {
             String path = ProjectFiles.slashPath(classesDirectory, taskFile);
             for (TaskEntry task : TaskFile.read(path, ProjectFiles.read(taskFile))) {
-                bundles.add(new TaskBundle(task, files, sourceDigest, builder));
+                bundles.add(new TaskBundle(task, files, requires, sourceDigest, builder));
             }
         }
         long largestManifest = bundles.stream().mapToLong(TaskBundle::manifestBytes).max().orElse(0);

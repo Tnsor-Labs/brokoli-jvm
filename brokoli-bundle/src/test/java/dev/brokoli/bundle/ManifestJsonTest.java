@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,7 +15,7 @@ class ManifestJsonTest {
     @Test
     void writesCoresMinimalManifestInStructOrderWithoutTheEmptyBuild() {
         Manifest manifest = new Manifest("n", "i", "s", null,
-                List.of(new Payload("p", "jvm", "any", "any", "M", "s", "pure", "d")), List.of());
+                List.of(new Payload("p", "jvm", Optional.empty(), "any", "any", "M", "s", "pure", "d")), List.of());
 
         assertThat(text(manifest)).isEqualTo("{\"format\":\"brokoli.task-bundle/v2\",\"name\":\"n\","
                 + "\"interface_digest\":\"i\",\"source_digest\":\"s\",\"payloads\":[{\"id\":\"p\",\"runtime\":\"jvm\","
@@ -23,16 +24,18 @@ class ManifestJsonTest {
     }
 
     @Test
-    void writesTheBuilderAfterTheSourceDigestAndTheFilesLast() {
+    void writesTheBuilderAfterTheSourceDigestTheJavaVersionAfterTheRuntimeAndTheFilesLast() {
         Manifest manifest = new Manifest("Rollup", "sha256:i", "sha256:s", "brokoli-jvm/0.1.0",
-                List.of(Payload.jvm("com.example.T_BrokoliTasks", "run", "pure", "sha256:s")),
+                List.of(Payload.jvm(Optional.of(">=21"), "com.example.T_BrokoliTasks", "run", "pure",
+                        "sha256:s")),
                 List.of(new FileEntry("com/example/T.class", 3, "abc")));
 
         assertThat(text(manifest)).isEqualTo("{\"format\":\"brokoli.task-bundle/v2\",\"name\":\"Rollup\","
                 + "\"interface_digest\":\"sha256:i\",\"source_digest\":\"sha256:s\","
                 + "\"build\":{\"builder\":\"brokoli-jvm/0.1.0\"},\"payloads\":[{\"id\":\"jvm-any\",\"runtime\":\"jvm\","
-                + "\"os\":\"any\",\"arch\":\"any\",\"entrypoint\":{\"module\":\"com.example.T_BrokoliTasks\","
-                + "\"symbol\":\"run\"},\"effects\":\"pure\",\"payload_digest\":\"sha256:s\"}],"
+                + "\"requires\":\"\\u003e=21\",\"os\":\"any\",\"arch\":\"any\","
+                + "\"entrypoint\":{\"module\":\"com.example.T_BrokoliTasks\",\"symbol\":\"run\"},"
+                + "\"effects\":\"pure\",\"payload_digest\":\"sha256:s\"}],"
                 + "\"files\":[{\"path\":\"com/example/T.class\",\"size\":3,\"sha256\":\"abc\"}]}");
     }
 
