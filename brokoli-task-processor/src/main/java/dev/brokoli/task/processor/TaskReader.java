@@ -10,11 +10,13 @@ import javax.lang.model.element.Modifier;
 import javax.lang.model.element.NestingKind;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import java.lang.annotation.AnnotationTypeMismatchException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.function.Supplier;
 
 final class TaskReader {
 
@@ -79,7 +81,7 @@ final class TaskReader {
     }
 
     private static String displayName(ExecutableElement method, String label) {
-        String explicit = method.getAnnotation(Task.class).name();
+        String explicit = text(method.getAnnotation(Task.class)::name);
         if (explicit.isEmpty()) {
             return TaskNames.displayName(method.getSimpleName().toString());
         }
@@ -93,6 +95,14 @@ final class TaskReader {
                     + surrogate.getAsInt() + "; Brokoli text must be valid Unicode", method);
         }
         return explicit;
+    }
+
+    private static String text(Supplier<String> annotationValue) {
+        try {
+            return annotationValue.get();
+        } catch (AnnotationTypeMismatchException unresolved) {
+            throw new UnresolvedSymbolException(unresolved);
+        }
     }
 
     private static String effects(ExecutableElement method) {
@@ -146,7 +156,7 @@ final class TaskReader {
             declaration.put(Bptd.REQUIRED, true);
         } else {
             declaration.put(Bptd.REQUIRED, false);
-            declaration.put(Bptd.DEFAULT, DefaultReader.read(fallback.value(), type, context, parameter));
+            declaration.put(Bptd.DEFAULT, DefaultReader.read(text(fallback::value), type, context, parameter));
         }
         return declaration;
     }

@@ -118,7 +118,7 @@ final class TypeMapper {
             case BOOLEAN -> kind(Bptd.BOOLEAN);
             case ARRAY -> describeArray((ArrayType) type, context, at);
             case DECLARED -> describeDeclared((DeclaredType) type, context, at, enclosingRecords);
-            case ERROR -> throw new UnresolvedTypeException(type);
+            case ERROR -> throw new UnresolvedSymbolException(type);
             default -> throw unsupported(type, context, at);
         };
     }
@@ -309,7 +309,7 @@ final class TypeMapper {
 
     private static void requireResolved(TypeMirror type) {
         if (type.getKind() == TypeKind.ERROR) {
-            throw new UnresolvedTypeException(type);
+            throw new UnresolvedSymbolException(type);
         }
         if (type instanceof DeclaredType declared) {
             declared.getTypeArguments().forEach(TypeMapper::requireResolved);

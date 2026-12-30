@@ -93,9 +93,9 @@ public final class TaskProcessor extends AbstractProcessor {
      * Writes the task file for every class in this round that declares {@link Task} methods, and reports a
      * compile error for each method that cannot be a task. A class with an invalid task gets no file.
      *
-     * <p>A class whose tasks mention a type that does not resolve yet is read again in the next round, because
-     * another processor may generate that type. If it still does not resolve when processing ends, javac reports
-     * the missing type and the class gets no file.
+     * <p>A class whose tasks mention a type or a constant that does not resolve yet is read again in the next round,
+     * because another processor may generate it. If it still does not resolve when processing ends, javac reports it
+     * as missing and the class gets no file.
      *
      * @param annotations the annotation types requested to be processed
      * @param round the current round
@@ -157,7 +157,7 @@ public final class TaskProcessor extends AbstractProcessor {
                     refusals.add(refused);
                 }
             }
-        } catch (UnresolvedTypeException notGeneratedYet) {
+        } catch (UnresolvedSymbolException notGeneratedYet) {
             deferred.add(owner.getQualifiedName().toString());
             return;
         }

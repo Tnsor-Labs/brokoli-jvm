@@ -4,6 +4,8 @@ import dev.brokoli.task.processor.TestCompiler.Compilation;
 import dev.brokoli.task.processor.TestCompiler.Source;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 import java.nio.file.Files;
@@ -35,6 +37,16 @@ class TaskProcessorTest {
     private static final String INNER_CLASH = "@Task classes fixtures.Tasks.Inner and fixtures.Tasks_Inner both give "
             + "the generated class fixtures.Tasks_Inner_BrokoliTasks, because a nested class is flattened with _; "
             + "rename one of them";
+
+    private static final Source GENERATED_CONSTANTS = Source.of("fixtures.generated.Constants", """
+            package fixtures.generated;
+
+            public final class Constants {
+
+                public static final String DAILY = "Daily";
+                public static final String HALF = "0.5";
+            }
+            """);
 
     @TempDir
     Path output;
@@ -406,6 +418,66 @@ class TaskProcessorTest {
                     {"name": "id", "type": {"kind": "string"}, "required": true},
                     {"name": "quantity", "type": {"kind": "int64"}, "required": true}
                 ]"""));
+    }
+
+    @Test
+    void readsANameWhoseConstantAnotherProcessorGeneratesInTheNextRound() {
+        Compilation compilation = compileTasks(output, """
+                @Task(name = fixtures.generated.Constants.DAILY)
+                public static Rows named(Rows input) {
+                    return input;
+                }
+
+                @Task(name = fixtures.generated.Constants.DAILY + " Rollup")
+                public static Rows partlyNamed(Rows input) {
+                    return input;
+                }
+                """, List.of(new SourceGenerator(GENERATED_CONSTANTS)));
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(compilation.task(TASKS, "named").get("name").asString()).isEqualTo("Daily");
+        assertThat(compilation.task(TASKS, "partlyNamed").get("name").asString()).isEqualTo("Daily Rollup");
+    }
+
+    @Test
+    void readsADefaultWhoseConstantAnotherProcessorGeneratesInTheNextRound() {
+        Compilation compilation = compileTasks(output, """
+                @Task
+                public static Rows run(Rows input, @Default(fixtures.generated.Constants.HALF) double threshold) {
+                    return input;
+                }
+                """, List.of(new SourceGenerator(GENERATED_CONSTANTS)));
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(compilation.task(TASKS, "run").get("parameters")).isEqualTo(TestCompiler.JSON.readTree("""
+                {"threshold": {"type": {"kind": "float64"}, "required": false, "default": 0.5}}"""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "@Task(name = Missing.DAILY) public static Rows run(Rows input) { return input; }",
+            "@Task(name = \"The \" + Missing.DAILY) public static Rows run(Rows input) { return input; }",
+            "@Task(name = Effects.MISSING) public static Rows run(Rows input) { return input; }",
+            "@Task public static Rows run(Rows input, @Default(Missing.HALF) double x) { return input; }",
+            "@Task public static Rows run(Rows input, @Default(Missing.HALF) String x) { return input; }"})
+    void leavesAMissingConstantToJavacAndWritesNoFile(String task) {
+        Compilation compilation = compileTasks(output, task);
+
+        assertThat(compilation.errors()).singleElement().asString().startsWith("cannot find symbol");
+        assertThat(Files.exists(compilation.taskFilePath(TASKS))).isFalse();
+    }
+
+    @Test
+    void takesANameThatReadsLikeJavacsMarkForAnError() {
+        Compilation compilation = compileTasks(output, """
+                @Task(name = "<error>")
+                public static Rows run(Rows input) {
+                    return input;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(compilation.task(TASKS, "run").get("name").asString()).isEqualTo("<error>");
     }
 
     @Test
