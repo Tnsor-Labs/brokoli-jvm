@@ -11,6 +11,12 @@ Every entry names its owner.
 
 ### Fixed
 
+- **A constant that another processor generates** -- @DarzVadckawy. A
+  `@Task` name or a `@Default` with a constant that did not resolve yet
+  stopped the compiler with a stack trace. The task's class is now read
+  again in the next round, as it is for a type. A constant that does not
+  exist gives only javac's own error.
+
 - **A task that declares a checked exception** -- @DarzVadckawy. A
   `@Task` method with `throws IOException`, for example, did not compile,
   and the error was in the class the processor generates. It may now
