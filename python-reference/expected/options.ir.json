@@ -48,6 +48,7 @@
       "type": "sink_file"
     }
   ],
+  "overlap": "wait",
   "params": {},
   "pipeline_id": "hourly-slices",
   "schedule": "0 * * * *",

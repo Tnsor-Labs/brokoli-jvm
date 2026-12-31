@@ -1,0 +1,271 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "payments_1",
+      "to": "split_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "result",
+      "to": "report_1",
+      "to_port": "paid"
+    },
+    {
+      "from": "split_1",
+      "from_port": "refunds",
+      "to": "report_1",
+      "to_port": "returned"
+    },
+    {
+      "from": "split_1",
+      "from_port": "count",
+      "to": "report_1",
+      "to_port": "count"
+    },
+    {
+      "from": "split_1",
+      "from_port": "archive",
+      "to": "report_1",
+      "to_port": "file"
+    },
+    {
+      "from": "split_1",
+      "from_port": "rejected",
+      "to": "count_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "refunds",
+      "to": "refunds_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.2",
+  "name": "Task ports",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "count_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Count",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/payments.csv"
+      },
+      "id": "payments_1",
+      "name": "Payments",
+      "type": "source_file"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/refunds.csv"
+      },
+      "id": "refunds_1",
+      "name": "Refunds",
+      "type": "sink_file"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "report_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "count": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          },
+          "file": {
+            "value": {
+              "kind": "artifact"
+            }
+          },
+          "paid": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          },
+          "returned": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Report",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "max_retries": 2,
+        "retry_backoff": "exponential",
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "split_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "archive": {
+            "value": {
+              "kind": "artifact"
+            }
+          },
+          "count": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          },
+          "refunds": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          },
+          "rejected": {
+            "cardinality": "optional",
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          },
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "additional_fields": false,
+                "fields": [
+                  {
+                    "name": "id",
+                    "required": true,
+                    "type": {
+                      "kind": "int64"
+                    }
+                  },
+                  {
+                    "name": "amount",
+                    "required": true,
+                    "type": {
+                      "kind": "float64",
+                      "nullable": true
+                    }
+                  }
+                ],
+                "kind": "record"
+              }
+            }
+          }
+        }
+      },
+      "name": "Split",
+      "type": "task"
+    }
+  ],
+  "parameters": {
+    "limit": {
+      "default": 5,
+      "required": false,
+      "type": {
+        "kind": "int64"
+      }
+    }
+  },
+  "params": {},
+  "pipeline_id": "task-ports",
+  "schedule": "",
+  "tags": []
+}

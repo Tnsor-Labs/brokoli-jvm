@@ -7,6 +7,7 @@ with Pipeline(
     schedule="0 * * * *",
     schedule_timezone="Africa/Maputo",
     catch_up=True,
+    overlap="wait",
     sla="07:30 Africa/Maputo",
     depends_on=["upstream-etl"],
     tags=["intervals"],

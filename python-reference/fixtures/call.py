@@ -6,7 +6,11 @@ with Pipeline(
     "Nightly", pipeline_id="nightly", on_node_failure="https://hooks.example/node"
 ) as pipeline:
     result = call(
-        "Orders", "load-orders", params={"day": "${run.date}", "batch": 20261014, "full": True}
+        "Orders",
+        "load-orders",
+        params={"day": "${run.date}", "batch": 20261014, "full": True},
+        retries=2,
+        retry_delay=5000,
     )
     sink_file(
         "Seed",

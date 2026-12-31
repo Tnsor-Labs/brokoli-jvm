@@ -25,12 +25,15 @@
         "source"
       ],
       "config": {
+        "max_retries": 2,
         "params": {
           "batch": "20261014",
           "day": "${run.date}",
           "full": "true"
         },
-        "pipeline_id": "load-orders"
+        "pipeline_id": "load-orders",
+        "retry_backoff": "exponential",
+        "retry_delay": 5000
       },
       "id": "orders_1",
       "name": "Orders",
