@@ -289,13 +289,15 @@ Every entry names its owner.
   `p.task(Scores.class, "score", TaskNode.options().map(NodeMap.over(customers)))`,
   as a `sourceDb` and every other node with a map has it.
 
-- **`python-reference/` is now checked against brokoli-sdk 0.15.0 and
-  brokoli-typescript 0.4.0** -- @DarzVadckawy. Both let a group start with
+- **`python-reference/` is now checked against brokoli-sdk 0.16.0 and
+  brokoli-typescript 0.5.0** -- @DarzVadckawy. Both let a group start with
   a condition, and `python-reference/local/` now has such a group, whose
   branches meet in a `union`. The builder renders it byte for byte as the
-  Python SDK does.
+  Python SDK does. The SDKs now also have an `overlap` for a pipeline,
+  retries for a `call` and tasks with several outputs and inputs, which
+  the builder does not write yet.
 
-- **CI runs the end-to-end test and the benchmarks on core v0.36.0** --
+- **CI runs the end-to-end test and the benchmarks on core v0.38.0** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
   a task as text. Core sends bytes since v0.34.0, and the Javadoc and the
   README name that version. The end-to-end test now reads three values from
@@ -303,14 +305,15 @@ Every entry names its owner.
   an empty one. It passes them through a task over `Rows` and a task over
   records, and checks the bytes the server stores.
 
-- **`CORE_REF` is now core v0.36.0** -- @hc12r, @DarzVadckawy. The
+- **`CORE_REF` is now core v0.38.0** -- @hc12r, @DarzVadckawy. The
   vendored IR 2.3 schema gains `when_paused` on a dependency rule. The
   refusal cases now cover a node with too many inputs in a group, which
   core refuses since v0.33.0. A `call` or a `wait` in a group and the
   transform of a plugin work since that version too, and the Javadoc and
   the README say so. Core v0.34.2 writes to Oracle, which the README said
   it does not. The vendored bundle schema now says how core reads
-  `requires`.
+  `requires`, and the IR 2.3 schema has `overlap` and the names of a
+  task's outputs and inputs on an edge.
 
 ### Added
 

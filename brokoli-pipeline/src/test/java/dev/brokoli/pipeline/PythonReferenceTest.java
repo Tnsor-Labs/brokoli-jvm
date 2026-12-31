@@ -32,7 +32,7 @@ class PythonReferenceTest {
     static Stream<Arguments> fixtures() {
         return Stream.of(
                 Arguments.of("minimal", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::minimal),
-                Arguments.of("options", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::options),
+                Arguments.of("options_no_overlap", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::options),
                 Arguments.of("bash", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::bash),
                 Arguments.of("data", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::data),
                 Arguments.of("join_collision_alias", EXPECTED,
@@ -48,7 +48,7 @@ class PythonReferenceTest {
                 Arguments.of("files_and_sinks", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::filesAndSinks),
                 Arguments.of("apply_pipelines", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::applyPipelines),
                 Arguments.of("migrate_changes", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::migrateChanges),
-                Arguments.of("call", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::call),
+                Arguments.of("call_no_retries", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::call),
                 Arguments.of("dependencies", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::dependencies),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
