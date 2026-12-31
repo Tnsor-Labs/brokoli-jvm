@@ -43,17 +43,17 @@ final class TaskNames {
 
     private static String titleCase(String words) {
         StringBuilder titled = new StringBuilder(words.length());
-        boolean previousIsLetter = false;
+        boolean previousHasCase = false;
         for (int i = 0; i < words.length(); i++) {
             char current = words.charAt(i);
-            boolean letter = Character.isLetter(current);
-            if (letter) {
-                titled.append(previousIsLetter ? Character.toLowerCase(current) : Character.toUpperCase(current));
-            } else {
-                titled.append(current);
-            }
-            previousIsLetter = letter;
+            titled.append(previousHasCase ? Character.toLowerCase(current) : Character.toUpperCase(current));
+            previousHasCase = hasCase(current);
         }
         return titled.toString();
+    }
+
+    private static boolean hasCase(char character) {
+        return Character.isUpperCase(character) || Character.isLowerCase(character)
+                || Character.isTitleCase(character);
     }
 }

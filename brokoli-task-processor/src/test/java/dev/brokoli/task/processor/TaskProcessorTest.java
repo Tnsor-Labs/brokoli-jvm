@@ -500,6 +500,19 @@ class TaskProcessorTest {
     }
 
     @Test
+    void keepsTheSpacesAroundATaskNameAsThePythonSdkDoes() {
+        Compilation compilation = compileTasks(output, """
+                @Task(name = "  Daily Rollup ")
+                public static Rows run(Rows input) {
+                    return input;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(compilation.task(TASKS, "run").get("name").asString()).isEqualTo("  Daily Rollup ");
+    }
+
+    @Test
     void refusesATaskNameWithAnUnpairedSurrogate() {
         Compilation compilation = compileTasks(output, """
                 @Task(name = "Rollup \\uDE00")

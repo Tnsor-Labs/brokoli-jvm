@@ -35,7 +35,8 @@ public @interface Task {
 
     /**
      * The task's display name. When empty, the name is the method name split into words and
-     * title-cased, so {@code dailyRollup} becomes {@code Daily Rollup}.
+     * title-cased, so {@code dailyRollup} becomes {@code Daily Rollup}. An acronym is a word like any other:
+     * {@code parseHTTPResponse} becomes {@code Parse Http Response}. A name given here is kept as it is written.
      *
      * @return the display name, or an empty string to take it from the method name
      */
