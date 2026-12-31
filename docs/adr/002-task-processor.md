@@ -26,7 +26,7 @@ Two facts about the JVM shape the design:
 The display name is the one the Python SDK gives, because the same pipeline shows the same task names in both SDKs (#9):
 
 - Without `@Task(name = ...)`, the method name is split into the words that Python would write with underscores, and these get what `func.__name__.replace("_", " ").title()` gives in Python (`_resolve_name` in `brokoli/decorators.py`). A run of capitals is one word, so `parseHTTPResponse` is `Parse Http Response`, as `parse_http_response` is in Python. Keeping `HTTP` would need the same change in the Python SDK.
-- A letter after a digit, or after a letter that has no upper and lower case, is a capital: `load2db` is `Load2Db`, and `导入csv` is `导入Csv`.
+- A letter after a digit, or after a letter that has no upper and lower case, is a capital: `load2db` is `Load2Db`, and `导入csv` is `导入Csv`. The capital is the title case of the letter, which for a Georgian letter is the letter itself, so `ჩატვირთვა_დღე` is `ჩატვირთვა დღე` (#199).
 - A name in `@Task(name = ...)` is kept as it is written, with the spaces around it, as Python keeps it. A blank one is refused, because core takes no bundle without a name.
 
 The interface follows Python's inference rule for rule:

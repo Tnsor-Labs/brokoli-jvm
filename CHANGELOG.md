@@ -11,6 +11,10 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The name of a task with Georgian letters** -- @DarzVadckawy. It got a
+  capital at the start of each word, which Georgian does not have there
+  and the Python SDK does not write.
+
 - **The name of a task with Chinese or Arabic letters** -- @DarzVadckawy.
   A Latin letter after a letter that has no upper and lower case is now a
   capital, as in the Python SDK: `导入csv` is `导入Csv`. The rule for task

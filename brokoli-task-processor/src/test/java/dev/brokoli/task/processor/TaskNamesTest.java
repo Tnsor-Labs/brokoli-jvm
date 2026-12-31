@@ -24,6 +24,7 @@ class TaskNamesTest {
             _load__twice_,      _load__twice_,        ' Load  Twice '
             relatórioDiário,    relatório_diário,     Relatório Diário
             导入csv,             导入csv,               导入Csv
+            ჩატვირთვა_დღე,      ჩატვირთვა_დღე,        ჩატვირთვა დღე
             """)
     void givesTheNameThatThePythonSdkGives(String method, String function, String name) {
         assertThat(TaskNames.displayName(method)).isEqualTo(name);

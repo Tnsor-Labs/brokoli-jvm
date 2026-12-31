@@ -46,7 +46,7 @@ final class TaskNames {
         boolean previousHasCase = false;
         for (int i = 0; i < words.length(); i++) {
             char current = words.charAt(i);
-            titled.append(previousHasCase ? Character.toLowerCase(current) : Character.toUpperCase(current));
+            titled.append(previousHasCase ? Character.toLowerCase(current) : Character.toTitleCase(current));
             previousHasCase = hasCase(current);
         }
         return titled.toString();
