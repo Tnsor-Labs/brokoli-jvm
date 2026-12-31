@@ -11,6 +11,11 @@ Every entry names its owner.
 
 ### Fixed
 
+- **The name of a task with Chinese or Arabic letters** -- @DarzVadckawy.
+  A Latin letter after a letter that has no upper and lower case is now a
+  capital, as in the Python SDK: `导入csv` is `导入Csv`. The rule for task
+  names, acronyms included, is written down in JVM-ADR-002.
+
 - **A constant that another processor generates** -- @DarzVadckawy. A
   `@Task` name or a `@Default` with a constant that did not resolve yet
   stopped the compiler with a stack trace. The task's class is now read
