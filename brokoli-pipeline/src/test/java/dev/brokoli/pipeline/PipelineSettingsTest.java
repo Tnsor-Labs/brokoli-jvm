@@ -1,6 +1,8 @@
 package dev.brokoli.pipeline;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,6 +26,7 @@ class PipelineSettingsTest {
                 .webhook(true)
                 .onFailure("https://hooks.example/oncall")
                 .sla(LocalTime.of(7, 30), MAPUTO)
+                .overlap(Overlap.WAIT)
                 .catchUp(true)
                 .scheduleTimezone(MAPUTO)
                 .dependsOn("upstream-etl", "lookups")
@@ -33,7 +36,7 @@ class PipelineSettingsTest {
         assertThat(p.toJson()).isEqualTo("""
                 {"pipeline_id":"hourly","name":"Hourly","description":"","schedule":"0 * * * *","enabled":true,\
                 "ir_version":"2.0","nodes":[],"edges":[],"tags":[],"depends_on":["upstream-etl","lookups"],\
-                "schedule_timezone":"Africa/Maputo","catchup":true,"sla_deadline":"07:30",\
+                "schedule_timezone":"Africa/Maputo","catchup":true,"overlap":"wait","sla_deadline":"07:30",\
                 "sla_timezone":"Africa/Maputo","hooks":{"on_failure":{"type":"webhook",\
                 "url":"https://hooks.example/oncall","enabled":true}},"webhook_token":""}""");
         assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
@@ -119,6 +122,33 @@ class PipelineSettingsTest {
 
         assertThat(ir.propertyNames()).containsExactly("pipeline_id", "name", "description", "schedule", "enabled",
                 "ir_version", "nodes", "edges", "tags", "depends_on");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WAIT, wait", "SKIP, skip"})
+    void writesWhatANewRunDoesWhileAnotherHasNotEnded(Overlap overlap, String written) {
+        Pipeline p = Pipeline.builder("Refresh").overlap(overlap).build();
+
+        assertThat(ir(p).path("overlap").stringValue()).isEqualTo(written);
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void leavesOutTheDefaultOverlapSoThePipelineKeepsItsDigest() {
+        Pipeline plain = Pipeline.builder("Refresh").build();
+        Pipeline allowed = Pipeline.builder("Refresh").overlap(Overlap.SKIP).overlap(Overlap.ALLOW).build();
+
+        assertThat(allowed.toJson()).isEqualTo(plain.toJson());
+        assertThat(allowed.digest()).isEqualTo(plain.digest());
+    }
+
+    @Test
+    void refusesAnOverlapThatIsNull() {
+        Pipeline.Builder refresh = Pipeline.builder("Refresh");
+
+        assertThatThrownBy(() -> refresh.overlap(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("overlap");
     }
 
     @Test

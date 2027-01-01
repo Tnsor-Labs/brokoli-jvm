@@ -23,6 +23,7 @@ final class IrFields {
     static final String WEBHOOK_TOKEN = "webhook_token";
     static final String SCHEDULE_TIMEZONE = "schedule_timezone";
     static final String CATCHUP = "catchup";
+    static final String OVERLAP = "overlap";
     static final String SLA_DEADLINE = "sla_deadline";
     static final String SLA_TIMEZONE = "sla_timezone";
     static final String ON_START = "on_start";

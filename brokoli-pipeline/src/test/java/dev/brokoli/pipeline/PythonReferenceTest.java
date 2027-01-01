@@ -32,7 +32,7 @@ class PythonReferenceTest {
     static Stream<Arguments> fixtures() {
         return Stream.of(
                 Arguments.of("minimal", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::minimal),
-                Arguments.of("options_no_overlap", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::options),
+                Arguments.of("options", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::options),
                 Arguments.of("bash", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::bash),
                 Arguments.of("data", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::data),
                 Arguments.of("join_collision_alias", EXPECTED,
@@ -130,6 +130,7 @@ class PythonReferenceTest {
                 .schedule("0 * * * *")
                 .scheduleTimezone(MAPUTO)
                 .catchUp(true)
+                .overlap(Overlap.WAIT)
                 .sla(LocalTime.of(7, 30), MAPUTO)
                 .dependsOn("upstream-etl")
                 .tags("intervals")
