@@ -121,3 +121,13 @@ The entry method of such a task declares `throws java.lang.Throwable`. Only the 
 - **Copying the declared types,** as JavaPoet's `MethodSpec.overriding` does, was considered. The generated class could not name an exception class that is private to the task's class.
 - **Catching the exception and throwing an unchecked one around it** was considered. The error of the run would start with the wrapper and not with what the task threw.
 - **Refusing a checked exception,** as Temporal's Java SDK advises for its activities, was considered. There, a workflow calls the activity's method and would have to catch it. No Java code calls a `@Task` method through this SDK.
+
+## Update (2027-01-01)
+
+The entry method reads and returns named ports (#201):
+
+- **An input of rows** is read from the kwarg with the name of its port. An optional one that is absent is null, and any other one is no rows.
+- **A value or a file** arrives as rows too: a value is the first column of the first row, and a file is a row with `uri`, `media_type`, `size_bytes` and `checksum`. Python reads them in the same way. Without a row it is null, and a parameter that is not `@Nullable` refuses that: `input count is null, expected a whole number`.
+- **A record of outputs** is returned as a `Map` with a value for each. A file is the `byte[]` itself and not a tagged `bytes`. A `@Nullable` output that is null is left out of the `Map`. Null for another output, or for the record, is passed on, and the harness refuses it with the name of the output.
+
+A refused value names its port, as in `input returned[3].amount` or `output score`. The entry method of a task with one input and one result is written as before.

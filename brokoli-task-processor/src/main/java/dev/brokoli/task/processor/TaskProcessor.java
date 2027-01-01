@@ -36,8 +36,8 @@ import java.util.TreeSet;
  * task's {@code entrypoint} in the task file names it.
  *
  * <p>A method that cannot be a task is refused with a compile error on that method or parameter: one that is not
- * {@code public static}, sits in a class the harness cannot reach, takes or returns something other than
- * {@code Rows} or a {@code List} of a record, has a parameter or {@code @Default} the task interface cannot
+ * {@code public static}, sits in a class the harness cannot reach, takes or returns something that cannot be an
+ * input or an output, has a parameter or {@code @Default} the task interface cannot
  * describe, or uses a record or enum that code in its own package cannot reach. When the cause is a field of a
  * record that is compiled with the task, the error is on that field, except when another processor generates the
  * task's class and the sources have no task of their own. A nested class is flattened

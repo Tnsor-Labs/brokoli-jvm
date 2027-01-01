@@ -921,11 +921,12 @@ public final class Pipeline {
      * @param inputs the nodes whose output the task reads or, if it runs once per item, the other nodes it runs after,
      *         if any
      * @return the node
-     * @throws PipelineException if the pipeline has no task project, the project has no such task, the task runs once
-     *         per item and declares no input port, which the server refuses, the node key is the id of another node of
-     *         the pipeline, an input or a collection belongs to another pipeline, is a condition that routes branches,
-     *         or is a sink, a notify or a migrate, which the server refuses an edge from, or the task declares a
-     *         parameter that another task of the pipeline declares differently
+     * @throws PipelineException if the pipeline has no task project, the project has no such task, the task has
+     *         several inputs or outputs, which the builder cannot connect yet, the task runs once per item and declares
+     *         no input port, which the server refuses, the node key is the id of another node of the pipeline,
+     *         an input or a collection belongs to another pipeline, is a condition that routes branches, or is a sink,
+     *         a notify or a migrate, which the server refuses an edge from, or the task declares a parameter that
+     *         another task of the pipeline declares differently
      * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
      *         a cap core applies on upload
      * @throws NullPointerException if a value is {@code null}
@@ -943,6 +944,7 @@ public final class Pipeline {
         Map<String, JsonNode> declared = new LinkedHashMap<>();
         bundle.parameters().ifPresent(found -> found.properties().forEach(p -> declared.put(p.getKey(), p.getValue())));
         declared.forEach((parameter, declaration) -> requireSameDeclaration(bundle, parameter, declaration));
+        PortRules.requireOneInputAndOneResult(bundle);
         MapRules.requireMappableTask(bundle, options.map());
         String digest = bundle.digest();
         ObjectNode reference = JSON.objectNode();

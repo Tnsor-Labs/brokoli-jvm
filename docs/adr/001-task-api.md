@@ -110,3 +110,7 @@ This needs core v0.34.0 or newer. An older one sends the column as text that has
 - **`PURE` is the default,** as in core's `brokoli bundle jvm`. ADR-033 counts undeclared code as `non_idempotent`, but core kept `pure` as well, so that a task that says nothing keeps its retries.
 - **`Effects.idempotencyKey()` reads the key** core gives an `idempotent_with_key` task in `BROKOLI_EFFECT_IDEMPOTENCY_KEY`, and throws when there is none. A server older than v0.35.1 sets no variable, and a task that sent `null` as its key could make a payment twice without an error. Naming only the variable in the Javadoc would leave that check to every author.
 - **The key as a parameter of the task** was considered, `run(Rows input, @IdempotencyKey String key)`. A test could pass any key, but it needs one more annotation, and the processor and the entry method would have to know it. A test can call the code that makes the change with a key of its own.
+
+## Update (2027-01-01)
+
+The task API has two more types, for a task with several inputs (#201): `@Input`, which marks a parameter that comes from another node, and the record `Artifact`, which says where a file from another node is. [JVM-ADR-002](./002-task-processor.md) says what they mean. `@Input` has `CLASS` retention, as `@Task` and `@Default` have.
