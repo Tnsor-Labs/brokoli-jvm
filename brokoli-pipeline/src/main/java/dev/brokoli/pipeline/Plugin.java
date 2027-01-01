@@ -102,7 +102,8 @@ public record Plugin(PluginKind kind, String type, Optional<String> stream, Map<
 
     /**
      * The options of a node that does something, such as starting a job in another system. It runs with or without an
-     * input, so a pipeline can start with it. A server older than 0.34.2 knows no actions.
+     * input, so a pipeline can start with it, and it needs no edge beside other nodes. A server older than 0.34.2 knows
+     * no actions, and one older than 0.37.0 refuses one with no edge beside other nodes.
      *
      * @param type the node type the plugin declares, such as {@code "acme_refresh"}
      * @return the options

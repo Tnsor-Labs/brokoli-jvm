@@ -64,7 +64,8 @@ public final class Pipeline {
     private static final String SEPARATOR = "_";
     private static final List<String> HOOK_EVENTS = List.of(IrFields.ON_START, IrFields.ON_SUCCESS,
             IrFields.ON_FAILURE, IrFields.ON_NODE_FAILURE);
-    private static final Set<String> NEED_NO_EDGE = Set.of(IrFields.MIGRATE, IrFields.CALL);
+    private static final Set<String> NEED_NO_EDGE = Set.of(IrFields.MIGRATE, IrFields.CALL, IrFields.BASH,
+            IrFields.DBT);
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
     private static final JsonMapper WRITER = JsonMapper.builder().build();
@@ -686,7 +687,7 @@ public final class Pipeline {
      * it to a node that starts when the called pipeline has succeeded. Without an edge it starts with the run.
      *
      * @param name the node's name, such as {@code "Load orders"}
-     * @param options the pipeline to run, its parameters and the node key
+     * @param options the pipeline to run, its parameters, its retries and the node key
      * @return the node, whose output is one row about the called pipeline's run
      * @throws PipelineException if the node key is the id of another node of the pipeline
      * @throws NullPointerException if a value is {@code null}
@@ -695,6 +696,7 @@ public final class Pipeline {
         ObjectNode config = JSON.objectNode();
         config.put(IrFields.PIPELINE_ID, options.pipelineId());
         putStrings(config, IrFields.PARAMS, options.params());
+        options.node().writeRetriesAndTimeout(config);
         return new DatasetRef(add(IrFields.CALL, name, config, null, List.of(), options.node()), this);
     }
 
@@ -1070,14 +1072,16 @@ public final class Pipeline {
     /**
      * The problems the server would refuse this pipeline for that depend on the whole pipeline, so no single call can
      * refuse them: a pipeline with no node, with a {@code contract_gate} or a {@code condition} that has no input, with
-     * no node to start with, or with more than one node where a node other than a {@code migrate} or a {@code call} has
-     * no edge. A server older than 0.32.0 refuses such a {@code call} too. A pipeline can start with a node that reads
-     * data without an input, such as a source, a {@code dbt} or a {@code migrate}, with a {@code call} or an action of
-     * a plugin that no edge leads to, or with such a {@code code}, {@code bash} or {@code wait}, which a server older
-     * than 0.32.0 refuses. It cannot start with a {@code task}, because a {@code @Task} method always takes input rows.
-     * Only the nodes outside every group count, as in the Python SDK: the nodes of a group are checked when the group
-     * is added. Every other problem the builder knows of is refused by the call that makes it. A pipeline with no
-     * problem here can still be refused for what only the server knows, such as a connection it does not have.
+     * no node to start with, or with more than one node where a node has no edge. A {@code migrate}, a {@code call}, a
+     * {@code bash}, a {@code dbt} and an action of a plugin need no edge. A server older than 0.37.0 refuses such a
+     * {@code bash}, {@code dbt} or action, and one older than 0.32.0 such a {@code call}. A pipeline can start with a
+     * node that reads data without an input, such as a source, a {@code dbt} or a {@code migrate}, with a {@code call}
+     * or an action of a plugin that no edge leads to, or with such a {@code code}, {@code bash} or {@code wait}, which
+     * a server older than 0.32.0 refuses. It cannot start with a {@code task}, because a {@code @Task} method always
+     * takes input rows. Only the nodes outside every group count, as in the Python SDK: the nodes of a group are
+     * checked when the group is added. Every other problem the builder knows of is refused by the call that makes it. A
+     * pipeline with no problem here can still be refused for what only the server knows, such as a connection it does
+     * not have.
      *
      * <p>In a pipeline of IR 2.1 or later, which is one with a branch, a group or a {@code task} node, the server also
      * refuses a {@code condition} with a blank expression and an edge drawn from one with
@@ -1113,9 +1117,10 @@ public final class Pipeline {
                 connected.add(edge.to());
             });
             outside.stream()
-                    .filter(node -> !NEED_NO_EDGE.contains(node.type()) && !connected.contains(node.id()))
+                    .filter(node -> !node.standsAlone() && !connected.contains(node.id()))
                     .forEach(node -> problems.add("node " + node.id() + " has no edge, and the server refuses a node"
-                            + " with no edge in a pipeline of more than one node, a migrate or a call excepted"));
+                            + " with no edge in a pipeline of more than one node, unless it is a migrate, a call, a"
+                            + " bash, a dbt or an action of a plugin"));
         }
         return List.copyOf(problems);
     }
@@ -2124,6 +2129,10 @@ public final class Pipeline {
 
         boolean isSource() {
             return Capabilities.isSource(type, capabilities);
+        }
+
+        boolean standsAlone() {
+            return NEED_NO_EDGE.contains(type) || runsWithoutInput && !Capabilities.isBrokolis(type);
         }
 
         boolean takesNoEdgeFrom(NodeRef from) {

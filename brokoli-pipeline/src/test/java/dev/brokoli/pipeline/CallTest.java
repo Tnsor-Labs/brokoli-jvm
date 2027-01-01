@@ -4,10 +4,12 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,6 +43,41 @@ class CallTest {
         assertThat(node.path("id").stringValue()).isEqualTo("regions");
         assertThat(node.path("config").toString()).isEqualTo("""
                 {"pipeline_id":"load-regions"}""");
+    }
+
+    @Test
+    void writesTheRetriesAfterTheParametersAsThePythonSdkDoes() {
+        p.call("Orders", Call.pipeline("load-orders").retryDelay(Duration.ofSeconds(5)).retries(2)
+                .params(Map.of("day", "monday")).nodeKey("orders"));
+        p.call("Regions", Call.pipeline("load-regions").retries(0, Backoff.LINEAR));
+        p.call("Shops", Call.pipeline("load-shops").retryDelay(Duration.ofMillis(250)));
+
+        assertThat(JSON.readTree(p.toJson()).path("nodes")).map(node -> node.path("config").toString())
+                .containsExactly("""
+                        {"pipeline_id":"load-orders","params":{"day":"monday"},"max_retries":2,\
+                        "retry_backoff":"exponential","retry_delay":5000}""", """
+                        {"pipeline_id":"load-regions","max_retries":0,"retry_backoff":"linear"}""", """
+                        {"pipeline_id":"load-shops","retry_delay":250}""");
+        assertThat(JSON.readTree(p.toJson()).path("nodes").get(0).path("id").stringValue()).isEqualTo("orders");
+        assertThat(CoreSchema.pipelineErrors(p.toJson())).isEmpty();
+    }
+
+    @Test
+    void refusesRetriesAndADelayThatTheServerCannotRead() {
+        Call call = Call.pipeline("load-orders");
+
+        assertThatThrownBy(() -> call.retries(-1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("retries -1 is negative");
+        assertThatThrownBy(() -> call.retryDelay(Duration.ofNanos(1)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("is not a whole number of milliseconds");
+        assertThatThrownBy(() -> call.retries(1, null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("retryBackoff");
+        assertThatThrownBy(() -> call.retryDelay(null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("retryDelay");
     }
 
     @Test
@@ -88,7 +125,8 @@ class CallTest {
         Call call = Call.pipeline("load-orders").params(params);
         params.put("day", "tuesday");
 
-        assertThat(call).isEqualTo(new Call("load-orders", Map.of("day", "monday"), Optional.empty()));
+        assertThat(call).isEqualTo(new Call("load-orders", Map.of("day", "monday"), Optional.empty(),
+                OptionalInt.empty(), Backoff.EXPONENTIAL, Optional.empty()));
         assertThat(call.params(Map.of("full", false)).params()).isEqualTo(Map.of("full", "false"));
     }
 

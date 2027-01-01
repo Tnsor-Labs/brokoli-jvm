@@ -293,8 +293,8 @@ Every entry names its owner.
   brokoli-typescript 0.5.0** -- @DarzVadckawy. Both let a group start with
   a condition, and `python-reference/local/` now has such a group, whose
   branches meet in a `union`. The builder renders it byte for byte as the
-  Python SDK does. The SDKs now also have retries for a `call` and tasks
-  with several outputs and inputs, which the builder does not write yet.
+  Python SDK does. The SDKs now also have tasks with several outputs and
+  inputs, which the builder does not write yet.
 
 - **CI runs the end-to-end test and the benchmarks on core v0.38.0** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
@@ -315,6 +315,14 @@ Every entry names its owner.
   task's outputs and inputs on an edge.
 
 ### Added
+
+- **Retries of a `call`, and steps that stand alone** -- @DarzVadckawy.
+  `Call` has `retries` and `retryDelay`: the server runs the called
+  pipeline again when its run fails, each time as a new run. `validate()`
+  takes a `bash`, a `dbt` and an action of a plugin with no edge beside
+  other nodes, as it takes a `migrate` and a `call`. Both need a server
+  v0.37.0 or newer. On an older one each retry fails at once, and a
+  pipeline with such a step is refused.
 
 - **Whether the runs of a pipeline may overlap** -- @DarzVadckawy.
   `Pipeline.builder(name).overlap(...)` says what a new run does while
