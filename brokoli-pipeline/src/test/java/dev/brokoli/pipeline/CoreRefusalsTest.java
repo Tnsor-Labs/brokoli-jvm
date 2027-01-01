@@ -29,7 +29,7 @@ class CoreRefusalsTest {
 
     @BeforeAll
     static void readTheCases() throws IOException {
-        cases = CoreRefusals.all(MappedTaskTest.project(folder));
+        cases = CoreRefusals.all(MappedTaskTest.project(folder), PortRulesTest.project(folder));
     }
 
     static Stream<Arguments> cases() {

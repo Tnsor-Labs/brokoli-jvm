@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * A pipeline being built, which compiles to Brokoli's pipeline IR. Each node is added by the method named after
@@ -57,7 +58,6 @@ public final class Pipeline {
     private static final String CONDITIONAL_ROUTING_IR_VERSION = "2.1";
     private static final String TASK_INTERFACE_IR_VERSION = "2.2";
     private static final String MAPPED_GROUPS_IR_VERSION = "2.3";
-    private static final int MIN_UNION_INPUTS = 2;
     private static final Set<String> ADDED_BEFORE_THEIR_ONE_INPUT = Set.of(IrFields.CONTRACT_GATE, IrFields.CONDITION);
     private static final List<String> CONTRACT_KEYS = List.of(IrFields.IR_VERSION, IrFields.CONTRACT,
             IrFields.INPUT, IrFields.RULES);
@@ -309,7 +309,7 @@ public final class Pipeline {
         Objects.requireNonNull(right, "right");
         requireOwn(left);
         requireOwn(right);
-        if (left.nodeId().equals(right.nodeId())) {
+        if (left.isSameOutputAs(right)) {
             throw new PipelineException("join " + name + " reads only " + left.nodeId() + "; core runs a join of"
                     + " exactly two different inputs, so give one side its own node that reads the same rows");
         }
@@ -641,7 +641,7 @@ public final class Pipeline {
         List<NodeRef> inputs = new ArrayList<>(List.of(first, second));
         inputs.addAll(List.of(more));
         inputs.forEach(this::requireOwn);
-        if (inputs.stream().map(NodeRef::nodeId).distinct().count() < MIN_UNION_INPUTS) {
+        if (inputs.stream().allMatch(first::isSameOutputAs)) {
             throw new PipelineException("union " + name + " reads only " + first.nodeId() + "; core runs a union of"
                     + " at least two different inputs");
         }
@@ -883,14 +883,20 @@ public final class Pipeline {
      * pipeline's task nodes reference. The server stops the task after 30 seconds;
      * {@link #task(Class, String, TaskNode, NodeRef...)} takes another timeout.
      *
+     * <p>A task with several inputs takes a node for each, in the order of the method's parameters. A method that
+     * returns a record gives the node several outputs, and {@link NodeRef#output(String)} names one:
+     *
+     * <pre>{@code
+     * NodeRef parts = p.task(Payments.class, "split", payments);
+     * p.task(Payments.class, "report", parts.output("orders"), parts.output("refunds"));
+     * }</pre>
+     *
      * @param taskClass the class that declares the method
      * @param method the method's name, such as {@code "dailyRollup"}
-     * @param inputs the nodes whose output the task reads, if any
+     * @param inputs the nodes the task's inputs come from, in the order of the parameters; a task with one input can
+     *        get it later with {@link NodeRef#then(NodeRef)}
      * @return the node
-     * @throws PipelineException if the pipeline has no task project, the project has no such task, an input belongs to
-     *         another pipeline, is a condition that routes branches, or is a sink, a notify or a migrate, which the
-     *         server refuses an edge from, or the task declares a parameter that another task of the pipeline declares
-     *         differently
+     * @throws PipelineException for the reasons {@link #task(Class, String, TaskNode, NodeRef...)} gives
      * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
      *         a cap core applies on upload
      * @throws NullPointerException if a value is {@code null}
@@ -915,18 +921,26 @@ public final class Pipeline {
      * when the pipeline is saved. A {@code @Task} method cannot declare such an output yet: it returns {@code Rows} or
      * a {@code List} of a record.
      *
+     * <p>A task with several inputs takes them in the order of the method's parameters, by name with
+     * {@link TaskNode#input(String, NodeRef)}, or the first ones in order and the others by name. Each takes one node.
+     * An input whose parameter is {@code @Nullable} may be left out. A task with several inputs or outputs runs once,
+     * outside every group, and needs a server 0.37.0 or newer.
+     *
      * @param taskClass the class that declares the method
      * @param method the method's name, such as {@code "dailyRollup"}
      * @param options the limits, the collection the task runs once per item of, and the node's options
-     * @param inputs the nodes whose output the task reads or, if it runs once per item, the other nodes it runs after,
-     *         if any
+     * @param inputs the nodes the task's inputs come from, in the order of the parameters, or, if it runs once per
+     *        item, the other nodes it runs after, if any
      * @return the node
-     * @throws PipelineException if the pipeline has no task project, the project has no such task, the task has
-     *         several inputs or outputs, which the builder cannot connect yet, the task runs once per item and declares
-     *         no input port, which the server refuses, the node key is the id of another node of the pipeline,
-     *         an input or a collection belongs to another pipeline, is a condition that routes branches, or is a sink,
-     *         a notify or a migrate, which the server refuses an edge from, or the task declares a parameter that
-     *         another task of the pipeline declares differently
+     * @throws PipelineException if the pipeline has no task project, the project has no such task, the task is given
+     *         more nodes than it has inputs, an input it does not have, an input twice, or no node for one of several
+     *         inputs that is not {@code @Nullable}, the task has several inputs or outputs and runs once per item or is
+     *         in a group, the task runs once per item and declares no input port, which the server refuses, the node
+     *         key is the id of another node of the pipeline, an input or a collection belongs to another pipeline, is a
+     *         condition that routes branches, is a task with several outputs and names none, or is a sink, a notify or
+     *         a migrate, which the server refuses an edge from, the task declares a parameter that another task of the
+     *         pipeline declares differently, or a parameter of the run has the name of an input that no node goes into,
+     *         which would then be read as that input
      * @throws dev.brokoli.bundle.BundleException if the task project cannot be packaged, or its bundle would be over
      *         a cap core applies on upload
      * @throws NullPointerException if a value is {@code null}
@@ -944,8 +958,11 @@ public final class Pipeline {
         Map<String, JsonNode> declared = new LinkedHashMap<>();
         bundle.parameters().ifPresent(found -> found.properties().forEach(p -> declared.put(p.getKey(), p.getValue())));
         declared.forEach((parameter, declaration) -> requireSameDeclaration(bundle, parameter, declaration));
-        PortRules.requireOneInputAndOneResult(bundle);
+        PortRules.requireOnePortWhenRunPerItem(bundle, options.map().isPresent(),
+                Optional.ofNullable(openGroups.peek()));
         MapRules.requireMappableTask(bundle, options.map());
+        List<PortRules.Input> bound = PortRules.bind(bundle, from, options);
+        requireNoParameterReadAsAnInput(bundle, bound, declared.keySet());
         String digest = bundle.digest();
         ObjectNode reference = JSON.objectNode();
         reference.put(IrFields.DIGEST, digest);
@@ -956,8 +973,13 @@ public final class Pipeline {
         options.maxMemoryMb().ifPresent(megabytes -> config.put(IrFields.MAX_MEMORY_MB, megabytes));
         options.maxCpuTime().ifPresent(cpuTime -> config.put(IrFields.MAX_CPU_SECONDS, cpuTime.toSeconds()));
         options.node().writePool(config);
-        String id = add(IrFields.TASK, bundle.name(), config, bundle.nodeInterface(),
-                MapRules.withCollections(from, config, options.map()), options.node());
+        MapRules.write(config, options.map());
+        List<PortRules.Input> incoming = Stream.concat(bound.stream(),
+                MapRules.collections(options.map()).stream().map(PortRules.Input::of)).toList();
+        JsonNode nodeInterface = bundle.nodeInterface();
+        String id = add(IrFields.TASK, Capabilities.of(IrFields.TASK),
+                !PortRules.inputs(nodeInterface).contains(IrFields.INPUT), bundle.name(), config, nodeInterface,
+                incoming, options.node());
         parameters.putAll(declared);
         bundles.putIfAbsent(digest, bundle);
         return new NodeRef(id, this);
@@ -1021,7 +1043,7 @@ public final class Pipeline {
                 requireSameGroup(collection.nodeId(), id, enclosing);
                 EdgeRules.requireAllowed(collection.nodeId(), typeOf(collection), id, IrFields.GROUP, false);
             });
-            connect(conditions, collections.stream().map(collection -> Edge.plain(collection.nodeId(), id)).toList());
+            connect(conditions, nodes.get(id), collections.stream().map(from -> Edge.plain(from, id)).toList());
             return dataset(id, Optional.empty());
         } catch (RuntimeException | Error failed) {
             restore(before);
@@ -1079,11 +1101,11 @@ public final class Pipeline {
      * {@code bash}, {@code dbt} or action, and one older than 0.32.0 such a {@code call}. A pipeline can start with a
      * node that reads data without an input, such as a source, a {@code dbt} or a {@code migrate}, with a {@code call}
      * or an action of a plugin that no edge leads to, or with such a {@code code}, {@code bash} or {@code wait}, which
-     * a server older than 0.32.0 refuses. It cannot start with a {@code task}, because a {@code @Task} method always
-     * takes input rows. Only the nodes outside every group count, as in the Python SDK: the nodes of a group are
-     * checked when the group is added. Every other problem the builder knows of is refused by the call that makes it. A
-     * pipeline with no problem here can still be refused for what only the server knows, such as a connection it does
-     * not have.
+     * a server older than 0.32.0 refuses. It cannot start with a {@code task}, because a {@code @Task} method takes an
+     * input, unless the method has several and each of them is {@code @Nullable}. Only the nodes outside every group
+     * count, as in the Python SDK: the nodes of a group are checked when the group is added. Every other problem the
+     * builder knows of is refused by the call that makes it. A pipeline with no problem here can still be refused for
+     * what only the server knows, such as a connection it does not have.
      *
      * <p>In a pipeline of IR 2.1 or later, which is one with a branch, a group or a {@code task} node, the server also
      * refuses a {@code condition} with a blank expression and an edge drawn from one with
@@ -1131,6 +1153,18 @@ public final class Pipeline {
         return pipelineId;
     }
 
+    NodeRef output(NodeRef node, String name) {
+        Objects.requireNonNull(name, "name");
+        requireOwn(node);
+        List<String> outputs = PortRules.outputs(nodes.get(node.nodeId()).nodeInterface());
+        if (!outputs.contains(name)) {
+            throw new PipelineException("node " + node.nodeId() + " has no output " + name + ", it has "
+                    + String.join(", ", outputs));
+        }
+        return outputs.equals(List.of(IrFields.RESULT)) ? node
+                : new NodeRef(node.nodeId(), this, Optional.of(name));
+    }
+
     void edge(NodeRef from, NodeRef to) {
         Objects.requireNonNull(to, "target");
         requireOwn(from);
@@ -1138,11 +1172,12 @@ public final class Pipeline {
         requireSameGroup(from.nodeId(), to.nodeId(), groupOf(to.nodeId()));
         EdgeRules.requireAllowed(from.nodeId(), typeOf(from), to.nodeId(), typeOf(to),
                 nodes.get(to.nodeId()).takesNoEdgeFrom(from));
+        Edge edge = Edge.plain(from, to.nodeId());
         if (!branchesMayMeetIn(to)) {
-            EdgeRules.requireInputLeft(from.nodeId(), to.nodeId(), typeOf(to), edges);
+            EdgeRules.requireInputLeft(edge, typeOf(to), edges);
         }
         EdgeRules.requireAcyclic(from.nodeId(), to.nodeId(), edges);
-        connect(conditions, List.of(Edge.plain(from.nodeId(), to.nodeId())));
+        connect(conditions, nodes.get(to.nodeId()), List.of(edge));
     }
 
     void branch(ConditionRef gate, NodeRef target, boolean selected) {
@@ -1154,7 +1189,7 @@ public final class Pipeline {
                 nodes.get(target.nodeId()).takesNoEdgeFrom(gate));
         EdgeRules.requireAcyclic(gate.nodeId(), target.nodeId(), edges);
         ConditionalRouting.requireBranchTarget(gate.nodeId(), target.nodeId(), conditions, edges);
-        connect(conditions, List.of(new Edge(gate.nodeId(), target.nodeId(), Optional.of(selected))));
+        connect(conditions, nodes.get(target.nodeId()), List.of(Edge.branch(gate, target.nodeId(), selected)));
     }
 
     private DatasetRef transform(String name, List<NodeRef> inputs, Transform options) {
@@ -1173,7 +1208,7 @@ public final class Pipeline {
                 options.config());
         options.stream().ifPresent(stream -> config.put(IrFields.STREAM, stream));
         return new DatasetRef(add(options.type(), Capabilities.of(options.kind()), options.kind() == PluginKind.ACTION,
-                name, config, null, inputs, options.node()), this);
+                name, config, null, inputs.stream().map(PortRules.Input::of).toList(), options.node()), this);
     }
 
     private NodeRef sinkFile(String name, List<NodeRef> inputs, SinkFile options) {
@@ -1422,15 +1457,14 @@ public final class Pipeline {
 
     private String add(String type, String nodeName, ObjectNode config, JsonNode nodeInterface,
             List<NodeRef> inputs, NodeOptions options) {
-        boolean runsWithoutInput = type.equals(IrFields.TASK)
-                ? !nodeInterface.path(IrFields.INPUTS).has(IrFields.INPUT)
-                : Capabilities.runsWithoutInput(type);
-        return add(type, Capabilities.of(type), runsWithoutInput, nodeName, config, nodeInterface, inputs, options);
+        return add(type, Capabilities.of(type), Capabilities.runsWithoutInput(type), nodeName, config, nodeInterface,
+                inputs.stream().map(PortRules.Input::of).toList(), options);
     }
 
     private String add(String type, List<String> capabilities, boolean runsWithoutInput, String nodeName,
-            ObjectNode config, JsonNode nodeInterface, List<NodeRef> inputs, NodeOptions options) {
+            ObjectNode config, JsonNode nodeInterface, List<PortRules.Input> incoming, NodeOptions options) {
         Objects.requireNonNull(nodeName, "name");
+        List<NodeRef> inputs = incoming.stream().map(PortRules.Input::node).toList();
         SinkMapRules.requireGroupedSink(type, nodeName, config);
         inputs.forEach(this::requireOwn);
         String id = options.nodeKey().map(this::requireFreeKey)
@@ -1449,7 +1483,7 @@ public final class Pipeline {
         if (type.equals(IrFields.CONDITION)) {
             routing.put(id, config.path(IrFields.EXPRESSION).stringValue());
         }
-        connect(routing, inputs.stream().map(input -> Edge.plain(input.nodeId(), id)).toList());
+        connect(routing, added, incoming.stream().map(input -> input.edgeTo(id)).toList());
         if (options.nodeKey().isEmpty()) {
             counters.put(NodeIds.base(nodeName), nextCounter(nodeName));
         }
@@ -1490,7 +1524,7 @@ public final class Pipeline {
         }
         List<Edge> drawn = new ArrayList<>();
         edges.stream().filter(edge -> groupOf(edge.to()).equals(Optional.of(group))).forEach(edge -> {
-            EdgeRules.requireInputLeft(edge.from(), edge.to(), nodes.get(edge.to()).type(), drawn);
+            EdgeRules.requireInputLeft(edge, nodes.get(edge.to()).type(), drawn);
             drawn.add(edge);
         });
     }
@@ -1525,16 +1559,19 @@ public final class Pipeline {
         return nodeKey;
     }
 
-    private void connect(Map<String, String> routing, List<Edge> added) {
+    private void connect(Map<String, String> routing, Node to, List<Edge> added) {
         List<Edge> drawn = new ArrayList<>(edges);
         for (Edge edge : added) {
-            Optional<Edge> existing = drawn.stream().filter(edge::joins).findFirst();
-            if (existing.isEmpty()) {
-                drawn.add(edge);
-            } else if (!existing.get().condition().equals(edge.condition())) {
-                throw new PipelineException("the edge " + edge.from() + " -> " + edge.to() + " cannot belong to"
-                        + " more than one branch");
+            if (drawn.contains(edge)) {
+                continue;
             }
+            if (drawn.stream().anyMatch(other -> other.joinsTheNodesOf(edge)
+                    && !other.condition().equals(edge.condition()))) {
+                throw new PipelineException("the edge " + edge + " cannot belong to more than one branch");
+            }
+            PortRules.requirePorts(edge, nodes.get(edge.from()).nodeInterface(), to.nodeInterface(),
+                    to.config().has(IrFields.MAP), drawn);
+            drawn.add(edge);
         }
         ConditionalRouting.requireValid(routing, drawn, enclosingGroups.keySet());
         edges.clear();
@@ -1571,6 +1608,32 @@ public final class Pipeline {
             packaged = TaskBundles.of(project.classesDirectory(), project.jars(), BuilderVersion.BUILDER);
         }
         return packaged;
+    }
+
+    private void requireNoParameterReadAsAnInput(TaskBundle bundle, List<PortRules.Input> bound,
+            Set<String> declared) {
+        Set<String> names = new HashSet<>(parameters.keySet());
+        names.addAll(declared);
+        if (names.isEmpty()) {
+            names.addAll(params.keySet());
+        }
+        List<String> given = bound.stream().flatMap(input -> input.port().stream()).toList();
+        requireNoParameterReadAsAnInput(bundle.name(), bundle.nodeInterface(), given, names);
+        nodes.values().stream().filter(node -> node.nodeInterface() != null).forEach(node -> {
+            List<String> fed = edges.stream().filter(edge -> edge.to().equals(node.id()))
+                    .flatMap(edge -> edge.toPort().stream()).toList();
+            requireNoParameterReadAsAnInput(node.name(), node.nodeInterface(), fed, names);
+        });
+    }
+
+    private static void requireNoParameterReadAsAnInput(String task, JsonNode nodeInterface, List<String> given,
+            Set<String> parameterNames) {
+        PortRules.withoutANode(nodeInterface, given).stream().filter(parameterNames::contains).findFirst()
+                .ifPresent(name -> {
+                    throw new PipelineException("no node goes into the input " + name + " of task " + task
+                            + ", and the run has a parameter with that name, which the task would read as the input;"
+                            + " give the input a node, or the parameter another name");
+                });
     }
 
     private void requireSameDeclaration(TaskBundle bundle, String parameter, JsonNode declaration) {

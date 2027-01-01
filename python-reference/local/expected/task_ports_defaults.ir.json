@@ -1,0 +1,279 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "payments_1",
+      "to": "split_1"
+    },
+    {
+      "from": "split_1",
+      "to": "orders_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "count",
+      "to": "check_1"
+    },
+    {
+      "from": "payments_1",
+      "to": "compare_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "result",
+      "to": "compare_1",
+      "to_port": "previous"
+    },
+    {
+      "from": "split_1",
+      "from_port": "result",
+      "to": "pair_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "refunds",
+      "to": "pair_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "refunds",
+      "to": "merge_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "result",
+      "to": "merge_1"
+    },
+    {
+      "from": "split_1",
+      "from_port": "refunds",
+      "to": "any_1"
+    },
+    {
+      "condition": true,
+      "from": "any_1",
+      "to": "refunds_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.2",
+  "name": "Task ports defaults",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "expression": "row_count > 0"
+      },
+      "id": "any_1",
+      "name": "Any",
+      "type": "condition"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "check_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Check",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "compare_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          },
+          "previous": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Compare",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "mode": "union"
+      },
+      "id": "merge_1",
+      "name": "Merge",
+      "type": "union"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/orders.csv"
+      },
+      "id": "orders_1",
+      "name": "Orders",
+      "type": "sink_file"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "collision_policy": "prefix",
+        "join_type": "inner",
+        "left_key": "id",
+        "right_key": "id"
+      },
+      "id": "pair_1",
+      "name": "Pair",
+      "type": "join"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/payments.csv"
+      },
+      "id": "payments_1",
+      "name": "Payments",
+      "type": "source_file"
+    },
+    {
+      "capabilities": [
+        "sink"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/refunds.csv"
+      },
+      "id": "refunds_1",
+      "name": "Refunds",
+      "type": "sink_file"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "split_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "count": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          },
+          "refunds": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          },
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Split",
+      "type": "task"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "task-ports-defaults",
+  "schedule": "",
+  "tags": []
+}
