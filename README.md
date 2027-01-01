@@ -109,7 +109,7 @@ public static Rows report(Rows paid, @Input Rows returned, @Input long count, @I
 - With JSpecify, a file that may be left out is a `byte @Nullable []`.
 - A task that runs once per item, and a task in a group, has one input and one result.
 
-Several inputs or outputs need a server v0.37.0 or newer. The pipeline builder cannot connect them yet and refuses such a task (#201).
+Several inputs or outputs need a server v0.37.0 or newer. [Building a pipeline](#building-a-pipeline) shows how to connect them.
 
 ### A task that changes another system
 
@@ -183,6 +183,18 @@ p.task(Scores.class, "dailyRollup", TaskNode.options()
 ```
 
 `maxMemoryMb` is the most the task's JVM may use for its heap. Without it the server's own limit applies, and if the server has none, the JVM chooses one from the memory of the machine. `maxCpuTime` is applied only by a server on Linux.
+
+`output` names one output of a task that returns a record, and a task with several inputs takes a node for each, in the order of its parameters or by name:
+
+```java
+NodeRef parts = p.task(Payments.class, "split", payments);
+parts.output("refunds").then(p.sinkDb("Refunds", SinkDb.options().connId("warehouse").table("refunds")));
+p.task(Payments.class, "report", TaskNode.options()
+        .input("count", parts.output("count"))
+        .input("file", parts.output("archive")), parts.output("orders"), parts.output("refunds"));
+```
+
+An output of rows goes into any node that reads rows. One value and a file go only into the `@Input` of a task that takes them: the server refuses them elsewhere when the pipeline is saved. An input takes one node, and `union` makes one of several. The builder refuses a name the task does not have, and a task with no node for an input that is not `@Nullable`.
 
 The builder takes the pipeline's schedule, overlap, SLA, dependencies, webhook and hooks, and the options of a node set its node key, retries, retry delay, timeout and pool, where the node takes them. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
 
@@ -439,7 +451,7 @@ Each row has a `key`, which names the pipeline from one run to the next, and its
 
 An edge the server refuses is refused on the line that draws it: one out of a sink, a `notify` or a `migrate`, and one into a source, a `dbt` or a `migrate`, which read no other node's output, unless the node runs once per item of the node the edge comes from. So a `migrate` stands alone, and a `wait` goes after the node that reads, as in the example above, not before it. An edge that would close a cycle is refused too.
 
-`p.validate()` lists what the server would refuse that depends on the whole pipeline, so no single call can refuse it: a pipeline with no node, with a `contractGate` or a `conditionNode` that has no input, with no node to start with, or with more than one node where a node has no edge. A `migrate`, a `call`, a `bash`, a `dbt` and an action of a plugin need none; a server older than v0.37.0 refuses such a `bash`, `dbt` or action. A pipeline can start with a node that reads data without an input, such as a source, a `dbt` or a `migrate`, with a `call` that no edge leads to, or with such a `code`, `bash` or `wait`, which a server older than v0.32.0 refuses. It cannot start with a `task`, because a `@Task` method always takes input rows. In a pipeline of IR 2.1 or later, such as one with a branch or a group, it also lists a `conditionNode` with a blank expression and an edge drawn from one with `then`. It returns an empty list when there is none, and the IR can be written either way.
+`p.validate()` lists what the server would refuse that depends on the whole pipeline, so no single call can refuse it: a pipeline with no node, with a `contractGate` or a `conditionNode` that has no input, with no node to start with, or with more than one node where a node has no edge. A `migrate`, a `call`, a `bash`, a `dbt` and an action of a plugin need none; a server older than v0.37.0 refuses such a `bash`, `dbt` or action. A pipeline can start with a node that reads data without an input, such as a source, a `dbt` or a `migrate`, with a `call` that no edge leads to, or with such a `code`, `bash` or `wait`, which a server older than v0.32.0 refuses. It cannot start with a `task`, because a `@Task` method takes an input, unless the method has several and each of them is `@Nullable`. In a pipeline of IR 2.1 or later, such as one with a branch or a group, it also lists a `conditionNode` with a blank expression and an edge drawn from one with `then`. It returns an empty list when there is none, and the IR can be written either way.
 
 So far the builder has `sourceFile`, `sourceApi`, `sourceDb`, `migrate`, `dbt`, `transform`, `join`, `union`, `conditionNode`, `wait`, `contractGate`, `qualityCheck`, `code`, `notify`, `sinkFile`, `sinkApi`, `sinkDb`, `bash`, `task`, `group`, `call`, `plugin` and `applyPipelines`. The other node types come next, one group at a time, each checked against the Python SDK's output in `python-reference/`.
 

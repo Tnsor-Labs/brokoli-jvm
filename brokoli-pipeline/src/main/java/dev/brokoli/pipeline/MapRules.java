@@ -31,9 +31,16 @@ final class MapRules {
     }
 
     static List<NodeRef> withCollections(List<NodeRef> inputs, ObjectNode config, Optional<NodeMap> map) {
+        write(config, map);
+        return Stream.concat(inputs.stream(), collections(map).stream()).toList();
+    }
+
+    static List<NodeRef> collections(Optional<NodeMap> map) {
+        return map.map(NodeMap::collections).orElse(List.of());
+    }
+
+    static void write(ObjectNode config, Optional<NodeMap> map) {
         map.ifPresent(found -> config.set(IrFields.MAP, json(found)));
-        List<NodeRef> collections = map.map(NodeMap::collections).orElse(List.of());
-        return Stream.concat(inputs.stream(), collections.stream()).toList();
     }
 
     static Set<String> over(JsonNode config) {

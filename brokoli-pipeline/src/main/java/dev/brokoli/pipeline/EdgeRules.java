@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 final class EdgeRules {
 
@@ -31,13 +32,13 @@ final class EdgeRules {
         }
     }
 
-    static void requireInputLeft(String from, String to, String toType, List<Edge> edges) {
-        List<String> inputs = edges.stream().filter(edge -> edge.to().equals(to)).map(Edge::from).toList();
+    static void requireInputLeft(Edge added, String toType, List<Edge> edges) {
+        List<Edge> inputs = edges.stream().filter(edge -> edge.to().equals(added.to())).toList();
         int exact = EXACT_INPUTS.getOrDefault(toType, Integer.MAX_VALUE);
-        if (inputs.size() >= exact && !inputs.contains(from)) {
-            throw new PipelineException("the edge " + from + ARROW + to + " is one too many: node " + to + " (type "
+        if (inputs.size() >= exact && inputs.stream().noneMatch(added::joinsThePortsOf)) {
+            throw new PipelineException("the edge " + added + " is one too many: node " + added.to() + " (type "
                     + toType + ") takes exactly " + exact + (exact == 1 ? " input" : " inputs")
-                    + ", and it already has " + String.join(" and ", inputs));
+                    + ", and it already has " + inputs.stream().map(Edge::from).collect(Collectors.joining(" and ")));
         }
     }
 

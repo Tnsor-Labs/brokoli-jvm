@@ -44,10 +44,10 @@ final class CoreRefusals {
     private CoreRefusals() {
     }
 
-    static List<RefusalCase> all(TaskProject project) {
+    static List<RefusalCase> all(TaskProject project, TaskProject ports) {
         return Stream.of(graph(), edges(), conditions(), joinsAndUnions(), itemReferences(), sqlReferences(),
-                        maps(), mappedSinks(), files(), tasks(project), groups(), applies(), configs(), schemas(),
-                        databaseWrites(), partitions(), changes(), waits(), paginations(), profiles(),
+                        maps(), mappedSinks(), files(), tasks(project), ports(ports), groups(), applies(), configs(),
+                        schemas(), databaseWrites(), partitions(), changes(), waits(), paginations(), profiles(),
                         dependencies(), plugins())
                 .flatMap(Function.identity())
                 .toList();
@@ -507,6 +507,111 @@ final class CoreRefusals {
                 changed("a mapped task with an artifact output and no input port", () -> mappedTask(project, "report"),
                         ir -> ((ObjectNode) node(ir, "report_1").path("interface")).putObject("inputs"),
                         () -> mappedTask(project, "emit")));
+    }
+
+    private static Stream<RefusalCase> ports(TaskProject project) {
+        return Stream.of(
+                changed("an edge that names no output of a task with several",
+                        () -> split(project, (p, parts) -> parts.output("refunds").then(cleaned(p))),
+                        ir -> edgeTo(ir, "clean_1").remove("from_port"),
+                        () -> split(project, (p, parts) -> parts.then(cleaned(p)))),
+                changed("an output the task does not have",
+                        () -> split(project, (p, parts) -> parts.output("refunds").then(cleaned(p))),
+                        ir -> edgeTo(ir, "clean_1").put("from_port", "returns"),
+                        () -> split(project, (p, parts) -> parts.output("returns").then(cleaned(p)))),
+                changed("an edge that names no input of a task with several",
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "either",
+                                parts.output("orders"))),
+                        ir -> edgeTo(ir, "either_1").remove("to_port"),
+                        () -> split(project, (p, parts) -> parts.output("orders")
+                                .then(p.task(PortRulesTest.class, "either")))),
+                changed("an input the task does not have",
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "either",
+                                TaskNode.options().input("paid", parts.output("orders")))),
+                        ir -> edgeTo(ir, "either_1").put("to_port", "payed"),
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "either",
+                                TaskNode.options().input("payed", parts.output("orders"))))),
+                changed("a task with no node for a required input",
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "both",
+                                parts.output("orders"), parts.output("refunds"))),
+                        ir -> ir.withArray("edges").remove(ir.path("edges").size() - 1),
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "both",
+                                parts.output("orders")))),
+                changed("two nodes into one named input",
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "both",
+                                parts.output("orders"), parts.output("refunds"))),
+                        ir -> ir.withArray("edges").addObject().put("from", "payments_1").put("to", "both_1")
+                                .put("to_port", "paid"),
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "both",
+                                TaskNode.options().input("paid", parts), parts.output("orders"),
+                                parts.output("refunds")))),
+                changed("two outputs into the one input of a task",
+                        () -> split(project, (p, parts) -> parts.output("orders")
+                                .then(p.task(PortRulesTest.class, "count"))),
+                        ir -> ir.withArray("edges").addObject().put("from", "parts_1").put("to", "count_1")
+                                .put("from_port", "refunds"),
+                        () -> split(project, (p, parts) -> parts.output("refunds").then(parts.output("orders")
+                                .then(p.task(PortRulesTest.class, "count"))))),
+                changed("a named output into a node that runs once per item",
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "count", TaskNode.options()
+                                .map(NodeMap.over(parts.output("orders").then(cleaned(p)))))),
+                        ir -> {
+                            config(ir, "count_1").withObject("map").put("over", "parts_1");
+                            edgeTo(ir, "count_1").put("from", "parts_1").put("from_port", "orders");
+                        },
+                        () -> split(project, (p, parts) -> p.task(PortRulesTest.class, "count", TaskNode.options()
+                                .map(NodeMap.over(parts.output("orders")))))),
+                changed("a task with several outputs that runs once per item",
+                        () -> perPayment(project, "count"),
+                        ir -> nameTheOutputs(node(ir, "count_1")), () -> perPayment(project, "parts")),
+                changed("a task with several inputs that runs once per item",
+                        () -> perPayment(project, "count"),
+                        ir -> edgeTo(ir, "count_1").put("to_port", "input"), () -> perPayment(project, "both")),
+                changed("a task with several outputs in a group",
+                        () -> paymentGroup(project, g -> g.task(PortRulesTest.class, "count")),
+                        ir -> nameTheOutputs((ObjectNode) node(ir, "each_1").path("nodes").path(0)),
+                        () -> paymentGroup(project, g -> g.task(PortRulesTest.class, "parts"))),
+                changed("a task with several inputs in a group",
+                        () -> paymentGroup(project, g -> cleaned(g).then(g.task(PortRulesTest.class, "count"))),
+                        ir -> ((ObjectNode) node(ir, "each_1").path("edges").path(0)).put("to_port", "input"),
+                        () -> paymentGroup(project, g -> g.task(PortRulesTest.class, "either", cleaned(g)))));
+    }
+
+    private static Pipeline split(TaskProject project, BiConsumer<Pipeline, NodeRef> nodes) {
+        Pipeline p = Pipeline.builder("Shop").project(project).build();
+        nodes.accept(p, p.task(PortRulesTest.class, "parts", payments(p)));
+        return p;
+    }
+
+    private static Pipeline perPayment(TaskProject project, String method) {
+        Pipeline p = Pipeline.builder("Shop").project(project).build();
+        p.task(PortRulesTest.class, method, TaskNode.options().map(NodeMap.over(payments(p))));
+        return p;
+    }
+
+    private static Pipeline paymentGroup(TaskProject project, Consumer<Pipeline> body) {
+        Pipeline p = Pipeline.builder("Shop").project(project).build();
+        p.group("Each", Group.options(NodeMap.over(payments(p))), body);
+        return p;
+    }
+
+    private static DatasetRef payments(Pipeline p) {
+        return p.sourceFile("Payments", SourceFile.options().path("/data/payments.csv"));
+    }
+
+    private static DatasetRef cleaned(Pipeline p) {
+        return p.transform("Clean", CLEAN);
+    }
+
+    private static ObjectNode edgeTo(ObjectNode ir, String id) {
+        return (ObjectNode) ir.path("edges").valueStream().filter(edge -> edge.path("to").stringValue().equals(id))
+                .findFirst().orElseThrow();
+    }
+
+    private static void nameTheOutputs(ObjectNode task) {
+        ObjectNode outputs = task.withObject("interface").withObject("outputs");
+        outputs.set("orders", outputs.path("result").deepCopy());
+        outputs.set("refunds", outputs.remove("result"));
     }
 
     private static Pipeline firstTask(TaskProject project, String method) {

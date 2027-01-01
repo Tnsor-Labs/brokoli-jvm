@@ -42,6 +42,8 @@ final class IrFields {
 
     static final String FROM = "from";
     static final String TO = "to";
+    static final String FROM_PORT = "from_port";
+    static final String TO_PORT = "to_port";
     static final String CONDITION = "condition";
 
     static final String PATH = "path";
@@ -212,6 +214,8 @@ final class IrFields {
     static final String INPUTS = "inputs";
     static final String OUTPUTS = "outputs";
     static final String RESULT = "result";
+    static final String CARDINALITY = "cardinality";
+    static final String OPTIONAL = "optional";
     static final String VALUE = "value";
 
     private IrFields() {

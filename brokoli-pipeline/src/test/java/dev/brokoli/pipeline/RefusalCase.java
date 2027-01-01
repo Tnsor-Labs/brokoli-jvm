@@ -60,10 +60,7 @@ record RefusalCase(String name, String core, Supplier<Pipeline> accepted, Consum
 
     ObjectNode acceptedIr() {
         ObjectNode ir = (ObjectNode) JSON.readTree(accepted.get().toJson());
-        ir.path("nodes").valueStream()
-                .map(node -> node.path("config").path("task_bundle"))
-                .filter(JsonNode::isObject)
-                .forEach(bundle -> ((ObjectNode) bundle).put("digest", ANY_DIGEST));
+        ir.findValues("task_bundle").forEach(bundle -> ((ObjectNode) bundle).put("digest", ANY_DIGEST));
         return ir;
     }
 

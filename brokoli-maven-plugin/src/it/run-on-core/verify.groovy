@@ -156,6 +156,21 @@ assert keys.size() == 2
 assert keys[0] ==~ /[0-9a-f]{64}/
 assert keys[0] == keys[1]
 
+def payments = File.createTempFile('payments', '.json')
+payments.deleteOnExit()
+payments.text = JsonOutput.toJson([[id: 1, amount: 10.5], [id: 2, amount: -3.25], [id: 3, amount: 7.5]])
+def ports = pipelineNamed('JVM SDK several outputs and inputs')
+def orderTasks = tasks.loadClass('com.example.readings.Orders')
+def parts = ports.sourceFile('Read payments', SourceFile.options().path(payments.absolutePath).format('json'))
+        .then(ports.task(orderTasks, 'split'))
+def report = ports.task(orderTasks, 'report', TaskNode.options().input('file', parts.output('archive'))
+        .input('count', parts.output('count')), parts.output('orders'), parts.output('refunds'))
+def rejected = parts.output('rejected').then(ports.task(orderTasks, 'size'))
+assert ports.validate() == []
+def portsRun = runToSuccess(ports, [limit: 4])
+assert rowsOf(portsRun, report) == [[paid: 2, returned: 2, count: 3, file: 8, corrected: false, limit: 4]]
+assert rowsOf(portsRun, rejected) == [[rows: 0]]
+
 def newerJava = 99
 def newerClasses = Files.createTempDirectory('newer-classes').toFile()
 classes.eachFileRecurse { file ->

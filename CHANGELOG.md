@@ -329,9 +329,15 @@ Every entry names its owner.
   input: rows, one value, or a file, which comes as an `Artifact` that
   says where it is. `Nullable` makes an output one that may be left out,
   and an input one that may have no edge. A task with one input and one
-  output is written as before. The pipeline builder cannot connect named
-  inputs and outputs yet and refuses such a task. They need a server
-  v0.37.0 or newer.
+  output is written as before. In a pipeline, `parts.output("refunds")`
+  is one output of a task, and a task takes its inputs in the order of
+  its parameters or by name, with `TaskNode.options().input(...)`. They
+  need a server v0.37.0 or newer.
+
+  A `task` node now takes one node for each input, as in both other SDKs.
+  Before, the builder let two nodes into the one input of a task, and the
+  server gave it the rows of only the first. A `union` makes one input of
+  several nodes.
 
 - **Retries of a `call`, and steps that stand alone** -- @DarzVadckawy.
   `Call` has `retries` and `retryDelay`: the server runs the called
