@@ -48,7 +48,7 @@ class PythonReferenceTest {
                 Arguments.of("files_and_sinks", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::filesAndSinks),
                 Arguments.of("apply_pipelines", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::applyPipelines),
                 Arguments.of("migrate_changes", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::migrateChanges),
-                Arguments.of("call_no_retries", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::call),
+                Arguments.of("call", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::call),
                 Arguments.of("dependencies", EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::dependencies),
                 Arguments.of("sla_utc", LOCAL_EXPECTED, (Supplier<Pipeline>) PythonReferenceTest::slaUtc),
                 Arguments.of("retry_delay_only", LOCAL_EXPECTED,
@@ -74,6 +74,8 @@ class PythonReferenceTest {
                         (Supplier<Pipeline>) PythonReferenceTest::migrateChangesDefaults),
                 Arguments.of("call_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::callDefaults),
+                Arguments.of("steps_that_stand_alone", LOCAL_EXPECTED,
+                        (Supplier<Pipeline>) PythonReferenceTest::stepsThatStandAlone),
                 Arguments.of("dependencies_defaults", LOCAL_EXPECTED,
                         (Supplier<Pipeline>) PythonReferenceTest::dependenciesDefaults),
                 Arguments.of("source_api_profiles", LOCAL_EXPECTED,
@@ -632,7 +634,9 @@ class PythonReferenceTest {
                 .onNodeFailure("https://hooks.example/node")
                 .build();
         DatasetRef result = p.call("Orders", Call.pipeline("load-orders")
-                .params(Map.of("day", "${run.date}", "batch", 20261014, "full", true)));
+                .params(Map.of("day", "${run.date}", "batch", 20261014, "full", true))
+                .retries(2)
+                .retryDelay(Duration.ofSeconds(5)));
         p.sinkFile("Seed", result, SinkFile.options()
                 .path("/data/seed.sql")
                 .format("sql")
@@ -640,6 +644,15 @@ class PythonReferenceTest {
                 .dialect("postgres")
                 .createTable(true)
                 .batchSize(50));
+        return p;
+    }
+
+    private static Pipeline stepsThatStandAlone() {
+        Pipeline p = Pipeline.builder("Nightly jobs").pipelineId("nightly-jobs").build();
+        p.bash("Vacuum", Bash.options().command("vacuum.sh"));
+        p.dbt("Models", Dbt.options().projectDir("/dbt"));
+        p.plugin("Refresh", Plugin.action("acme_refresh").config(Map.of("conn_id", "acme")));
+        p.call("Orders", Call.pipeline("load-orders").retries(3, Backoff.LINEAR));
         return p;
     }
 

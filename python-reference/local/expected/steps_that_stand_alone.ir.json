@@ -1,0 +1,66 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.0",
+  "name": "Nightly jobs",
+  "nodes": [
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "command": "run",
+        "project_dir": "/dbt"
+      },
+      "id": "models_1",
+      "name": "Models",
+      "type": "dbt"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "max_retries": 3,
+        "pipeline_id": "load-orders",
+        "retry_backoff": "linear"
+      },
+      "id": "orders_1",
+      "name": "Orders",
+      "type": "call"
+    },
+    {
+      "capabilities": [
+        "compute",
+        "dataset-output"
+      ],
+      "config": {
+        "conn_id": "acme"
+      },
+      "id": "refresh_1",
+      "name": "Refresh",
+      "type": "acme_refresh"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "command": "vacuum.sh"
+      },
+      "id": "vacuum_1",
+      "name": "Vacuum",
+      "type": "bash"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "nightly-jobs",
+  "schedule": "",
+  "tags": []
+}

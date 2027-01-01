@@ -14,7 +14,7 @@ class PipelineValidateTest {
             + " migrate, a task with no input port, or a code, bash, wait, call or action of a plugin that no edge"
             + " leads to, and the server refuses a pipeline without one";
     private static final String NO_EDGE = " has no edge, and the server refuses a node with no edge in a pipeline of"
-            + " more than one node, a migrate or a call excepted";
+            + " more than one node, unless it is a migrate, a call, a bash, a dbt or an action of a plugin";
 
     @Test
     void reportsAPipelineWithNoNodeAsTheServerDoes() {
@@ -35,7 +35,7 @@ class PipelineValidateTest {
         assertThat(p.validate()).containsExactly(NO_START);
 
         p.dbt("Models", Dbt.options());
-        assertThat(p.validate()).containsExactly("node models_1" + NO_EDGE);
+        assertThat(p.validate()).isEmpty();
     }
 
     @Test
@@ -73,6 +73,41 @@ class PipelineValidateTest {
 
         p.code("Score", Code.python("output_data = rows"));
         assertThat(p.validate()).containsExactly("node score_1" + NO_EDGE);
+    }
+
+    @Test
+    void takesABashADbtAndAnActionOfAPluginWithNoEdgeBesideOtherNodes() {
+        List<Function<Pipeline, NodeRef>> steps = List.of(
+                p -> p.bash("Step", Bash.options().command("vacuum.sh")),
+                p -> p.dbt("Step", Dbt.options()),
+                p -> p.plugin("Step", Plugin.action("acme_refresh")));
+
+        assertThat(steps).allSatisfy(step -> {
+            Pipeline p = Pipeline.builder("Shop").build();
+            p.call("Orders", Call.pipeline("load-orders"));
+            step.apply(p);
+            assertThat(p.validate()).isEmpty();
+        });
+    }
+
+    @Test
+    void reportsEveryOtherNodeWithNoEdgeBesideOtherNodes() {
+        List<Function<Pipeline, NodeRef>> steps = List.of(
+                p -> p.code("Step", Code.python("output_data = rows")),
+                p -> p.wait("Step", Wait.fileExists("/in/ready")),
+                p -> p.transform("Step", Transform.options()),
+                p -> p.sourceFile("Step", SourceFile.options().path("/in/rows.csv")),
+                p -> p.sinkFile("Step", SinkFile.options().path("/out/rows.csv")),
+                p -> p.plugin("Step", Plugin.source("source_acme", "orders")),
+                p -> p.plugin("Step", Plugin.transform("acme_clean")),
+                p -> p.plugin("Step", Plugin.sink("sink_acme", "orders")));
+
+        assertThat(steps).allSatisfy(step -> {
+            Pipeline p = Pipeline.builder("Shop").build();
+            p.bash("Vacuum", Bash.options().command("vacuum.sh"));
+            step.apply(p);
+            assertThat(p.validate()).containsExactly("node step_1" + NO_EDGE);
+        });
     }
 
     @Test
