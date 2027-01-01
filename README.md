@@ -44,7 +44,7 @@ public final class Scores {
 }
 ```
 
-Take and return `Rows` to leave the row schema undeclared, or a `List` of a record to declare it. A binary column is a `byte[]` component in a record, and `getBytes` reads it from a `Row`; both need a server v0.34.0 or newer. Every other parameter becomes a pipeline parameter, required unless it has `@Default`, and an annotation named `Nullable` (JSpecify's, for example) makes a value nullable. The method may declare any exception, such as `throws IOException`: when it throws one, the task fails with it as the error. Since JDK 23, javac runs no annotation processor it finds on the classpath, so name the processor in the build:
+Take and return `Rows` to leave the row schema undeclared, or a `List` of a record to declare it. A task can also return [a file or one value](#a-file-or-one-value). A binary column is a `byte[]` component in a record, and `getBytes` reads it from a `Row`; both need a server v0.34.0 or newer. Every other parameter becomes a pipeline parameter, required unless it has `@Default`, and an annotation named `Nullable` (JSpecify's, for example) makes a value nullable. The method may declare any exception, such as `throws IOException`: when it throws one, the task fails with it as the error. Since JDK 23, javac runs no annotation processor it finds on the classpath, so name the processor in the build:
 
 ```xml
 <plugin>
@@ -74,6 +74,30 @@ The processor leaves `@Task`, `@Default` and `@Input` unclaimed, so other proces
 </compilerArgs>
 ```
 
+### A file or one value
+
+A task that returns a `byte[]` makes a file, and `@MediaType` says of which kind. Any other type that a parameter can have, except a record, is one value:
+
+```java
+@Task
+@MediaType("application/pdf")
+public static byte[] invoice(List<Order> orders) {
+    ...
+}
+
+@Task
+public static double total(List<Order> orders) {
+    return orders.stream().mapToDouble(Order::amount).sum();
+}
+
+@Task
+public static Rows receipt(@Input Artifact invoice, @Input double total) {
+    return Rows.of(Row.of(Map.of("type", invoice.mediaType(), "size", invoice.sizeBytes(), "total", total)));
+}
+```
+
+The server stores the file with its media type, or with `application/octet-stream` when the task does not say one. Another task takes a file or a value as its `@Input`. A node that reads rows, such as a sink or a transform, does not: the server refuses such an edge when the pipeline is saved. A `String` is a value and not a file: return `text.getBytes(StandardCharsets.UTF_8)` for a text file.
+
 ### Several inputs and outputs
 
 A task with several outputs returns a record, and each component is an output with its name. A parameter with `@Input` is one more input:
@@ -82,7 +106,8 @@ A task with several outputs returns a record, and each component is an output wi
 public record Order(long id, double amount) {
 }
 
-public record Parts(List<Order> orders, Rows refunds, @Nullable Rows rejected, byte[] archive, long count) {
+public record Parts(List<Order> orders, Rows refunds, @Nullable Rows rejected,
+        @MediaType("text/csv") byte[] archive, long count) {
 }
 
 @Task
@@ -100,7 +125,7 @@ public static Rows report(Rows paid, @Input Rows returned, @Input long count, @I
 | | The output of a task | The `@Input` of the next one |
 |---|---|---|
 | Rows | `Rows` or a `List` of a record | `Rows` or a `List` of a record |
-| A file | `byte[]`, its content | `Artifact`, which says where the file is: `uri`, `mediaType`, `sizeBytes` and `checksum` |
+| A file | `byte[]`, its content, with `@MediaType` if you want to say what it is | `Artifact`, which says where the file is: `uri`, `mediaType`, `sizeBytes` and `checksum` |
 | One value | any other type a parameter can have | the same type |
 
 - The first parameter is always an input. It needs `@Input` only when it is a value or a file.
@@ -194,7 +219,7 @@ p.task(Payments.class, "report", TaskNode.options()
         .input("file", parts.output("archive")), parts.output("orders"), parts.output("refunds"));
 ```
 
-An output of rows goes into any node that reads rows. One value and a file go only into the `@Input` of a task that takes them: the server refuses them elsewhere when the pipeline is saved. An input takes one node, and `union` makes one of several. The builder refuses a name the task does not have, and a task with no node for an input that is not `@Nullable`.
+An output of rows goes into any node that reads rows. One value and a file go into the `@Input` of a task that takes them, and the server refuses them in a sink or a transform when the pipeline is saved. An input takes one node, and `union` makes one of several. The builder refuses a name the task does not have, and a task with no node for an input that is not `@Nullable`.
 
 The builder takes the pipeline's schedule, overlap, SLA, dependencies, webhook and hooks, and the options of a node set its node key, retries, retry delay, timeout and pool, where the node takes them. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
 

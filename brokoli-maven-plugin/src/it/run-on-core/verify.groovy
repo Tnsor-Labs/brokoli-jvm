@@ -1,6 +1,7 @@
 import dev.brokoli.pipeline.Pipeline
 import dev.brokoli.pipeline.SinkDb
 import dev.brokoli.pipeline.SourceDb
+import dev.brokoli.pipeline.NodeMap
 import dev.brokoli.pipeline.SourceFile
 import dev.brokoli.pipeline.TaskNode
 import dev.brokoli.pipeline.TaskProject
@@ -168,8 +169,18 @@ def report = ports.task(orderTasks, 'report', TaskNode.options().input('file', p
 def rejected = parts.output('rejected').then(ports.task(orderTasks, 'size'))
 assert ports.validate() == []
 def portsRun = runToSuccess(ports, [limit: 4])
-assert rowsOf(portsRun, report) == [[paid: 2, returned: 2, count: 3, file: 8, corrected: false, limit: 4]]
+assert rowsOf(portsRun, report) == [[paid: 2, returned: 2, count: 3, file: 'text/plain; charset=utf-8', corrected: false, limit: 4]]
 assert rowsOf(portsRun, rejected) == [[rows: 0]]
+
+def results = pipelineNamed('JVM SDK a file and a value')
+def read = results.sourceFile('Read payments', SourceFile.options().path(payments.absolutePath).format('json'))
+def receipt = results.task(orderTasks, 'receipt', results.task(orderTasks, 'invoice', read),
+        results.task(orderTasks, 'total', read))
+def totals = results.task(orderTasks, 'total', TaskNode.options().map(NodeMap.over(read)))
+assert results.validate() == []
+def resultsRun = runToSuccess(results, [:])
+assert rowsOf(resultsRun, receipt) == [[type: 'application/pdf', size: 3, total: 14.75]]
+assert rowsOf(resultsRun, totals)*.result.sort() == [-3.25, 7.5, 10.5]
 
 def newerJava = 99
 def newerClasses = Files.createTempDirectory('newer-classes').toFile()

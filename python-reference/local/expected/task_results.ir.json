@@ -1,0 +1,229 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "payments_1",
+      "to": "export_1"
+    },
+    {
+      "from": "export_1",
+      "to": "where_1"
+    },
+    {
+      "from": "payments_1",
+      "to": "total_1"
+    },
+    {
+      "from": "total_1",
+      "to": "check_1"
+    },
+    {
+      "from": "payments_1",
+      "to": "label_1"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.2",
+  "name": "Task results",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "check_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Check",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "export_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "artifact"
+            }
+          }
+        }
+      },
+      "name": "Export",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "label_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "string"
+              }
+            }
+          }
+        }
+      },
+      "name": "Label",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/payments.csv"
+      },
+      "id": "payments_1",
+      "name": "Payments",
+      "type": "source_file"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "total_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          }
+        }
+      },
+      "name": "Total",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "where_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "artifact"
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Where",
+      "type": "task"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "task-results",
+  "schedule": "",
+  "tags": []
+}

@@ -323,6 +323,15 @@ Every entry names its owner.
 
 ### Added
 
+- **A task that returns a file or one value** -- @DarzVadckawy. A
+  `@Task` method may return a `byte[]`, which the server stores as a
+  file, or one value, such as a `long` or a `String`. Until now this
+  needed a record with one component. `@MediaType("application/pdf")`, on
+  the method or on a `byte[]` component of the record of outputs, says
+  what the file is, and the server stores the file with it. A text that
+  is not a media type is a compile error, and so is the annotation on
+  what is not a file.
+
 - **A task with several outputs and inputs** -- @DarzVadckawy. A `@Task`
   method that returns a record has an output for each component: rows, a
   file (`byte[]`) or one value. A parameter with `@Input` is one more

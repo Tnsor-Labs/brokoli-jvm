@@ -164,4 +164,21 @@ Considered and not chosen:
 
 **`@Nullable byte[]`** was read as not nullable when the annotation is one of the type, such as JSpecify's, because Java then puts it on the `byte`. For an output that hides that the file may be left out, so it is now refused wherever a `byte[]` can be, with an error that says to write `byte @Nullable []`. Error Prone's `NullablePrimitiveArray` reports the same.
 
-The media type of a file, a file as the only result and a `Map` of files are left for #118.
+The media type of a file, a file as the only result and a `Map` of files are left for #118. The first two are in the next update.
+
+## Update (2027-01-01): a file or one value as the only result
+
+A `@Task` method may return a `byte[]` or one value, and not only rows or a record of outputs (#118). The port is still `result`, and its kind is the one that the same type has as a component of a record: `artifact` for a `byte[]`, `scalar` for any other type of the table. The Python SDK does the same for `-> bytes` and `-> int`, and a test compares the three interfaces with the local case `task_results`.
+
+- **A `String` is a value,** as `str` is in Python, though core's harness also takes one as the content of a file.
+- **The media type** comes from `@MediaType("application/pdf")`, on the method or on the component, and is written as the only item of `media_types`. Core takes the first item for the file and refuses a file whose media type is not in the list, so a second one would have no effect. Neither SDK can say a media type.
+- **A text that is not a media type** of RFC 6838, with or without parameters, is a compile error. Core does not check it. It compares a text with a space at either end with one without, and the run fails.
+- **`@MediaType` where there is no file** is a compile error: on rows, on a value, on a method that returns a record of outputs, and on a component of a row.
+- **`@Nullable`** is refused on a file or a value that is the only result, because core needs a value there. An output that may be left out is a component of a record.
+- **`Map<String, byte[]>`** is refused, as a result and as an output. It will be a collection of files. On core v0.38.0 a collection whose items have a media type fails in every run, because the harness gets the media type of the collection and not of its items, and only a task whose input is declared as a collection can read one. It is the second part of #118.
+
+Considered and not chosen:
+
+- **`@Produces`,** the name in Jakarta REST. It would be a second annotation with that name on the classpath of many projects, and core and `Artifact` say media type. The Mule SDK for Java has `@MediaType` for the same.
+- **`@Task(mediaType = ...)`.** A component of a record would still need an annotation of its own.
+- **Taking the media type from the content.** Core does not guess it either.

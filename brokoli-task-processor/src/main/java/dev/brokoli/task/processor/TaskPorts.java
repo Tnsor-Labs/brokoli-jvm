@@ -71,8 +71,18 @@ record TaskPorts(List<Port> inputs, Optional<TypeElement> outputRecord) {
         return outputs;
     }
 
+    static Port result(ExecutableElement method) {
+        TypeMirror type = method.getReturnType();
+        return new Port(Bptd.RESULT_PORT, type, outputKind(type), TypeMapper.isNullable(method, type), method);
+    }
+
     boolean isInput(VariableElement parameter) {
         return inputs.stream().anyMatch(input -> input.element().equals(parameter));
+    }
+
+    static boolean isMapOfBytes(TypeMirror type) {
+        return TypeMapper.isDeclared(type, TypeMapper.MAP)
+                && ((DeclaredType) type).getTypeArguments().stream().skip(1).anyMatch(TaskPorts::isBytes);
     }
 
     private static Kind inputKind(VariableElement parameter) {

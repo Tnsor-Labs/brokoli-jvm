@@ -85,7 +85,7 @@ final class TaskReader {
         return explicit;
     }
 
-    private static String text(Supplier<String> annotationValue) {
+    static String text(Supplier<String> annotationValue) {
         try {
             return annotationValue.get();
         } catch (AnnotationTypeMismatchException unresolved) {

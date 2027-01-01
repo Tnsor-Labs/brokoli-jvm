@@ -131,7 +131,7 @@ final class TaskClassWriter {
         if (ports.outputRecord().isPresent()) {
             return outputsWriter(task.getReturnType(), ports.outputs()) + "(" + call + ")";
         }
-        return VALUES + ".result(" + call + ",\n" + CONTINUATION + writer(task.getReturnType()) + ")";
+        return VALUES + ".result(" + call + ",\n" + CONTINUATION + writer(TaskPorts.result(task)) + ")";
     }
 
     private String parameter(VariableElement parameter) {
@@ -166,10 +166,9 @@ final class TaskClassWriter {
         writers.put(key, name);
         StringBuilder body = mapOfFields("outputs");
         for (Port output : outputs) {
-            String writer = output.kind() == Kind.FILE ? VALUES + "::plain" : writer(output.type());
             body.append(VALUES).append(output.nullable() ? ".optionalOutput(outputs, " : ".output(outputs, ")
                     .append(literal(output.name())).append(", value.").append(output.name()).append("(), ")
-                    .append(writer).append(");\n");
+                    .append(writer(output)).append(");\n");
         }
         body.append("return outputs;\n");
         writeHelpers.set(slot, helper(VALUE_MAP + " " + name + "(" + typeName(type) + " value)", body.toString()));
@@ -223,6 +222,10 @@ final class TaskClassWriter {
         return "java.util.Map<?, ?> fields = " + VALUES + ".readRecord(value);\n"
                 + "return new " + record.getQualifiedName() + "(\n" + INDENT + INDENT
                 + String.join(",\n" + INDENT + INDENT, fields) + ");\n";
+    }
+
+    private String writer(Port output) {
+        return output.kind() == Kind.FILE ? VALUES + "::plain" : writer(output.type());
     }
 
     private String writer(TypeMirror type) {
