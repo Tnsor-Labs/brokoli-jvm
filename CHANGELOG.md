@@ -322,7 +322,8 @@ Every entry names its owner.
   loaded, with an error about class file versions. The payload of such a
   bundle now has `requires`, `>=21`, and a server v0.36.0 or newer fails
   the step before the task starts, with both versions in the error. Only
-  the project's own classes count, not the ones in its dependencies. The
+  the project's own classes count, not the ones in its dependencies nor
+  those under `META-INF/versions`, which Java reads only in a jar. The
   bundle of classes for Java 17 or older is the same as before.
 
 - **A dedup policy, a part size and plugin actions** -- @DarzVadckawy.

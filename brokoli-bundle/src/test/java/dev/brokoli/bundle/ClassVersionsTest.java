@@ -3,6 +3,7 @@ package dev.brokoli.bundle;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -52,6 +53,19 @@ class ClassVersionsTest {
 
         assertThat(ClassVersions.requires(List.of(classFile("com/example/T.class", JAVA_17),
                 new BundleFile("lib/dep-1.0.jar", jar.toByteArray())))).isEmpty();
+    }
+
+    @Test
+    void leavesOutTheClassesThatJavaReadsOnlyInAJar() {
+        assertThat(ClassVersions.requires(List.of(
+                classFile("META-INF/versions/25/com/example/T.class", JAVA_25),
+                classFile("com/example/T.class", JAVA_21)))).hasValue(">=21");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"META-INF/T.class", "META-INF/versionsOf/T.class", "com/META-INF/versions/25/T.class"})
+    void countsTheClassesInEveryOtherDirectory(String path) {
+        assertThat(ClassVersions.requires(List.of(classFile(path, JAVA_25)))).hasValue(">=25");
     }
 
     @Test
