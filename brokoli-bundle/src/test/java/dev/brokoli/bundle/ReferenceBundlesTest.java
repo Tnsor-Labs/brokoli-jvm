@@ -25,7 +25,7 @@ class ReferenceBundlesTest {
     private static final byte[] GZIP_HEADER = {0x1f, (byte) 0x8b, 0x08, 0x00, 0, 0, 0, 0, 0x00, (byte) 0xff};
 
     @ParameterizedTest
-    @ValueSource(strings = {"classes-only", "classes-and-jar", "long-paths", "non-ascii-paths"})
+    @ValueSource(strings = {"classes-only", "classes-and-jar", "long-paths", "non-ascii-paths", "newer-java"})
     void writesTheSameTarAsCoresBrokoliBundleJvm(String name) throws IOException {
         List<String> arguments = CoreContract.arguments(name);
         List<BundleFile> files = filesTheCliPackages(arguments);

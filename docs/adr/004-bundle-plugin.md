@@ -77,3 +77,7 @@ The payload has `requires` when the project's classes need a Java newer than 17 
 - **Java 17 or older writes nothing.** Every server that runs JVM tasks has Java 17, and the bundle keeps its digest.
 - **The dependencies do not count.** A jar can hold classes for a newer Java that it uses only there, in `META-INF/versions` or behind a check at run time, and counting them would refuse a task that runs. So a dependency that really needs a newer Java still fails when its class is loaded.
 - **Preview features are not covered.** A class compiled with `--enable-preview` needs exactly its own Java version and that option, and the range only says the lowest version.
+
+## Update (2027-01-01)
+
+The project's classes under `META-INF/versions` do not count for `requires` (#194). Java reads that directory only in a jar, and a bundle has the classes in a directory, so a task never uses them. Before this, a project with a class for Java 25 there got `>=25`, and a server with Java 17 refused a task that runs on it. `brokoli bundle jvm` leaves them out since core v0.37.0 (Tnsor-Labs/brokoli#1406). The files stay in the bundle, as core keeps them.

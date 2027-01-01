@@ -8,6 +8,7 @@ final class ClassVersions {
 
     private static final int MIN_JAVA_VERSION = 17;
     private static final String CLASS_FILE = ".class";
+    private static final String READ_ONLY_IN_A_JAR = "META-INF/versions/";
     private static final int MAGIC = 0xCAFEBABE;
     private static final int MAJOR_VERSION = 6;
     private static final int HEADER_LENGTH = 8;
@@ -18,7 +19,7 @@ final class ClassVersions {
 
     static Optional<String> requires(List<BundleFile> files) {
         int java = files.stream()
-                .filter(file -> file.path().endsWith(CLASS_FILE))
+                .filter(file -> file.path().endsWith(CLASS_FILE) && !file.path().startsWith(READ_ONLY_IN_A_JAR))
                 .mapToInt(file -> javaOf(file.body()))
                 .max()
                 .orElse(0);
