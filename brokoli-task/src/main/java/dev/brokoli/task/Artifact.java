@@ -4,7 +4,8 @@ import java.util.Objects;
 
 /**
  * Where a file is that another node of the pipeline made. A {@link Task} gets one as an {@link Input}. To make a file,
- * a task returns its content as a {@code byte[]}, in a record with a component for each output.
+ * a task returns its content as a {@code byte[]}, alone or in a record with a component for each output, and
+ * {@link MediaType} says what it is.
  *
  * @param uri where the file is stored, in the form the server gives it
  * @param mediaType what the file is, such as {@code text/csv}, or {@code application/octet-stream} when the task that

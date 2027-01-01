@@ -42,8 +42,8 @@ public class NodeRef {
      * p.task(Payments.class, "report", parts.output("orders"), parts.output("refunds"));
      * }</pre>
      *
-     * <p>Rows go into any node that reads rows. One value and a file go only into the input of a task that takes them,
-     * and the server refuses them elsewhere when the pipeline is saved. Every other node has one output,
+     * <p>Rows go into any node that reads rows. One value and a file go into the input of a task that takes them, and
+     * the server refuses them in a sink or a transform when the pipeline is saved. Every other node has one output,
      * {@code "result"}, which needs no name. A server older than 0.37.0 refuses an edge from a named output.
      *
      * @param name the name of the record component, such as {@code "refunds"}

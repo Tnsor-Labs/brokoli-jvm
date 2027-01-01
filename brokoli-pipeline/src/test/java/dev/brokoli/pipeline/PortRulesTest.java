@@ -37,6 +37,8 @@ class PortRulesTest {
             {"value":{"kind":"scalar","type":{"kind":"int64"}}}""";
     private static final String FILE = """
             {"value":{"kind":"artifact"}}""";
+    private static final String TEXT = """
+            {"value":{"kind":"scalar","type":{"kind":"string"}}}""";
     private static final String RESULT = "\"result\":" + ROWS;
     private static final String INPUT = "\"input\":" + ROWS;
     private static final String TASK_FILE = """
@@ -48,6 +50,10 @@ class PortRulesTest {
                     + ",\"file\":" + FILE, RESULT, """
                     {"limit":{"type":{"kind":"int64"},"required":false,"default":5}}"""),
             task("count", "Count", INPUT, RESULT, "null"),
+            task("export", "Export", INPUT, "\"result\":" + FILE, "null"),
+            task("total", "Total", INPUT, "\"result\":" + COUNT, "null"),
+            task("label", "Label", INPUT, "\"result\":" + TEXT, "null"),
+            task("where", "Where", "\"input\":" + FILE, RESULT, "null"),
             task("divide", "Split", INPUT, RESULT + ",\"refunds\":" + ROWS + ",\"count\":" + COUNT, "null"),
             task("check", "Check", "\"input\":" + COUNT, RESULT, "null"),
             task("compare", "Compare", INPUT + ",\"previous\":" + ROWS, RESULT, "null"),
@@ -110,6 +116,18 @@ class PortRulesTest {
                 .when(ports.sinkFile("Refunds", SinkFile.options().path("/data/refunds.csv").format("csv")));
 
         assertSameAsPython(ports, REFERENCE.resolve("local/expected"), "task_ports_defaults");
+    }
+
+    @Test
+    void connectsAFileAndAValueThatAreTheOnlyResultAsThePythonSdkDoes() throws IOException {
+        Pipeline results = Pipeline.builder("Task results").pipelineId("task-results").project(project(folder))
+                .build();
+        DatasetRef read = results.sourceFile("Payments", SourceFile.options().path("/data/payments.csv"));
+        results.task(PortRulesTest.class, "where", results.task(PortRulesTest.class, "export", read));
+        results.task(PortRulesTest.class, "check", results.task(PortRulesTest.class, "total", read));
+        results.task(PortRulesTest.class, "label", read);
+
+        assertSameAsPython(results, REFERENCE.resolve("local/expected"), "task_results");
     }
 
     @Test

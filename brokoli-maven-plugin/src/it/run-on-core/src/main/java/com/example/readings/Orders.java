@@ -3,6 +3,7 @@ package com.example.readings;
 import dev.brokoli.task.Artifact;
 import dev.brokoli.task.Default;
 import dev.brokoli.task.Input;
+import dev.brokoli.task.MediaType;
 import dev.brokoli.task.Row;
 import dev.brokoli.task.Rows;
 import dev.brokoli.task.Task;
@@ -19,7 +20,8 @@ public final class Orders {
     public record Order(long id, double amount) {
     }
 
-    public record Parts(List<Order> orders, List<Order> refunds, @Nullable Rows rejected, byte[] archive, long count) {
+    public record Parts(List<Order> orders, List<Order> refunds, @Nullable Rows rejected,
+            @MediaType("text/plain; charset=utf-8") byte[] archive, long count) {
     }
 
     private Orders() {
@@ -36,7 +38,23 @@ public final class Orders {
     public static Rows report(List<Order> paid, @Input List<Order> returned, @Input long count, @Input Artifact file,
             @Input @Nullable Rows corrections, @Default("5") long limit) {
         return Rows.of(Row.of(Map.of("paid", paid.size(), "returned", returned.get(0).id(), "count", count,
-                "file", file.sizeBytes(), "corrected", corrections != null, "limit", limit)));
+                "file", file.mediaType(), "corrected", corrections != null, "limit", limit)));
+    }
+
+    @Task
+    @MediaType("application/pdf")
+    public static byte[] invoice(List<Order> payments) {
+        return new byte[payments.size()];
+    }
+
+    @Task
+    public static double total(List<Order> payments) {
+        return payments.stream().mapToDouble(Order::amount).sum();
+    }
+
+    @Task
+    public static Rows receipt(@Input Artifact invoice, @Input double total) {
+        return Rows.of(Row.of(Map.of("type", invoice.mediaType(), "size", invoice.sizeBytes(), "total", total)));
     }
 
     @Task

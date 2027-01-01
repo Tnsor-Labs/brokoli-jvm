@@ -231,7 +231,7 @@ class TaskProcessorTest {
     }
 
     @Test
-    void refusesAnInputOrResultThatIsNotRowsOrAListOfARecord() {
+    void refusesAnInputThatIsNotRowsAndAResultWithNoType() {
         Compilation compilation = compileTasks(output, """
                 @Task
                 public static Rows texts(List<String> input) {
@@ -251,11 +251,12 @@ class TaskProcessorTest {
         assertThat(compilation.errors()).containsExactly(
                 "@Task method Tasks.texts input must be Rows or a List of a record, or have @Input if it is one "
                         + "value or an Artifact, found java.util.List<java.lang.String>",
-                "@Task method Tasks.nothingBack result must be Rows, a List of a record, or a record with a component "
-                        + "for each output, found void",
-                "@Task method Tasks.maps result must be Rows, a List of a record, or a record with a component "
-                        + "for each output, "
-                        + "found java.util.List<java.util.Map<java.lang.String,java.lang.Object>>");
+                "@Task method Tasks.nothingBack result must be Rows or a List of a record, a byte[] for a file, one "
+                        + "value, or a record with a component for each output, found void",
+                "@Task method Tasks.maps result[]{} is a java.lang.Object, which has no Brokoli type; use long, int, "
+                        + "double, float, boolean (or their boxed types), String, BigDecimal, LocalDate, Instant, "
+                        + "Duration, byte[], an enum, a record, List<T> or Map<String, T>; for rows, return Rows or a "
+                        + "List of a record");
     }
 
     @Test

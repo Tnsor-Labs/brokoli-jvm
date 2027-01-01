@@ -27,8 +27,8 @@ final class TypeMapper {
     static final String ARTIFACT = "dev.brokoli.task.Artifact";
 
     private static final String NULLABLE_ANNOTATION = "Nullable";
-    private static final String LIST = "java.util.List";
-    private static final String MAP = "java.util.Map";
+    static final String LIST = "java.util.List";
+    static final String MAP = "java.util.Map";
     private static final String STRING = "java.lang.String";
     private static final String INTEGER = "java.lang.Integer";
     private static final String FLOAT = "java.lang.Float";
@@ -273,6 +273,8 @@ final class TypeMapper {
             throw new InvalidTaskException(fieldContext + " has a name that is not a Brokoli identifier ("
                     + Bptd.IDENTIFIER + ")", at);
         }
+        MediaTypes.requireNone(component, fieldContext + " has @MediaType, which is only for a file that a task"
+                + " returns; here the component is a part of a row or of a value", at);
         Map<String, Object> field = new LinkedHashMap<>();
         field.put(Bptd.NAME, name);
         field.put(Bptd.TYPE, map(component.asType(), isNullable(record, component), fieldContext, at,

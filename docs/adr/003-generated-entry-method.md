@@ -131,3 +131,5 @@ The entry method reads and returns named ports (#201):
 - **A record of outputs** is returned as a `Map` with a value for each. A file is the `byte[]` itself and not a tagged `bytes`. A `@Nullable` output that is null is left out of the `Map`. Null for another output, or for the record, is passed on, and the harness refuses it with the name of the output.
 
 A refused value names its port, as in `input returned[3].amount` or `output score`. The entry method of a task with one input and one result is written as before.
+
+A file or one value as the only result (#118) is returned as the same output of a record is: the `byte[]` itself, or the value in the form of the table above. A refused value is named `result`. This closes the deferred artifact and scalar outputs; a collection is still open.

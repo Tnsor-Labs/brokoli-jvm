@@ -19,6 +19,7 @@ final class Fixtures {
             import dev.brokoli.task.Default;
             import dev.brokoli.task.Effects;
             import dev.brokoli.task.Input;
+            import dev.brokoli.task.MediaType;
             import dev.brokoli.task.Row;
             import dev.brokoli.task.Rows;
             import dev.brokoli.task.Task;

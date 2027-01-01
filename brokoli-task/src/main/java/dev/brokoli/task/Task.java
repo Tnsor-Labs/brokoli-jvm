@@ -9,20 +9,27 @@ import java.lang.annotation.Target;
 /**
  * Marks a {@code public static} method as a Brokoli task.
  *
- * <p>The first parameter is the task's input and the return value is its output. Each is either
- * {@link Rows}, which leaves the row schema undeclared, or a {@code List} of a Java record, whose
- * components declare the row schema. Every other parameter is a task parameter, required unless it
+ * <p>The first parameter is the task's input, {@link Rows} or a {@code List} of a Java record, and
+ * the return value is its output. Every other parameter is a task parameter, required unless it
  * carries {@link Default}, or one more input if it carries {@link Input}. Run settings such as
  * retries and timeouts belong to the task's node in the pipeline, not to the task.
  *
- * <p>A task with several outputs returns a record, whose components are the outputs. Each has the
- * name of its component, and its type says what it is:
+ * <p>The type of the output says what it is:
  *
  * <ul>
- * <li>{@link Rows} or a {@code List} of a record is rows;
- * <li>{@code byte[]} is a file;
- * <li>any other type that a task parameter can have is one value.
+ * <li>{@link Rows}, which leaves the row schema undeclared, or a {@code List} of a Java record, whose
+ * components declare the row schema, is rows;
+ * <li>{@code byte[]} is a file, and {@link MediaType} says of which kind;
+ * <li>any other type that a task parameter can have, except a record, is one value. A {@code String}
+ * is a value too, and not a file.
  * </ul>
+ *
+ * <p>Another task takes a file or a value as its {@link Input}. The server refuses one in a node that
+ * reads rows, such as a sink or a transform.
+ *
+ * <p>A task with several outputs returns a record, whose components are the outputs. Each has the
+ * name of its component, and its type says what it is, as above. A record as the type of a component
+ * is one value.
  *
  * <p>An output is left out by returning null for it, which only a component with an annotation named
  * {@code Nullable} may be: the node after it then gets no rows, or null for a value or a file.

@@ -2,6 +2,7 @@ package dev.brokoli.task.processor;
 
 import dev.brokoli.task.internal.TaskValueException;
 import dev.brokoli.task.processor.TestCompiler.Compilation;
+import dev.brokoli.task.processor.TestCompiler.Source;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.core.type.TypeReference;
@@ -30,8 +31,10 @@ class TaskPortsTest {
 
     private static final TypeReference<Map<String, Object>> KWARGS = new TypeReference<>() {
     };
-    private static final Path EXPECTED = Path.of(
-            System.getProperty("brokoli.python-reference", "../python-reference"), "expected", "task_ports.ir.json");
+    private static final Path REFERENCE =
+            Path.of(System.getProperty("brokoli.python-reference", "../python-reference"));
+    private static final Path TASK_PORTS = REFERENCE.resolve("expected/task_ports.ir.json");
+    private static final Path TASK_RESULTS = REFERENCE.resolve("local/expected/task_results.ir.json");
 
     private static final String SPLIT = """
             public record Order(long id, @Nullable Double amount) {
@@ -71,7 +74,7 @@ class TaskPortsTest {
         Compilation compilation = compileTasks(output, SPLIT);
 
         assertThat(compilation.errors()).isEmpty();
-        assertThat(nodeInterface(compilation, "split")).isEqualTo(pythonInterface("split_1"));
+        assertThat(nodeInterface(compilation, "split")).isEqualTo(pythonInterface(TASK_PORTS, "split_1"));
         assertThat(compilation.task(TASKS, "split").get("parameters")).isEmpty();
     }
 
@@ -80,7 +83,7 @@ class TaskPortsTest {
         Compilation compilation = compileTasks(output, REPORT);
 
         assertThat(compilation.errors()).isEmpty();
-        assertThat(nodeInterface(compilation, "report")).isEqualTo(pythonInterface("report_1"));
+        assertThat(nodeInterface(compilation, "report")).isEqualTo(pythonInterface(TASK_PORTS, "report_1"));
         assertThat(compilation.task(TASKS, "report").get("parameters").toString()).isEqualTo("""
                 {"limit": {"type": {"kind": "int64"}, "required": false, "default": 5}}""".replace(" ", ""));
     }
@@ -416,8 +419,8 @@ class TaskPortsTest {
         assertThat(compilation.errors().get(0)).isEqualTo("@Task method Tasks.nothing returns record Nothing, which has"
                 + " no components; give it one for each output");
         assertThat(compilation.errors().get(1)).isEqualTo("@Task method Tasks.onlyResult returns record OnlyResult,"
-                + " whose only output is named result, as the output of a task that returns no record; give it another"
-                + " name");
+                + " whose only output is named result, as the output of a task that returns no record; return"
+                + " that alone, or give it another name");
         assertThat(compilation.errors().get(2)).startsWith("@Task method Tasks.generic result is record"
                 + " fixtures.Tasks.Generic, which has type parameters");
         assertThat(compilation.errors().get(3)).startsWith("@Task method Tasks.hidden result is fixtures.Tasks.Hidden,"
@@ -430,6 +433,329 @@ class TaskPortsTest {
                 + " the record of its outputs, with null for a @Nullable component to leave that output out");
         assertThat(compilation.errorLines().get(4)).isEqualTo("Tasks.java: Artifact file) {");
         assertThat(compilation.errorLines().get(5)).isEqualTo("Tasks.java: LocalTime at) {");
+    }
+
+    @Test
+    void aFileOrOneValueAsTheOnlyResultIsDeclaredAsThePythonSdkWritesIt() {
+        Compilation compilation = compileTasks(output, """
+                @Task
+                public static byte[] export(Rows input) {
+                    return new byte[] {1, 2, 3};
+                }
+
+                @Task
+                public static long total(Rows input) {
+                    return input.size();
+                }
+
+                @Task
+                public static String label(Rows input) {
+                    return "three";
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        for (String method : List.of("export", "total", "label")) {
+            assertThat(nodeInterface(compilation, method)).isEqualTo(pythonInterface(TASK_RESULTS, method + "_1"));
+        }
+        assertThat(call(compilation, "export", "{}")).isEqualTo(new byte[] {1, 2, 3});
+        assertThat(call(compilation, "total", "{\"input\": [{\"id\": 1}]}")).isEqualTo(1L);
+        assertThat(call(compilation, "label", "{}")).isEqualTo("three");
+    }
+
+    @Test
+    void oneValueOfAnyTypeIsWrittenAsTheSameOutputOfARecord() {
+        Compilation compilation = compileTasks(output, """
+                public enum Tier { gold, silver }
+
+                @Task
+                public static Integer units(Rows input) {
+                    return input.isEmpty() ? null : 3;
+                }
+
+                @Task
+                public static BigDecimal price(Rows input) {
+                    return new BigDecimal("12.50");
+                }
+
+                @Task
+                public static Tier tier(Rows input) {
+                    return Tier.silver;
+                }
+
+                @Task
+                public static List<String> tags(Rows input) {
+                    return List.of("a", "b");
+                }
+
+                @Task
+                public static Map<String, Long> counts(Rows input) {
+                    return Map.of("x", 1L);
+                }
+
+                @Task
+                public static double ratio(Rows input) {
+                    return input.size() / 0.0;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(result(compilation, "units")).isEqualTo(json("""
+                {"value": {"kind": "scalar", "type": {"kind": "int64", "minimum": "-2147483648",
+                "maximum": "2147483647"}}}"""));
+        assertThat(result(compilation, "tags")).isEqualTo(json("""
+                {"value": {"kind": "scalar", "type": {"kind": "array", "items": {"kind": "string"}}}}"""));
+        assertThat(result(compilation, "tier").at("/value/type/values")).isEqualTo(json("[\"gold\", \"silver\"]"));
+        assertThat(call(compilation, "units", "{}")).isNull();
+        assertThat(json(call(compilation, "price", "{}"))).isEqualTo(json("""
+                {"$bptd": "decimal", "value": "12.50"}"""));
+        assertThat(call(compilation, "tier", "{}")).isEqualTo("silver");
+        assertThat(call(compilation, "tags", "{}")).isEqualTo(List.of("a", "b"));
+        assertThat(call(compilation, "counts", "{}")).isEqualTo(Map.of("x", 1L));
+        assertThatThrownBy(() -> call(compilation, "ratio", "{}")).isInstanceOf(TaskValueException.class)
+                .hasMessage("result is NaN, expected a finite number");
+    }
+
+    @Test
+    void declaresTheMediaTypeOfAFile() {
+        Compilation compilation = compileTasks(output, """
+                static final String CSV = "text/csv; charset=utf-8";
+
+                public record Parts(@MediaType(CSV) byte[] archive, @MediaType("image/svg+xml") byte @Nullable [] logo,
+                        byte[] other) {
+                }
+
+                @Task
+                @MediaType("application/vnd.ms-excel; name=\\"a b\\";v=1")
+                public static byte[] sheet(Rows input) {
+                    return new byte[0];
+                }
+
+                @Task
+                public static Parts split(Rows input) {
+                    return null;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(result(compilation, "sheet")).isEqualTo(json("""
+                {"value": {"kind": "artifact", "media_types": ["application/vnd.ms-excel; name=\\"a b\\";v=1"]}}"""));
+        assertThat(nodeInterface(compilation, "split").get("outputs")).isEqualTo(json("""
+                {"archive": {"value": {"kind": "artifact", "media_types": ["text/csv; charset=utf-8"]}},
+                "logo": {"value": {"kind": "artifact", "media_types": ["image/svg+xml"]}, "cardinality": "optional"},
+                "other": {"value": {"kind": "artifact"}}}"""));
+        assertThat(CoreSchema.interfaceErrors(nodeInterface(compilation, "sheet"))).isEmpty();
+        assertThat(CoreSchema.interfaceErrors(nodeInterface(compilation, "split"))).isEmpty();
+    }
+
+    @Test
+    void readsTheMediaTypeOfAComponentWhoseAccessorIsWrittenOut() {
+        Compilation compilation = compileTasks(output, """
+                public record Parts(@MediaType("text/csv") byte[] archive, byte[] logo) {
+
+                    public byte[] archive() {
+                        return archive.clone();
+                    }
+
+                    @MediaType("image/png")
+                    public byte[] logo() {
+                        return logo.clone();
+                    }
+                }
+
+                @Task
+                public static Parts split(Rows input) {
+                    return null;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(nodeInterface(compilation, "split").get("outputs")).isEqualTo(json("""
+                {"archive": {"value": {"kind": "artifact", "media_types": ["text/csv"]}},
+                "logo": {"value": {"kind": "artifact", "media_types": ["image/png"]}}}"""));
+    }
+
+    @Test
+    void readsTheMediaTypeFromARecordOnTheClasspath() {
+        Path library = output.resolve("library");
+        assertThat(TestCompiler.compile(library, Source.of("files.Parts", """
+                package files;
+
+                import dev.brokoli.task.MediaType;
+
+                public record Parts(@MediaType("text/csv") byte[] archive, long count) {
+                }
+                """)).errors()).isEmpty();
+
+        Compilation compilation = TestCompiler.compile(output, List.of(library), List.of(), Source.of(TASKS, """
+                package fixtures;
+
+                import dev.brokoli.task.Rows;
+                import dev.brokoli.task.Task;
+
+                public final class Tasks {
+
+                    @Task
+                    public static files.Parts split(Rows input) {
+                        return null;
+                    }
+                }
+                """));
+
+        assertThat(compilation.errors()).isEmpty();
+        assertThat(nodeInterface(compilation, "split").at("/outputs/archive/value/media_types"))
+                .isEqualTo(json("[\"text/csv\"]"));
+    }
+
+    @Test
+    void refusesAMediaTypeThatIsNotOneOrIsNotOnAFile() {
+        Compilation compilation = compileTasks(output, """
+                public record Parts(
+                        @MediaType("csv") byte[] archive) {
+                }
+
+                public record Counts(
+                        @MediaType("text/csv") long count) {
+                }
+
+                public record Line(
+                        @MediaType("image/png") byte[] picture) {
+                }
+
+                @Task
+                @MediaType("")
+                public static byte[] blank(Rows input) {
+                    return null;
+                }
+
+                @Task
+                @MediaType(" text/csv")
+                public static byte[] spaced(Rows input) {
+                    return null;
+                }
+
+                @Task
+                @MediaType("text/*")
+                public static byte[] any(Rows input) {
+                    return null;
+                }
+
+                @Task
+                @MediaType("text/csv")
+                public static Rows rows(Rows input) {
+                    return input;
+                }
+
+                @Task
+                @MediaType("text/csv")
+                public static String text(Rows input) {
+                    return "";
+                }
+
+                @Task
+                @MediaType("text/csv")
+                public static Parts method(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static Parts component(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static Counts value(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static List<Line> column(Rows input) {
+                    return null;
+                }
+                """);
+
+        assertThat(compilation.errors()).containsExactly(
+                "@Task method Tasks.blank result has @MediaType(\"\"), which is not a media type; write a type and a"
+                        + " subtype, such as \"application/pdf\"",
+                "@Task method Tasks.spaced result has @MediaType(\" text/csv\"), which is not a media type; write a"
+                        + " type and a subtype, such as \"application/pdf\"",
+                "@Task method Tasks.any result has @MediaType(\"text/*\"), which is not a media type; write a type and"
+                        + " a subtype, such as \"application/pdf\"",
+                "@Task method Tasks.rows result has @MediaType, but it is a dev.brokoli.task.Rows; only a byte[],"
+                        + " which is a file, has a media type",
+                "@Task method Tasks.text result has @MediaType, but it is a java.lang.String; only a byte[], which is"
+                        + " a file, has a media type",
+                "@Task method Tasks.method has @MediaType, but it returns a record; put it on the byte[] component"
+                        + " that is the file",
+                "@Task method Tasks.component output archive has @MediaType(\"csv\"), which is not a media type; write"
+                        + " a type and a subtype, such as \"application/pdf\"",
+                "@Task method Tasks.value output count has @MediaType, but it is a long; only a byte[], which is a"
+                        + " file, has a media type",
+                "@Task method Tasks.column result.picture has @MediaType, which is only for a file that a task"
+                        + " returns; here the component is a part of a row or of a value");
+        assertThat(compilation.errorLines().get(6)).isEqualTo(
+                "Tasks.java: @MediaType(\"csv\") byte[] archive) {");
+    }
+
+    @Test
+    void refusesAResultThatCannotBeOne() {
+        Compilation compilation = compileTasks(output, """
+                public record Files(
+                        Map<String, byte[]> pages) {
+                }
+
+                @Task
+                public static @Nullable Long nullable(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static byte @Nullable [] nullableFile(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static @Nullable byte[] nullableByte(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static Artifact artifact(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static Map<String, byte[]> pages(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static Files files(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static List<Row> listed(Rows input) {
+                    return null;
+                }
+                """);
+
+        assertThat(compilation.errors()).hasSize(7);
+        assertThat(compilation.errors().get(0)).isEqualTo("@Task method Tasks.nullable has a @Nullable result; return"
+                + " a record with a @Nullable component for an output that may be left out");
+        assertThat(compilation.errors().get(1)).isEqualTo(
+                compilation.errors().get(0).replace("nullable", "nullableFile"));
+        assertThat(compilation.errors().get(2)).isEqualTo("@Task method Tasks.nullableByte result has @Nullable on the"
+                + " byte of a byte[], which cannot be null; write byte @Nullable [] to make the array nullable");
+        assertThat(compilation.errors().get(3)).isEqualTo("@Task method Tasks.artifact result is an Artifact, which"
+                + " only an @Input parameter can be; return the content of a file as a byte[]");
+        assertThat(compilation.errors().get(4)).isEqualTo("@Task method Tasks.pages result is a Map of byte[]; return"
+                + " one file as a byte[], or a record with a byte[] component for each file");
+        assertThat(compilation.errors().get(5)).isEqualTo("@Task method Tasks.files output pages is a Map of byte[];"
+                + " return one file as a byte[], or a record with a byte[] component for each file");
+        assertThat(compilation.errors().get(6)).startsWith("@Task method Tasks.listed result[] is a"
+                + " dev.brokoli.task.Row, which has no Brokoli type; use ")
+                .endsWith("; for rows, return Rows or a List of a record");
     }
 
     @Test
@@ -449,9 +775,9 @@ class TaskPortsTest {
         assertThat(compilation.task(TASKS, "convert").at("/parameters/rates/type/kind").asString()).isEqualTo("array");
     }
 
-    private static JsonNode pythonInterface(String nodeId) {
+    private static JsonNode pythonInterface(Path expected, String nodeId) {
         try {
-            for (JsonNode node : JSON.readTree(Files.readString(EXPECTED)).get("nodes")) {
+            for (JsonNode node : JSON.readTree(Files.readString(expected)).get("nodes")) {
                 if (node.get("id").asString().equals(nodeId)) {
                     return node.get("interface");
                 }
@@ -460,6 +786,10 @@ class TaskPortsTest {
             throw new UncheckedIOException(unreadable);
         }
         throw new AssertionError("no node " + nodeId);
+    }
+
+    private static JsonNode result(Compilation compilation, String method) {
+        return nodeInterface(compilation, method).at("/outputs/result");
     }
 
     private static JsonNode nodeInterface(Compilation compilation, String method) {

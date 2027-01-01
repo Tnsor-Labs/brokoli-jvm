@@ -114,3 +114,5 @@ This needs core v0.34.0 or newer. An older one sends the column as text that has
 ## Update (2027-01-01)
 
 The task API has two more types, for a task with several inputs (#201): `@Input`, which marks a parameter that comes from another node, and the record `Artifact`, which says where a file from another node is. [JVM-ADR-002](./002-task-processor.md) says what they mean. `@Input` has `CLASS` retention, as `@Task` and `@Default` have.
+
+`@MediaType` says what kind of file a task returns (#118), also with `CLASS` retention. JVM-ADR-002 says where it goes and why it is not called `@Produces`.
