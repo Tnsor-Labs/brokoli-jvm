@@ -286,6 +286,52 @@ class TypeMapperTest {
     }
 
     @Test
+    void refusesANullableOnTheByteOfAByteArrayAndTakesItOnTheArray() {
+        Compilation compilation = compileTasks(output, """
+                public record Photo(
+                        @Nullable byte[] body) {
+                }
+
+                @Task
+                public static Rows column(List<Photo> input) {
+                    return Rows.empty();
+                }
+
+                @Task
+                public static Rows parameter(Rows input, @Nullable byte[] key) {
+                    return input;
+                }
+                """);
+        Compilation accepted = compileTasks(output.resolve("accepted"), """
+                public static final class Both {
+
+                    @java.lang.annotation.Target({java.lang.annotation.ElementType.TYPE_USE,
+                            java.lang.annotation.ElementType.FIELD, java.lang.annotation.ElementType.PARAMETER})
+                    public @interface Nullable {
+                    }
+                }
+
+                public record Photo(byte @Nullable [] typeUse, @fixtures.other.Nullable byte[] declared,
+                        @Both.Nullable byte[] both) {
+                }
+
+                @Task
+                public static Rows column(List<Photo> input) {
+                    return Rows.empty();
+                }
+                """);
+
+        String refused = " has @Nullable on the byte of a byte[], which cannot be null; write byte @Nullable [] to"
+                + " make the array nullable";
+        assertThat(compilation.errors()).containsExactly("@Task method Tasks.column input.body" + refused,
+                "@Task method Tasks.parameter parameter key" + refused);
+        assertThat(compilation.errorLines().get(0)).isEqualTo("Tasks.java: @Nullable byte[] body) {");
+        assertThat(accepted.errors()).isEmpty();
+        accepted.task(TASKS, "column").at("/interface/inputs/input/value/row/fields").values().forEach(field ->
+                assertThat(field.at("/type/nullable").asBoolean()).as(field.get("name").asString()).isTrue());
+    }
+
+    @Test
     void refusesMapsWithoutTextKeysRawTypesAndWildcards() {
         Compilation compilation = compileTasks(output, """
                 @Task

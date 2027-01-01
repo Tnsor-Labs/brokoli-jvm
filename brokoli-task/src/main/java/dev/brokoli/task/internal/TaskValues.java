@@ -1,5 +1,6 @@
 package dev.brokoli.task.internal;
 
+import dev.brokoli.task.Artifact;
 import dev.brokoli.task.Rows;
 
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +35,7 @@ public final class TaskValues {
     private static final String INPUT = "input";
     private static final String PARAMETER = "parameter ";
     private static final String RESULT = "result";
+    private static final String OUTPUT = "output ";
     private static final String TAG = "$bptd";
     private static final String VALUE = "value";
     private static final String SECONDS = "seconds";
@@ -43,6 +46,10 @@ public final class TaskValues {
     private static final String DURATION = "duration";
     private static final String BYTES = "bytes";
     private static final int TAG_AND_VALUE = 2;
+    private static final String URI = "uri";
+    private static final String MEDIA_TYPE = "media_type";
+    private static final String SIZE_BYTES = "size_bytes";
+    private static final String CHECKSUM = "checksum";
 
     private static final String MISSING = "missing";
     private static final String NULL = "null";
@@ -69,6 +76,7 @@ public final class TaskValues {
     private static final String OBJECT = "an object";
     private static final String LIST = "a list";
     private static final String ROW = "a row object";
+    private static final String A_FILE = "a file";
 
     private static final Pattern CANONICAL_INT64 = Pattern.compile("0|-?[1-9][0-9]*");
     private static final Pattern CANONICAL_DECIMAL = Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?");
@@ -100,6 +108,108 @@ public final class TaskValues {
         } catch (TaskValueException refused) {
             throw refused.under(INPUT);
         }
+    }
+
+    /**
+     * Reads the rows of one of the task's named inputs. When the harness passes none, they are read as
+     * an empty list.
+     *
+     * @param kwargs the map the harness passes to the entry method
+     * @param port the name of the input
+     * @param reader reads the rows
+     * @param <T> the type the rows are read as
+     * @return the rows
+     * @throws TaskValueException if the rows do not have the form the reader needs
+     */
+    public static <T> T rowsInput(Map<String, Object> kwargs, String port, ValueReader<T> reader) {
+        Object rows = kwargs.get(port);
+        return readInput(port, rows == null ? List.of() : rows, reader);
+    }
+
+    /**
+     * Reads the rows of a named input that may have no edge.
+     *
+     * @param kwargs the map the harness passes to the entry method
+     * @param port the name of the input
+     * @param reader reads the rows
+     * @param <T> the type the rows are read as
+     * @return the rows, or null when the input has no edge
+     * @throws TaskValueException if the rows do not have the form the reader needs
+     */
+    public static <T> T optionalRowsInput(Map<String, Object> kwargs, String port, ValueReader<T> reader) {
+        Object rows = kwargs.get(port);
+        return rows == null ? null : readInput(port, rows, reader);
+    }
+
+    /**
+     * Reads an input that is one value, which the harness passes as the first column of a row.
+     * Without a row, the reader gets null.
+     *
+     * @param kwargs the map the harness passes to the entry method
+     * @param port the name of the input
+     * @param reader reads the value
+     * @param <T> the input's type
+     * @return the value
+     * @throws TaskValueException if the value does not have the form the reader needs
+     */
+    public static <T> T valueInput(Map<String, Object> kwargs, String port, ValueReader<T> reader) {
+        return readInput(port, kwargs.get(port), rows -> {
+            Object row = firstRow(rows);
+            return reader.read(row == null ? null : first(readRecord(row).values()));
+        });
+    }
+
+    /**
+     * Reads an input that is a file, which the harness passes as a row that says where the file is.
+     * Without a row, the reader gets null.
+     *
+     * @param kwargs the map the harness passes to the entry method
+     * @param port the name of the input
+     * @param reader reads the row
+     * @param <T> the input's type
+     * @return the file
+     * @throws TaskValueException if the row does not have the form the reader needs
+     */
+    public static <T> T fileInput(Map<String, Object> kwargs, String port, ValueReader<T> reader) {
+        return readInput(port, kwargs.get(port), rows -> reader.read(firstRow(rows)));
+    }
+
+    private static <T> T readInput(String port, Object value, ValueReader<T> reader) {
+        try {
+            return reader.read(value);
+        } catch (TaskValueException refused) {
+            throw refused.under(port.equals(INPUT) ? INPUT : INPUT + " " + port);
+        }
+    }
+
+    private static Object firstRow(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof List<?> rows) {
+            return first(rows);
+        }
+        throw refused(value, LIST);
+    }
+
+    private static Object first(Collection<?> values) {
+        return values.isEmpty() ? null : values.iterator().next();
+    }
+
+    /**
+     * Reads where a file is, from the row the server makes for it.
+     *
+     * @param value the decoded row
+     * @return the file
+     * @throws TaskValueException if the value is not a row with the columns of a file
+     */
+    public static Artifact readArtifact(Object value) {
+        if (value == null) {
+            throw refused(null, A_FILE);
+        }
+        Map<?, ?> row = readRecord(value);
+        return new Artifact(field(row, URI, TaskValues::readString), field(row, MEDIA_TYPE, TaskValues::readString),
+                field(row, SIZE_BYTES, TaskValues::readLong), field(row, CHECKSUM, TaskValues::readString));
     }
 
     /**
@@ -527,6 +637,42 @@ public final class TaskValues {
             return writer.write(value);
         } catch (TaskValueException refused) {
             throw refused.under(RESULT);
+        }
+    }
+
+    /**
+     * Writes one of the task's named outputs into the map of outputs.
+     *
+     * @param outputs the outputs the task returns, by name
+     * @param port the name of the output
+     * @param value the output
+     * @param writer writes it
+     * @param <T> the output's type
+     * @throws TaskValueException if part of the value has no form core accepts
+     */
+    public static <T> void output(Map<String, Object> outputs, String port, T value,
+            ValueWriter<? super T> writer) {
+        try {
+            outputs.put(port, writer.write(value));
+        } catch (TaskValueException refused) {
+            throw refused.under(OUTPUT + port);
+        }
+    }
+
+    /**
+     * Writes a named output that the task may leave out, unless it is null.
+     *
+     * @param outputs the outputs the task returns, by name
+     * @param port the name of the output
+     * @param value the output, or null when the task leaves it out
+     * @param writer writes it
+     * @param <T> the output's type
+     * @throws TaskValueException if part of the value has no form core accepts
+     */
+    public static <T> void optionalOutput(Map<String, Object> outputs, String port, T value,
+            ValueWriter<? super T> writer) {
+        if (value != null) {
+            output(outputs, port, value, writer);
         }
     }
 

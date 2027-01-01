@@ -11,6 +11,10 @@ final class Bptd {
     static final String VALUE = "value";
     static final String ROW = "row";
     static final String DATASET = "dataset";
+    static final String SCALAR = "scalar";
+    static final String ARTIFACT = "artifact";
+    static final String CARDINALITY = "cardinality";
+    static final String OPTIONAL = "optional";
 
     static final String KIND = "kind";
     static final String NULLABLE = "nullable";

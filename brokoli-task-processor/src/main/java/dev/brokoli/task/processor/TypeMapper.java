@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +24,7 @@ import java.util.function.Predicate;
 final class TypeMapper {
 
     static final String ROWS = "dev.brokoli.task.Rows";
+    static final String ARTIFACT = "dev.brokoli.task.Artifact";
 
     private static final String NULLABLE_ANNOTATION = "Nullable";
     private static final String LIST = "java.util.List";
@@ -56,14 +58,14 @@ final class TypeMapper {
         return map(type, nullable, context, at, new LinkedHashSet<>());
     }
 
-    Map<String, Object> datasetRow(TypeMirror type, String context, Element at) {
+    Map<String, Object> datasetRow(TypeMirror type, String expected, String context, Element at) {
         requireResolved(type);
         if (isRows(type)) {
             return null;
         }
         TypeElement record = listedRecord(type);
         if (record == null) {
-            throw new InvalidTaskException(context + " must be Rows or a List of a record, found " + type, at);
+            throw new InvalidTaskException(context + " " + expected + ", found " + type, at);
         }
         Map<String, Object> row = describeRecord(record, context, at, new LinkedHashSet<>());
         if (isNullable(((DeclaredType) type).getTypeArguments().get(0))) {
@@ -98,6 +100,7 @@ final class TypeMapper {
 
     private Map<String, Object> map(TypeMirror type, boolean nullable, String context, Element at,
             Set<String> enclosingRecords) {
+        requireNullableOutsideTheArray(type, nullable, context, at);
         Map<String, Object> mapped = describe(type, context, at, enclosingRecords);
         if (nullable) {
             if (type.getKind().isPrimitive()) {
@@ -107,6 +110,15 @@ final class TypeMapper {
             mapped.put(Bptd.NULLABLE, true);
         }
         return mapped;
+    }
+
+    static void requireNullableOutsideTheArray(TypeMirror type, boolean nullable, String context, Element at) {
+        if (!nullable && type instanceof ArrayType array && array.getComponentType().getKind().isPrimitive()
+                && isNullable(array.getComponentType())) {
+            String item = array.getComponentType().getKind().name().toLowerCase(Locale.ROOT);
+            throw new InvalidTaskException(context + " has @Nullable on the " + item + " of a " + item
+                    + "[], which cannot be null; write " + item + " @Nullable [] to make the array nullable", at);
+        }
     }
 
     private Map<String, Object> describe(TypeMirror type, String context, Element at, Set<String> enclosingRecords) {
@@ -218,12 +230,11 @@ final class TypeMapper {
 
     private Map<String, Object> describeRecord(TypeElement record, String context, Element at,
             Set<String> enclosingRecords) {
-        requireReachable(record, context, at);
-        if (!record.getTypeParameters().isEmpty()) {
-            throw new InvalidTaskException(context + " is record " + record.getQualifiedName()
-                    + ", which has type parameters; a Brokoli record has no type parameters, so declare one whose"
-                    + " components have concrete types", at);
+        if (record.getQualifiedName().contentEquals(ARTIFACT)) {
+            throw new InvalidTaskException(context + " is an Artifact, which only an @Input parameter can be; return"
+                    + " the content of a file as a byte[]", at);
         }
+        requireConcreteRecord(record, context, at);
         String recordName = record.getQualifiedName().toString();
         if (enclosingRecords.contains(recordName)) {
             throw new InvalidTaskException(context + " makes record " + record.getSimpleName()
@@ -245,6 +256,15 @@ final class TypeMapper {
         return described;
     }
 
+    static void requireConcreteRecord(TypeElement record, String context, Element at) {
+        requireReachable(record, context, at);
+        if (!record.getTypeParameters().isEmpty()) {
+            throw new InvalidTaskException(context + " is record " + record.getQualifiedName()
+                    + ", which has type parameters; a Brokoli record has no type parameters, so declare one whose"
+                    + " components have concrete types", at);
+        }
+    }
+
     private Map<String, Object> describeField(TypeElement record, RecordComponentElement component, String context,
             Element at, Set<String> enclosingRecords) {
         String name = component.getSimpleName().toString();
@@ -261,7 +281,7 @@ final class TypeMapper {
         return field;
     }
 
-    private InvalidTaskException onTheLineOf(RecordComponentElement component, TypeElement record,
+    InvalidTaskException onTheLineOf(RecordComponentElement component, TypeElement record,
             InvalidTaskException refused, Element at) {
         boolean alreadyOnADeeperField = refused.getElement() != at;
         if (alreadyOnADeeperField || !compiledFromSource.test(record)) {
@@ -270,7 +290,7 @@ final class TypeMapper {
         return new InvalidTaskException(refused.getMessage(), fieldOf(record, component.getSimpleName().toString()));
     }
 
-    private static TypeElement listedRecord(TypeMirror type) {
+    static TypeElement listedRecord(TypeMirror type) {
         if (type.getKind() != TypeKind.DECLARED || !qualifiedName((DeclaredType) type).equals(LIST)) {
             return null;
         }

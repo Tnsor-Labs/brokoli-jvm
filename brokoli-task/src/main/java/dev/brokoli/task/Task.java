@@ -12,8 +12,31 @@ import java.lang.annotation.Target;
  * <p>The first parameter is the task's input and the return value is its output. Each is either
  * {@link Rows}, which leaves the row schema undeclared, or a {@code List} of a Java record, whose
  * components declare the row schema. Every other parameter is a task parameter, required unless it
- * carries {@link Default}. Run settings such as retries and timeouts belong to the task's node in
- * the pipeline, not to the task.
+ * carries {@link Default}, or one more input if it carries {@link Input}. Run settings such as
+ * retries and timeouts belong to the task's node in the pipeline, not to the task.
+ *
+ * <p>A task with several outputs returns a record, whose components are the outputs. Each has the
+ * name of its component, and its type says what it is:
+ *
+ * <ul>
+ * <li>{@link Rows} or a {@code List} of a record is rows;
+ * <li>{@code byte[]} is a file;
+ * <li>any other type that a task parameter can have is one value.
+ * </ul>
+ *
+ * <p>An output is left out by returning null for it, which only a component with an annotation named
+ * {@code Nullable} may be: the node after it then gets no rows, or null for a value or a file.
+ * Several outputs need a server v0.37.0 or newer.
+ *
+ * <pre>{@code
+ * public record Parts(List<Order> orders, Rows refunds, byte[] archive, long count) {
+ * }
+ *
+ * @Task
+ * public static Parts split(Rows input) {
+ *     ...
+ * }
+ * }</pre>
  *
  * <p>The method may declare any exception. When it throws one, the task fails with the exception's
  * class, message and stack trace as the error, and the server retries it as the task's node says.

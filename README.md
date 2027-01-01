@@ -64,7 +64,7 @@ Take and return `Rows` to leave the row schema undeclared, or a `List` of a reco
 
 Give the processor the same version as `brokoli-maven-plugin` and `brokoli-pipeline`, which read the file it writes.
 
-The processor leaves `@Task` and `@Default` unclaimed, so other processors still see them, as Error Prone's [DoNotClaimAnnotations](https://errorprone.info/bugpattern/DoNotClaimAnnotations) rule asks. Under `-Xlint:all`, javac therefore warns `No processor claimed any of these annotations`, as it does for AutoValue. A build that also uses `-Werror` turns that one check off:
+The processor leaves `@Task`, `@Default` and `@Input` unclaimed, so other processors still see them, as Error Prone's [DoNotClaimAnnotations](https://errorprone.info/bugpattern/DoNotClaimAnnotations) rule asks. Under `-Xlint:all`, javac therefore warns `No processor claimed any of these annotations`, as it does for AutoValue. A build that also uses `-Werror` turns that one check off:
 
 ```xml
 <compilerArgs>
@@ -73,6 +73,43 @@ The processor leaves `@Task` and `@Default` unclaimed, so other processors still
     <arg>-Werror</arg>
 </compilerArgs>
 ```
+
+### Several inputs and outputs
+
+A task with several outputs returns a record, and each component is an output with its name. A parameter with `@Input` is one more input:
+
+```java
+public record Order(long id, double amount) {
+}
+
+public record Parts(List<Order> orders, Rows refunds, @Nullable Rows rejected, byte[] archive, long count) {
+}
+
+@Task
+public static Parts split(Rows payments) {
+    ...
+}
+
+@Task
+public static Rows report(Rows paid, @Input Rows returned, @Input long count, @Input Artifact file,
+        @Default("5") long limit) {
+    ...
+}
+```
+
+| | The output of a task | The `@Input` of the next one |
+|---|---|---|
+| Rows | `Rows` or a `List` of a record | `Rows` or a `List` of a record |
+| A file | `byte[]`, its content | `Artifact`, which says where the file is: `uri`, `mediaType`, `sizeBytes` and `checksum` |
+| One value | any other type a parameter can have | the same type |
+
+- The first parameter is always an input. It needs `@Input` only when it is a value or a file.
+- In a task with several inputs, each has the name of its parameter.
+- A `@Nullable` output may be left out by returning null for it: the next task then gets no rows, or null for a value or a file. A `@Nullable` input may have no edge and is then null.
+- With JSpecify, a file that may be left out is a `byte @Nullable []`.
+- A task that runs once per item, and a task in a group, has one input and one result.
+
+Several inputs or outputs need a server v0.37.0 or newer. The pipeline builder cannot connect them yet and refuses such a task (#201).
 
 ### A task that changes another system
 

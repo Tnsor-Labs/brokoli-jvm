@@ -21,9 +21,11 @@ import java.util.function.Supplier;
 final class TaskReader {
 
     private final TypeMapper types;
+    private final InterfaceReader interfaces;
 
     TaskReader(TypeMapper types) {
         this.types = types;
+        this.interfaces = new InterfaceReader(types);
     }
 
     TaskDeclaration read(ExecutableElement method) {
@@ -35,24 +37,10 @@ final class TaskReader {
             throw new InvalidTaskException(label
                     + " must take its input rows as its first parameter: Rows, or a List of a record", method);
         }
-        VariableElement input = parameters.get(0);
-        if (input.getAnnotation(Default.class) != null) {
-            throw new InvalidTaskException(label + " has @Default on its input rows, which always come from the "
-                    + "upstream node", input);
-        }
-        if (TypeMapper.isNullable(input, input.asType())) {
-            throw new InvalidTaskException(label + " has @Nullable input rows, which are never null: with no upstream"
-                    + " rows the task gets empty rows", input);
-        }
-        if (TypeMapper.isNullable(method, method.getReturnType())) {
-            throw new InvalidTaskException(label + " has a @Nullable result; return an empty list or Rows.empty()"
-                    + " instead of null", method);
-        }
-        Map<String, Object> inputRow = types.datasetRow(input.asType(), label + " input", input);
-        Map<String, Object> resultRow = types.datasetRow(method.getReturnType(), label + " result", method);
-        return new TaskDeclaration(method.getSimpleName().toString(), displayName(method, label),
-                effects(method), nodeInterface(inputRow, resultRow),
-                parameters(parameters.subList(1, parameters.size()), label));
+        TaskPorts ports = TaskPorts.of(method);
+        List<? extends VariableElement> ofTheRun = parameters.stream().filter(p -> !ports.isInput(p)).toList();
+        return new TaskDeclaration(method.getSimpleName().toString(), displayName(method, label), effects(method),
+                interfaces.read(method, ports, label), parameters(ofTheRun, label));
     }
 
     private static void checkCallable(ExecutableElement method, TypeElement owner, String label) {
@@ -109,24 +97,6 @@ final class TaskReader {
         return method.getAnnotation(Task.class).effects().name().toLowerCase(Locale.ROOT);
     }
 
-    private static Map<String, Object> nodeInterface(Map<String, Object> inputRow, Map<String, Object> resultRow) {
-        if (inputRow == null && resultRow == null) {
-            return null;
-        }
-        Map<String, Object> taskInterface = new LinkedHashMap<>();
-        taskInterface.put(Bptd.CONTRACT, Bptd.TASK_INTERFACE);
-        taskInterface.put(Bptd.INPUTS, Map.of(Bptd.INPUT_PORT, port(inputRow)));
-        taskInterface.put(Bptd.OUTPUTS, Map.of(Bptd.RESULT_PORT, port(resultRow)));
-        return taskInterface;
-    }
-
-    private static Map<String, Object> port(Map<String, Object> row) {
-        Map<String, Object> dataset = new LinkedHashMap<>();
-        dataset.put(Bptd.KIND, Bptd.DATASET);
-        dataset.put(Bptd.ROW, row == null ? Map.of(Bptd.KIND, Bptd.UNKNOWN) : row);
-        return Map.of(Bptd.VALUE, dataset);
-    }
-
     private Map<String, Object> parameters(List<? extends VariableElement> parameters, String label) {
         Map<String, Object> declarations = new LinkedHashMap<>();
         for (VariableElement parameter : parameters) {
@@ -139,6 +109,10 @@ final class TaskReader {
             if (!name.matches(Bptd.IDENTIFIER)) {
                 throw new InvalidTaskException(context + " has a name that is not a Brokoli identifier ("
                         + Bptd.IDENTIFIER + ")", parameter);
+            }
+            if (TypeMapper.isRows(parameter.asType()) || TaskPorts.isArtifact(parameter.asType())) {
+                throw new InvalidTaskException(context + " is a " + parameter.asType()
+                        + ", which comes from another node; mark it @Input", parameter);
             }
             boolean nullable = TypeMapper.isNullable(parameter, parameter.asType());
             Map<String, Object> type = types.map(parameter.asType(), nullable, context, parameter);

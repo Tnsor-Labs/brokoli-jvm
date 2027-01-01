@@ -11,6 +11,13 @@ Every entry names its owner.
 
 ### Fixed
 
+- **`@Nullable` on a `byte[]`** -- @DarzVadckawy. With an annotation of
+  the type, such as JSpecify's, `@Nullable byte[]` marks the `byte` and
+  not the array. It was ignored, so the column or the parameter was
+  written as never null. It is now a compile error that says to write
+  `byte @Nullable []`. An annotation of the field or the parameter is read
+  as before.
+
 - **The name of a task with Georgian letters** -- @DarzVadckawy. It got a
   capital at the start of each word, which Georgian does not have there
   and the Python SDK does not write.
@@ -315,6 +322,16 @@ Every entry names its owner.
   task's outputs and inputs on an edge.
 
 ### Added
+
+- **A task with several outputs and inputs** -- @DarzVadckawy. A `@Task`
+  method that returns a record has an output for each component: rows, a
+  file (`byte[]`) or one value. A parameter with `@Input` is one more
+  input: rows, one value, or a file, which comes as an `Artifact` that
+  says where it is. `Nullable` makes an output one that may be left out,
+  and an input one that may have no edge. A task with one input and one
+  output is written as before. The pipeline builder cannot connect named
+  inputs and outputs yet and refuses such a task. They need a server
+  v0.37.0 or newer.
 
 - **Retries of a `call`, and steps that stand alone** -- @DarzVadckawy.
   `Call` has `retries` and `retryDelay`: the server runs the called

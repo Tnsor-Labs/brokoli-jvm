@@ -1,5 +1,8 @@
 package dev.brokoli.task.processor;
 
+import dev.brokoli.task.processor.TaskPorts.Kind;
+import dev.brokoli.task.processor.TaskPorts.Port;
+
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
@@ -12,6 +15,7 @@ import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,6 +37,7 @@ final class TaskClassWriter {
     private static final String INDENT = "    ";
     private static final String CONTINUATION = INDENT + INDENT + INDENT + INDENT;
     private static final String NULLABLE_KEY = "nullable ";
+    private static final String OUTPUTS_KEY = "outputs ";
     private static final char LAST_PRINTABLE_ASCII = '~';
     private static final char FIRST_PRINTABLE_ASCII = ' ';
 
@@ -48,6 +53,7 @@ final class TaskClassWriter {
             Map.entry("java.time.Instant", "readTimestamp"),
             Map.entry("java.time.Duration", "readDuration"),
             Map.entry("byte[]", "readBytes"),
+            Map.entry(TypeMapper.ARTIFACT, "readArtifact"),
             Map.entry(TypeMapper.ROWS, "readRows"));
 
     private static final Map<String, String> SCALAR_WRITERS = Map.ofEntries(
@@ -105,21 +111,69 @@ final class TaskClassWriter {
     }
 
     private String entry(ExecutableElement task) {
-        List<? extends VariableElement> parameters = task.getParameters();
+        TaskPorts ports = TaskPorts.of(task);
+        Map<Element, Port> inputs = new HashMap<>();
+        ports.inputs().forEach(input -> inputs.put(input.element(), input));
         List<String> arguments = new ArrayList<>();
-        arguments.add(VALUES + ".input(kwargs, " + reader(parameters.get(0).asType(), false) + ")");
-        for (VariableElement parameter : parameters.subList(1, parameters.size())) {
-            boolean nullable = TypeMapper.isNullable(parameter, parameter.asType());
-            arguments.add(VALUES + ".parameter(kwargs, " + literal(parameter.getSimpleName().toString()) + ", "
-                    + reader(parameter.asType(), nullable) + ")");
+        for (VariableElement parameter : task.getParameters()) {
+            Port input = inputs.get(parameter);
+            arguments.add(input == null ? parameter(parameter) : input(input));
         }
         String call = owner.getQualifiedName() + "." + task.getSimpleName() + "(\n" + CONTINUATION
                 + String.join(",\n" + CONTINUATION, arguments) + ")";
         return INDENT + "public static " + OBJECT + " " + task.getSimpleName() + "(" + VALUE_MAP + " kwargs)"
                 + (task.getThrownTypes().isEmpty() ? "" : THROWS_ANYTHING) + " {\n"
-                + INDENT + INDENT + "return " + VALUES + ".result(" + call + ",\n" + CONTINUATION
-                + writer(task.getReturnType()) + ");\n"
+                + INDENT + INDENT + "return " + returned(task, ports, call) + ";\n"
                 + INDENT + "}\n";
+    }
+
+    private String returned(ExecutableElement task, TaskPorts ports, String call) {
+        if (ports.outputRecord().isPresent()) {
+            return outputsWriter(task.getReturnType(), ports.outputs()) + "(" + call + ")";
+        }
+        return VALUES + ".result(" + call + ",\n" + CONTINUATION + writer(task.getReturnType()) + ")";
+    }
+
+    private String parameter(VariableElement parameter) {
+        boolean nullable = TypeMapper.isNullable(parameter, parameter.asType());
+        return VALUES + ".parameter(kwargs, " + literal(parameter.getSimpleName().toString()) + ", "
+                + reader(parameter.asType(), nullable) + ")";
+    }
+
+    private String input(Port input) {
+        boolean rows = input.kind() == Kind.ROWS;
+        if (rows && input.name().equals(Bptd.INPUT_PORT) && !input.nullable()) {
+            return VALUES + ".input(kwargs, " + reader(input.type(), false) + ")";
+        }
+        String method = switch (input.kind()) {
+            case ROWS -> input.nullable() ? "optionalRowsInput" : "rowsInput";
+            case VALUE -> "valueInput";
+            case FILE -> "fileInput";
+        };
+        return VALUES + "." + method + "(kwargs, " + literal(input.name()) + ", "
+                + reader(input.type(), input.nullable() && !rows) + ")";
+    }
+
+    private String outputsWriter(TypeMirror type, List<Port> outputs) {
+        String key = OUTPUTS_KEY + typeName(type);
+        String existing = writers.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        int slot = writeHelpers.size();
+        writeHelpers.add("");
+        String name = "write$" + slot;
+        writers.put(key, name);
+        StringBuilder body = mapOfFields("outputs");
+        for (Port output : outputs) {
+            String writer = output.kind() == Kind.FILE ? VALUES + "::plain" : writer(output.type());
+            body.append(VALUES).append(output.nullable() ? ".optionalOutput(outputs, " : ".output(outputs, ")
+                    .append(literal(output.name())).append(", value.").append(output.name()).append("(), ")
+                    .append(writer).append(");\n");
+        }
+        body.append("return outputs;\n");
+        writeHelpers.set(slot, helper(VALUE_MAP + " " + name + "(" + typeName(type) + " value)", body.toString()));
+        return name;
     }
 
     private String reader(TypeMirror type, boolean nullable) {
@@ -210,15 +264,18 @@ final class TaskClassWriter {
     }
 
     private String writeRecordBody(TypeElement record) {
-        StringBuilder body = new StringBuilder();
-        body.append("if (value == null) {\n").append(INDENT).append("return null;\n}\n");
-        body.append(VALUE_MAP).append(" fields = new java.util.LinkedHashMap<>();\n");
+        StringBuilder body = mapOfFields("fields");
         for (RecordComponentElement component : record.getRecordComponents()) {
             String name = component.getSimpleName().toString();
             body.append(VALUES).append(".put(fields, ").append(literal(name)).append(", value.").append(name)
                     .append("(), ").append(writer(component.asType())).append(");\n");
         }
         return body.append("return fields;\n").toString();
+    }
+
+    private static StringBuilder mapOfFields(String name) {
+        return new StringBuilder("if (value == null) {\n").append(INDENT).append("return null;\n}\n")
+                .append(VALUE_MAP).append(" ").append(name).append(" = new java.util.LinkedHashMap<>();\n");
     }
 
     private String render(List<String> entries) {

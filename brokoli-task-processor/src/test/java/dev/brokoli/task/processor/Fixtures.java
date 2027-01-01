@@ -15,8 +15,11 @@ final class Fixtures {
     private static final String HEADER = """
             package fixtures;
 
+            import dev.brokoli.task.Artifact;
             import dev.brokoli.task.Default;
             import dev.brokoli.task.Effects;
+            import dev.brokoli.task.Input;
+            import dev.brokoli.task.Row;
             import dev.brokoli.task.Rows;
             import dev.brokoli.task.Task;
             import java.math.BigDecimal;

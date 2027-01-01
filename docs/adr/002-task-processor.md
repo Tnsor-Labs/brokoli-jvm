@@ -136,3 +136,32 @@ A `float64` in the task file is written as the shortest decimal that reads back 
 ## Update (2026-12-29)
 
 The task file has the `effects` of each task, `pure`, `idempotent_with_key` or `non_idempotent`, also when `@Task` does not say (#177). `brokoli-bundle` refuses a task file without them, because an older processor would otherwise drop what a task declares and its bundle would say `pure`.
+
+## Update (2027-01-01)
+
+A `@Task` method can have several outputs and several inputs (#201). Core runs them since v0.37.0 (ADR-032, update of 2026-12-30), and both SDKs declare them. The interface is the one the Python SDK writes, which a test compares with the differential fixture `task_ports`.
+
+**Outputs.** A method that returns a record has an output for each component, with its name. The type of the component says what the output is:
+
+| Component | Port |
+|---|---|
+| `Rows`, a `List` of a record | `dataset` |
+| `byte[]` | `artifact` |
+| any other type of the table above | `scalar` |
+| `@Nullable` | `"cardinality": "optional"`, and the type is not `nullable` |
+
+Returning a record was a compile error before, so no task changes. A record whose only component is `result` is refused, because core gives a task with only that output no named outputs and takes the value itself.
+
+**Inputs.** The first parameter is always an input. Each parameter with `@Input` is one more: `Rows` or a `List` of a record is a `dataset`, `Artifact` an `artifact`, and any other type a `scalar`. `@Nullable` makes the port optional. With one input, the port is `input`. With several, each has the name of its parameter, the first one too, as in Python. A `List` of a record without `@Input` is still a parameter of the run, and `Rows` or an `Artifact` without it is an error that says to add it.
+
+An `@Input byte[]` is refused, because core does not give the task the content of a file but the row that says where it is. That row is an `Artifact`, as it is a dict in Python and an object in TypeScript.
+
+Considered and not chosen:
+
+- **`@Task(outputs = {"orders", "refunds"})` and a returned `Map`,** as Python and TypeScript look. A wrong name or type would only fail in the run, and the processor could not write the types of the outputs. Flyte's Java SDK also declares the outputs as a class with a typed field for each.
+- **No `@Input`.** Python knows an input from what is connected when the pipeline is built. The processor runs before that, and a second `List` of a record already means a parameter of the run.
+- **One record with all the inputs,** as in Flyte's Java SDK. It needs one more record for each task, and a task with one input would look different from a task with two.
+
+**`@Nullable byte[]`** was read as not nullable when the annotation is one of the type, such as JSpecify's, because Java then puts it on the `byte`. For an output that hides that the file may be left out, so it is now refused wherever a `byte[]` can be, with an error that says to write `byte @Nullable []`. Error Prone's `NullablePrimitiveArray` reports the same.
+
+The media type of a file, a file as the only result and a `Map` of files are left for #118.

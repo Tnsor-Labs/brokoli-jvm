@@ -249,9 +249,12 @@ class TaskProcessorTest {
                 """);
 
         assertThat(compilation.errors()).containsExactly(
-                "@Task method Tasks.texts input must be Rows or a List of a record, found java.util.List<java.lang.String>",
-                "@Task method Tasks.nothingBack result must be Rows or a List of a record, found void",
-                "@Task method Tasks.maps result must be Rows or a List of a record, "
+                "@Task method Tasks.texts input must be Rows or a List of a record, or have @Input if it is one "
+                        + "value or an Artifact, found java.util.List<java.lang.String>",
+                "@Task method Tasks.nothingBack result must be Rows, a List of a record, or a record with a component "
+                        + "for each output, found void",
+                "@Task method Tasks.maps result must be Rows, a List of a record, or a record with a component "
+                        + "for each output, "
                         + "found java.util.List<java.util.Map<java.lang.String,java.lang.Object>>");
     }
 

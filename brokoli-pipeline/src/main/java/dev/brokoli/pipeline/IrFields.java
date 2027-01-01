@@ -210,6 +210,8 @@ final class IrFields {
     static final String ALLOW_EMPTY = "allow_empty";
     static final String RUN_ON_INPUT_CHANGE = "run_on_input_change";
     static final String INPUTS = "inputs";
+    static final String OUTPUTS = "outputs";
+    static final String RESULT = "result";
     static final String VALUE = "value";
 
     private IrFields() {
