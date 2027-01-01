@@ -75,6 +75,7 @@ public final class Pipeline {
     private final String schedule;
     private final String scheduleTimezone;
     private final boolean catchUp;
+    private final Overlap overlap;
     private final String slaDeadline;
     private final String slaTimezone;
     private final List<String> tags;
@@ -104,6 +105,7 @@ public final class Pipeline {
         this.schedule = builder.schedule;
         this.scheduleTimezone = builder.scheduleTimezone;
         this.catchUp = builder.catchUp;
+        this.overlap = builder.overlap;
         this.slaDeadline = builder.slaDeadline;
         this.slaTimezone = builder.slaTimezone;
         this.tags = builder.tags;
@@ -1597,6 +1599,9 @@ public final class Pipeline {
         if (catchUp) {
             ir.put(IrFields.CATCHUP, true);
         }
+        if (overlap != Overlap.ALLOW) {
+            ir.put(IrFields.OVERLAP, overlap.irValue());
+        }
         if (!slaDeadline.isEmpty()) {
             ir.put(IrFields.SLA_DEADLINE, slaDeadline);
             ir.put(IrFields.SLA_TIMEZONE, slaTimezone);
@@ -1745,6 +1750,7 @@ public final class Pipeline {
         private String schedule = "";
         private String scheduleTimezone = "";
         private boolean catchUp;
+        private Overlap overlap = Overlap.ALLOW;
         private String slaDeadline = "";
         private String slaTimezone = "";
         private List<String> tags = List.of();
@@ -1835,6 +1841,23 @@ public final class Pipeline {
          */
         public Builder catchUp(boolean catchUp) {
             this.catchUp = catchUp;
+            return this;
+        }
+
+        /**
+         * Sets what a new run does while another run of this pipeline has not ended, {@link Overlap#ALLOW} unless set.
+         * It applies to every way a run starts, such as the schedule, a webhook or another pipeline that ends. A run
+         * that hangs holds up the runs that wait for it, so give the nodes of such a pipeline a timeout.
+         *
+         * <p>{@link Overlap#WAIT} and {@link Overlap#SKIP} need a server v0.37.0 or newer: an older one refuses the
+         * pipeline.
+         *
+         * @param overlap what a new run does
+         * @return this builder
+         * @throws NullPointerException if the value is {@code null}
+         */
+        public Builder overlap(Overlap overlap) {
+            this.overlap = Objects.requireNonNull(overlap, "overlap");
             return this;
         }
 

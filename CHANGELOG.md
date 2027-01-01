@@ -293,9 +293,8 @@ Every entry names its owner.
   brokoli-typescript 0.5.0** -- @DarzVadckawy. Both let a group start with
   a condition, and `python-reference/local/` now has such a group, whose
   branches meet in a `union`. The builder renders it byte for byte as the
-  Python SDK does. The SDKs now also have an `overlap` for a pipeline,
-  retries for a `call` and tasks with several outputs and inputs, which
-  the builder does not write yet.
+  Python SDK does. The SDKs now also have retries for a `call` and tasks
+  with several outputs and inputs, which the builder does not write yet.
 
 - **CI runs the end-to-end test and the benchmarks on core v0.38.0** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
@@ -316,6 +315,14 @@ Every entry names its owner.
   task's outputs and inputs on an edge.
 
 ### Added
+
+- **Whether the runs of a pipeline may overlap** -- @DarzVadckawy.
+  `Pipeline.builder(name).overlap(...)` says what a new run does while
+  another run of the pipeline has not ended. With `Overlap.WAIT` it starts
+  when the runs before it have ended, and with `Overlap.SKIP` it does not
+  run. `Overlap.ALLOW`, the default, is not written, so a pipeline that
+  does not use it keeps its digest. The other two need a server v0.37.0 or
+  newer: an older one refuses the pipeline.
 
 - **A bundle says which Java its classes need** -- @DarzVadckawy. A task
   compiled for Java 21 failed on a server with Java 17 when its class was

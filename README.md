@@ -147,12 +147,13 @@ p.task(Scores.class, "dailyRollup", TaskNode.options()
 
 `maxMemoryMb` is the most the task's JVM may use for its heap. Without it the server's own limit applies, and if the server has none, the JVM chooses one from the memory of the machine. `maxCpuTime` is applied only by a server on Linux.
 
-The builder takes the pipeline's schedule, SLA, dependencies, webhook and hooks, and the options of a node set its node key, retries, retry delay, timeout and pool, where the node takes them. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
+The builder takes the pipeline's schedule, overlap, SLA, dependencies, webhook and hooks, and the options of a node set its node key, retries, retry delay, timeout and pool, where the node takes them. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
 
 ```java
 Pipeline p = Pipeline.builder("Hourly Slices")
         .schedule("0 * * * *")
         .scheduleTimezone(ZoneId.of("Africa/Maputo"))
+        .overlap(Overlap.WAIT)
         .sla(LocalTime.of(7, 30), ZoneId.of("Africa/Maputo"))
         .onFailure("https://hooks.example/oncall")
         .onNodeFailure("https://hooks.example/node")
@@ -164,6 +165,8 @@ DatasetRef rows = p.sourceFile("Read", SourceFile.options()
         .timeout(Duration.ofMinutes(1)));
 p.bash("Refresh", rows, Bash.options().command("./refresh.sh").nodeKey("refresh"));
 ```
+
+`overlap` says what a new run does while another run of the pipeline has not ended. With `Overlap.ALLOW`, the default, it starts as well. With `Overlap.WAIT` it starts when the runs before it have ended, and with `Overlap.SKIP` it does not run. Some runs are never skipped and wait instead, such as a retry or a slice of a backfill. `WAIT` and `SKIP` need a server v0.37.0 or newer: an older one refuses the pipeline.
 
 A database source, a join, a quality check and a database sink:
 
