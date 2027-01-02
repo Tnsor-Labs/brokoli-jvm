@@ -44,7 +44,7 @@ public final class Scores {
 }
 ```
 
-Take and return `Rows` to leave the row schema undeclared, or a `List` of a record to declare it. A task can also return [a file or one value](#a-file-or-one-value). A binary column is a `byte[]` component in a record, and `getBytes` reads it from a `Row`; both need a server v0.34.0 or newer. Every other parameter becomes a pipeline parameter, required unless it has `@Default`, and an annotation named `Nullable` (JSpecify's, for example) makes a value nullable. The method may declare any exception, such as `throws IOException`: when it throws one, the task fails with it as the error. Since JDK 23, javac runs no annotation processor it finds on the classpath, so name the processor in the build:
+Take and return `Rows` to leave the row schema undeclared, or a `List` of a record to declare it. A task can also return [a file or one value](#a-file-or-one-value). A binary column is a `byte[]` component in a record, and `getBytes` reads it from a `Row`; both need a server v0.34.0 or newer. A task that returns a `Duration`, in a row or as a value, needs a server v0.40.0 or newer: an older one fails it in every run. Every other parameter becomes a pipeline parameter, required unless it has `@Default`, and an annotation named `Nullable` (JSpecify's, for example) makes a value nullable. The method may declare any exception, such as `throws IOException`: when it throws one, the task fails with it as the error. Since JDK 23, javac runs no annotation processor it finds on the classpath, so name the processor in the build:
 
 ```xml
 <plugin>
@@ -378,6 +378,8 @@ p.migrate("Follow customers", Migrate.options()
 ```
 
 `cursorColumn` reads the rows at or past the largest value the last run saw in that column, so the copy must be an upsert, and it does not see a row deleted at the source. `cdc` does: it copies a PostgreSQL table once and then follows its change log, and it takes the table and its key columns. `deletePolicy` keeps a row that left the source and marks it in `__brokoli_deleted_at`. `driftPolicy` says what happens to a column the source gained, for a copy with `createTable(true)`, and `routeRejects(true)` writes the rows the target refuses to a table of their own and goes on. A cursor column cannot go with a `cdc` or a delete policy, and a partition with none of the three. All of these need core v0.29.0: an older server ignores them and copies everything.
+
+After a change of the source, the query, the cursor column or the target, a server v0.40.1 or newer copies everything once more. An older one goes on from where it was, so the earlier rows of the new source are never copied and the run still succeeds. A `driftPolicy` in a `cdc` needs that version too: on an older server a new column makes every later run fail.
 
 When several rows of an upsert have the same key columns, the server writes the last one. `dedupPolicy(DedupPolicy.FIRST)` on a `sinkDb` or `migrate` writes the first, and `DedupPolicy.FAIL` fails the run before anything is written. SQLite only knows `LATEST`, so another policy for an upsert into the URI of a SQLite database is refused while the pipeline is built. It needs core v0.34.2: an older server ignores it for most databases.
 

@@ -182,6 +182,16 @@ def resultsRun = runToSuccess(results, [:])
 assert rowsOf(resultsRun, receipt) == [[type: 'application/pdf', size: 3, total: 14.75]]
 assert rowsOf(resultsRun, totals)*.result.sort() == [-3.25, 7.5, 10.5]
 
+def durations = pipelineNamed('JVM SDK durations')
+def delays = durations.sourceFile('Read payments', SourceFile.options().path(payments.absolutePath).format('json'))
+        .then(durations.task(orderTasks, 'delays'))
+def longest = delays.then(durations.task(orderTasks, 'longest'))
+def durationsRun = runToSuccess(durations, [:])
+def duration = { String seconds, int nanos -> ['$bptd': 'duration', seconds: seconds, nanos: nanos] }
+assert rowsOf(durationsRun, delays) == [[id: 1, late: duration('1', 500000000)], [id: 2, late: duration('3', 0)],
+        [id: 3, late: duration('4', 500000000)]]
+assert rowsOf(durationsRun, longest) == [[result: duration('4', 500000000)]]
+
 def newerJava = 99
 def newerClasses = Files.createTempDirectory('newer-classes').toFile()
 classes.eachFileRecurse { file ->

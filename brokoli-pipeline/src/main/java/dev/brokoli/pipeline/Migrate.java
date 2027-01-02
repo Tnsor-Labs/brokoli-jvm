@@ -314,6 +314,9 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
      * {@link Pipeline#migrate(String, Migrate)} refuses one that is not an upsert, because the rows with exactly that
      * value are read again, and one with a delete policy, a cdc or a partition.
      *
+     * <p>After a change of the source, the query, this column or the target, a server v0.40.1 or newer copies
+     * everything once more. An older one goes on from the value it has, and never copies the rows below it.
+     *
      * @param cursorColumn the column, such as {@code "updated_at"}
      * @return the new options
      * @throws IllegalArgumentException if the column is not a simple SQL identifier
@@ -341,7 +344,8 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
 
     /**
      * These options with what a run does with a column the source has and the target table does not. It has no effect
-     * without {@link #createTable(boolean)}.
+     * without {@link #createTable(boolean)}. In a {@link #cdc(String, String...)} it needs a server v0.40.1 or newer:
+     * on an older one a new column makes every later run fail.
      *
      * @param driftPolicy whether the run adds the column, fails or ignores it
      * @return the new options
