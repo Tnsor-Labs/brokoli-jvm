@@ -175,7 +175,7 @@ A `@Task` method may return a `byte[]` or one value, and not only rows or a reco
 - **A text that is not a media type** of RFC 6838, with or without parameters, is a compile error. Core does not check it. It compares a text with a space at either end with one without, and the run fails.
 - **`@MediaType` where there is no file** is a compile error: on rows, on a value, on a method that returns a record of outputs, and on a component of a row.
 - **`@Nullable`** is refused on a file or a value that is the only result, because core needs a value there. An output that may be left out is a component of a record.
-- **`Map<String, byte[]>`** is refused, as a result and as an output. It will be a collection of files. On core v0.38.0 a collection whose items have a media type fails in every run, because the harness gets the media type of the collection and not of its items, and only a task whose input is declared as a collection can read one. It is the second part of #118.
+- **`Map<String, byte[]>`** is refused, as a result and as an output. It will be a collection of files. Core runs one whose items have a media type since v0.40.1. Before, it failed in every run, because the harness got the media type of the collection and not of its items. Only a task whose input is declared as a collection can read one. It is the second part of #118.
 
 Considered and not chosen:
 

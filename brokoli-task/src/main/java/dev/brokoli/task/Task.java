@@ -24,6 +24,9 @@ import java.lang.annotation.Target;
  * is a value too, and not a file.
  * </ul>
  *
+ * <p>A task that returns a {@code Duration}, in a row or as a value, needs a server v0.40.0 or newer.
+ * An older one fails it in every run.
+ *
  * <p>Another task takes a file or a value as its {@link Input}. The server refuses one in a node that
  * reads rows, such as a sink or a transform.
  *

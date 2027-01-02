@@ -303,15 +303,17 @@ Every entry names its owner.
   Python SDK does. The SDKs now also have tasks with several outputs and
   inputs, which the builder does not write yet.
 
-- **CI runs the end-to-end test and the benchmarks on core v0.38.0** --
+- **CI runs the end-to-end test and the benchmarks on core v0.40.1** --
   @DarzVadckawy. They ran on core v0.22.1, which sends a binary column to
   a task as text. Core sends bytes since v0.34.0, and the Javadoc and the
   README name that version. The end-to-end test now reads three values from
   a SQLite `BLOB` column: every byte value, bytes that are valid text, and
   an empty one. It passes them through a task over `Rows` and a task over
-  records, and checks the bytes the server stores.
+  records, and checks the bytes the server stores. It also passes a
+  `Duration` from one task to the next, in rows and as one value, which
+  core runs since v0.40.0.
 
-- **`CORE_REF` is now core v0.38.0** -- @hc12r, @DarzVadckawy. The
+- **`CORE_REF` is now core v0.40.1** -- @hc12r, @DarzVadckawy. The
   vendored IR 2.3 schema gains `when_paused` on a dependency rule. The
   refusal cases now cover a node with too many inputs in a group, which
   core refuses since v0.33.0. A `call` or a `wait` in a group and the
@@ -319,7 +321,9 @@ Every entry names its owner.
   the README say so. Core v0.34.2 writes to Oracle, which the README said
   it does not. The vendored bundle schema now says how core reads
   `requires`, and the IR 2.3 schema has `overlap` and the names of a
-  task's outputs and inputs on an edge.
+  task's outputs and inputs on an edge. The Javadoc and the README say
+  which version a task that returns a `Duration` needs, and that a changed
+  incremental `migrate` copies everything once more since v0.40.1.
 
 ### Added
 

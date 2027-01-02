@@ -9,6 +9,8 @@ import dev.brokoli.task.Rows;
 import dev.brokoli.task.Task;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -22,6 +24,9 @@ public final class Orders {
 
     public record Parts(List<Order> orders, List<Order> refunds, @Nullable Rows rejected,
             @MediaType("text/plain; charset=utf-8") byte[] archive, long count) {
+    }
+
+    public record Delay(long id, Duration late) {
     }
 
     private Orders() {
@@ -55,6 +60,16 @@ public final class Orders {
     @Task
     public static Rows receipt(@Input Artifact invoice, @Input double total) {
         return Rows.of(Row.of(Map.of("type", invoice.mediaType(), "size", invoice.sizeBytes(), "total", total)));
+    }
+
+    @Task
+    public static List<Delay> delays(List<Order> payments) {
+        return payments.stream().map(order -> new Delay(order.id(), Duration.ofMillis(1500 * order.id()))).toList();
+    }
+
+    @Task
+    public static Duration longest(List<Delay> delays) {
+        return delays.stream().map(Delay::late).max(Comparator.naturalOrder()).orElse(Duration.ZERO);
     }
 
     @Task
