@@ -1,0 +1,237 @@
+{
+  "dependency_rules": [],
+  "depends_on": [],
+  "description": "",
+  "edges": [
+    {
+      "from": "payments_1",
+      "to": "pages_1"
+    },
+    {
+      "from": "pages_1",
+      "to": "album_1"
+    },
+    {
+      "from": "payments_1",
+      "to": "parts_1"
+    },
+    {
+      "from": "parts_1",
+      "from_port": "receipts",
+      "to": "check_1",
+      "to_port": "receipts"
+    },
+    {
+      "from": "parts_1",
+      "from_port": "count",
+      "to": "check_1",
+      "to_port": "count"
+    }
+  ],
+  "enabled": true,
+  "hooks": {},
+  "ir_version": "2.2",
+  "name": "Task files",
+  "nodes": [
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "album_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "item_key": {
+                "kind": "string"
+              },
+              "items": {
+                "kind": "artifact"
+              },
+              "kind": "collection",
+              "ordered": false
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Album",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "check_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "count": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          },
+          "receipts": {
+            "value": {
+              "item_key": {
+                "kind": "string"
+              },
+              "items": {
+                "kind": "artifact"
+              },
+              "kind": "collection",
+              "ordered": false
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        }
+      },
+      "name": "Check",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "pages_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "result": {
+            "value": {
+              "item_key": {
+                "kind": "string"
+              },
+              "items": {
+                "kind": "artifact",
+                "media_types": [
+                  "text/csv"
+                ]
+              },
+              "kind": "collection",
+              "ordered": false
+            }
+          }
+        }
+      },
+      "name": "Pages",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "compute"
+      ],
+      "config": {
+        "task_bundle": {
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "brokoli.task-bundle/v2"
+        }
+      },
+      "id": "parts_1",
+      "interface": {
+        "contract": "brokoli.task-interface/v1",
+        "inputs": {
+          "input": {
+            "value": {
+              "kind": "dataset",
+              "row": {
+                "kind": "unknown"
+              }
+            }
+          }
+        },
+        "outputs": {
+          "count": {
+            "value": {
+              "kind": "scalar",
+              "type": {
+                "kind": "int64"
+              }
+            }
+          },
+          "receipts": {
+            "value": {
+              "item_key": {
+                "kind": "string"
+              },
+              "items": {
+                "kind": "artifact"
+              },
+              "kind": "collection",
+              "ordered": false
+            }
+          }
+        }
+      },
+      "name": "Parts",
+      "type": "task"
+    },
+    {
+      "capabilities": [
+        "dataset-output",
+        "source"
+      ],
+      "config": {
+        "format": "csv",
+        "path": "/data/payments.csv"
+      },
+      "id": "payments_1",
+      "name": "Payments",
+      "type": "source_file"
+    }
+  ],
+  "params": {},
+  "pipeline_id": "task-files",
+  "schedule": "",
+  "tags": []
+}

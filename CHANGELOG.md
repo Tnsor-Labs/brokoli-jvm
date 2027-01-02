@@ -11,6 +11,11 @@ Every entry names its owner.
 
 ### Fixed
 
+- **An input of one file or one value that gets several** --
+  @DarzVadckawy. A node that runs once per item gives one for each item.
+  The next task read the first and left the others out without an error.
+  The run now fails and says how many there were.
+
 - **`@Nullable` on a `byte[]`** -- @DarzVadckawy. With an annotation of
   the type, such as JSpecify's, `@Nullable byte[]` marks the `byte` and
   not the array. It was ignored, so the column or the parameter was
@@ -323,9 +328,16 @@ Every entry names its owner.
   `requires`, and the IR 2.3 schema has `overlap` and the names of a
   task's outputs and inputs on an edge. The Javadoc and the README say
   which version a task that returns a `Duration` needs, and that a changed
-  incremental `migrate` copies everything once more since v0.40.1.
+  incremental `migrate` copies everything once more since v0.40.1, if it
+  ran on that version before the change.
 
 ### Added
+
+- **A task that returns several files** -- @DarzVadckawy. A `@Task`
+  method may return a `Map<String, byte[]>`, alone or as a component of
+  the record of outputs: several files, each with its name. `@MediaType`
+  goes for each of them, which needs a server v0.40.1 or newer. Another
+  task takes them as an `@Input Map<String, Artifact>`.
 
 - **A task that returns a file or one value** -- @DarzVadckawy. A
   `@Task` method may return a `byte[]`, which the server stores as a

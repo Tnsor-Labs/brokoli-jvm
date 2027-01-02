@@ -20,6 +20,7 @@ import java.lang.annotation.Target;
  * <li>{@link Rows}, which leaves the row schema undeclared, or a {@code List} of a Java record, whose
  * components declare the row schema, is rows;
  * <li>{@code byte[]} is a file, and {@link MediaType} says of which kind;
+ * <li>{@code Map<String, byte[]>} is several files, each with its name;
  * <li>any other type that a task parameter can have, except a record, is one value. A {@code String}
  * is a value too, and not a file.
  * </ul>
@@ -27,15 +28,16 @@ import java.lang.annotation.Target;
  * <p>A task that returns a {@code Duration}, in a row or as a value, needs a server v0.40.0 or newer.
  * An older one fails it in every run.
  *
- * <p>Another task takes a file or a value as its {@link Input}. The server refuses one in a node that
- * reads rows, such as a sink or a transform.
+ * <p>Another task takes a file, several files or a value as its {@link Input}. The server refuses them
+ * in a node that reads rows, such as a sink or a transform.
  *
  * <p>A task with several outputs returns a record, whose components are the outputs. Each has the
  * name of its component, and its type says what it is, as above. A record as the type of a component
  * is one value.
  *
  * <p>An output is left out by returning null for it, which only a component with an annotation named
- * {@code Nullable} may be: the node after it then gets no rows, or null for a value or a file.
+ * {@code Nullable} may be: the node after it then gets no rows or files, or null for a value or a
+ * file.
  * Several outputs need a server v0.37.0 or newer.
  *
  * <pre>{@code

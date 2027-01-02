@@ -110,7 +110,8 @@ final class TaskReader {
                 throw new InvalidTaskException(context + " has a name that is not a Brokoli identifier ("
                         + Bptd.IDENTIFIER + ")", parameter);
             }
-            if (TypeMapper.isRows(parameter.asType()) || TaskPorts.isArtifact(parameter.asType())) {
+            if (TypeMapper.isRows(parameter.asType()) || TaskPorts.isArtifact(parameter.asType())
+                    || TaskPorts.isMapOfArtifacts(parameter.asType())) {
                 throw new InvalidTaskException(context + " is a " + parameter.asType()
                         + ", which comes from another node; mark it @Input", parameter);
             }

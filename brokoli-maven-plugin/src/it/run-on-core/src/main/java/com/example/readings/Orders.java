@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public final class Orders {
 
@@ -27,6 +28,9 @@ public final class Orders {
     }
 
     public record Delay(long id, Duration late) {
+    }
+
+    public record Receipts(@MediaType("text/plain") Map<String, byte[]> paid, @Nullable Map<String, byte[]> refunded) {
     }
 
     private Orders() {
@@ -60,6 +64,39 @@ public final class Orders {
     @Task
     public static Rows receipt(@Input Artifact invoice, @Input double total) {
         return Rows.of(Row.of(Map.of("type", invoice.mediaType(), "size", invoice.sizeBytes(), "total", total)));
+    }
+
+    @Task
+    public static long stored(@Input Artifact invoice) {
+        return invoice.sizeBytes();
+    }
+
+    @Task
+    @MediaType("text/csv")
+    public static Map<String, byte[]> files(List<Order> payments) {
+        return payments.stream().collect(Collectors.toMap(order -> "order-" + order.id(), Orders::csv));
+    }
+
+    @Task
+    public static Receipts receipts(List<Order> payments) {
+        return new Receipts(files(payments), null);
+    }
+
+    @Task
+    public static Rows sizes(@Input Map<String, Artifact> files) {
+        return Rows.copyOf(files.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(file -> Row.of(Map.of(
+                "name", file.getKey(), "type", file.getValue().mediaType(), "size", file.getValue().sizeBytes())))
+                .toList());
+    }
+
+    @Task
+    public static Rows counts(@Input Map<String, Artifact> paid, @Input Map<String, Artifact> refunded) {
+        return Rows.of(Row.of(Map.of("paid", paid.size(), "type", paid.get("order-1").mediaType(),
+                "refunded", refunded.size())));
+    }
+
+    private static byte[] csv(Order order) {
+        return (order.id() + "," + order.amount()).getBytes(StandardCharsets.UTF_8);
     }
 
     @Task

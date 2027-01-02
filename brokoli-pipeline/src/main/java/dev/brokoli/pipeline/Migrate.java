@@ -315,7 +315,8 @@ public record Migrate(String sourceUri, String targetUri, String query, String t
      * value are read again, and one with a delete policy, a cdc or a partition.
      *
      * <p>After a change of the source, the query, this column or the target, a server v0.40.1 or newer copies
-     * everything once more. An older one goes on from the value it has, and never copies the rows below it.
+     * everything once more, if the node has run on such a server before the change. Otherwise the run goes on from the
+     * value the server has, and never copies the rows below it.
      *
      * @param cursorColumn the column, such as {@code "updated_at"}
      * @return the new options

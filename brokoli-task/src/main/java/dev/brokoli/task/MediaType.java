@@ -24,6 +24,9 @@ import java.lang.annotation.Target;
  * <p>The server stores the file with this media type, and the task that gets the file reads it in
  * {@link Artifact#mediaType()}. A file without the annotation is stored as {@code application/octet-stream}. The
  * server does not check that the content is of this type.
+ *
+ * <p>On a {@code Map<String, byte[]>} it goes for each of the files. That needs a server v0.40.1 or newer: an older
+ * one fails the task in every run.
  */
 @Documented
 @Retention(RetentionPolicy.CLASS)

@@ -16,10 +16,10 @@ import java.util.Optional;
 
 final class InterfaceReader {
 
-    private static final String ROWS_INPUT = "must be Rows or a List of a record, or have @Input if it is one value"
-            + " or an Artifact";
-    private static final String RESULT = "must be Rows or a List of a record, a byte[] for a file, one value, or a"
-            + " record with a component for each output";
+    private static final String ROWS_INPUT = "must be Rows or a List of a record, or have @Input if it is one"
+            + " value, an Artifact or a Map<String, Artifact>";
+    private static final String RESULT = "must be Rows or a List of a record, a byte[] for a file, a"
+            + " Map<String, byte[]> for several files, one value, or a record with a component for each output";
 
     private final TypeMapper types;
 
@@ -58,6 +58,9 @@ final class InterfaceReader {
             } else if (port.kind() == Kind.ROWS && port.nullable()) {
                 throw new InvalidTaskException(label + " has @Nullable input rows, which are never null: with no"
                         + " upstream rows the task gets empty rows", port.element());
+            } else if (port.kind() == Kind.FILES && port.nullable()) {
+                throw new InvalidTaskException(label + " has a @Nullable input Map of files, which is never null: with"
+                        + " no files the task gets an empty Map", port.element());
             }
             inputs.put(port.name(), port(port, inputValue(port, context)));
         }
@@ -80,10 +83,15 @@ final class InterfaceReader {
         return switch (port.kind()) {
             case ROWS -> rows(types.datasetRow(port.type(), ROWS_INPUT, context, port.element()));
             case FILE -> file(Optional.empty());
+            case FILES -> files(port, Optional.empty(), context, port.element());
             case VALUE -> {
                 if (TaskPorts.isBytes(port.type())) {
                     throw new InvalidTaskException(context + " is a byte[]; a file from another node is an Artifact,"
                             + " which says where it is", port.element());
+                }
+                if (TaskPorts.isMapOfBytes(port.type())) {
+                    throw new InvalidTaskException(context + " is a Map of byte[]; files from another node are a"
+                            + " Map<String, Artifact>, which says where each one is", port.element());
                 }
                 yield value(port, context, port.element());
             }
@@ -97,9 +105,11 @@ final class InterfaceReader {
             throw new InvalidTaskException(context + " " + RESULT + ", found void", method);
         }
         if (result.nullable()) {
-            throw new InvalidTaskException(label + " has a @Nullable result; " + (result.kind() == Kind.ROWS
-                    ? "return an empty list or Rows.empty() instead of null"
-                    : "return a record with a @Nullable component for an output that may be left out"), method);
+            throw new InvalidTaskException(label + " has a @Nullable result; " + switch (result.kind()) {
+                case ROWS -> "return an empty list or Rows.empty() instead of null";
+                case FILES -> "return an empty Map instead of null";
+                case FILE, VALUE -> "return a record with a @Nullable component for an output that may be left out";
+            }, method);
         }
         try {
             return Map.of(Bptd.VALUE, describedOutput(result, context, method));
@@ -152,17 +162,14 @@ final class InterfaceReader {
 
     private Map<String, Object> describedOutput(Port port, String context, Element at) {
         TypeMapper.requireNullableOutsideTheArray(port.type(), port.nullable(), context, at);
-        if (port.kind() != Kind.FILE) {
+        if (port.kind() != Kind.FILE && port.kind() != Kind.FILES) {
             MediaTypes.requireNone(port.element(), context + " has @MediaType, but it is a " + port.type()
-                    + "; only a byte[], which is a file, has a media type", at);
-        }
-        if (TaskPorts.isMapOfBytes(port.type())) {
-            throw new InvalidTaskException(context + " is a Map of byte[]; return one file as a byte[], or a record"
-                    + " with a byte[] component for each file", at);
+                    + "; only a file, which is a byte[], and a Map of files have a media type", at);
         }
         return switch (port.kind()) {
             case ROWS -> rows(types.datasetRow(port.type(), RESULT, context, at));
             case FILE -> file(MediaTypes.of(port.element(), context, at));
+            case FILES -> files(port, MediaTypes.of(port.element(), context, at), context, at);
             case VALUE -> value(port, context, at);
         };
     }
@@ -197,6 +204,16 @@ final class InterfaceReader {
         file.put(Bptd.KIND, Bptd.ARTIFACT);
         mediaType.ifPresent(declared -> file.put(Bptd.MEDIA_TYPES, List.of(declared)));
         return file;
+    }
+
+    private static Map<String, Object> files(Port port, Optional<String> mediaType, String context, Element at) {
+        TypeMapper.requireFiles(port.type(), context, at);
+        Map<String, Object> files = new LinkedHashMap<>();
+        files.put(Bptd.KIND, Bptd.COLLECTION);
+        files.put(Bptd.ITEMS, file(mediaType));
+        files.put(Bptd.ORDERED, false);
+        files.put(Bptd.ITEM_KEY, Map.of(Bptd.KIND, Bptd.STRING));
+        return files;
     }
 
     private static Map<String, Object> rows(Map<String, Object> row) {

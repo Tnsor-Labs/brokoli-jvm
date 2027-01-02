@@ -98,6 +98,25 @@ public static Rows receipt(@Input Artifact invoice, @Input double total) {
 
 The server stores the file with its media type, or with `application/octet-stream` when the task does not say one. Another task takes a file or a value as its `@Input`. A node that reads rows, such as a sink or a transform, does not: the server refuses such an edge when the pipeline is saved. A `String` is a value and not a file: return `text.getBytes(StandardCharsets.UTF_8)` for a text file.
 
+A `Map<String, byte[]>` is several files, each with its name, and `@MediaType` then goes for each of them. Another task takes them as an `@Input Map<String, Artifact>`, by the same names:
+
+```java
+@Task
+@MediaType("application/pdf")
+public static Map<String, byte[]> invoices(List<Order> orders) {
+    ...
+}
+
+@Task
+public static long totalSize(@Input Map<String, Artifact> invoices) {
+    return invoices.values().stream().mapToLong(Artifact::sizeBytes).sum();
+}
+```
+
+With no files, the next task gets an empty `Map`. The server takes several files neither in an `@Input Artifact` nor in a task that runs once per item. `@MediaType` on a `Map` needs a server v0.40.1 or newer: an older one fails the task in every run.
+
+A node that runs once per item gives its file or value once for each item. An input of one file or one value fails the run when it gets more than one. A `Map` gets the files of all items, and fails the run when two of them have the same name.
+
 ### Several inputs and outputs
 
 A task with several outputs returns a record, and each component is an output with its name. A parameter with `@Input` is one more input:
@@ -126,11 +145,12 @@ public static Rows report(Rows paid, @Input Rows returned, @Input long count, @I
 |---|---|---|
 | Rows | `Rows` or a `List` of a record | `Rows` or a `List` of a record |
 | A file | `byte[]`, its content, with `@MediaType` if you want to say what it is | `Artifact`, which says where the file is: `uri`, `mediaType`, `sizeBytes` and `checksum` |
+| Several files | `Map<String, byte[]>`, the content of each by its name | `Map<String, Artifact>` |
 | One value | any other type a parameter can have | the same type |
 
-- The first parameter is always an input. It needs `@Input` only when it is a value or a file.
+- The first parameter is always an input. It needs `@Input` only when it is not rows.
 - In a task with several inputs, each has the name of its parameter.
-- A `@Nullable` output may be left out by returning null for it: the next task then gets no rows, or null for a value or a file. A `@Nullable` input may have no edge and is then null.
+- A `@Nullable` output may be left out by returning null for it: the next task then gets no rows or files, or null for a value or a file. A `@Nullable` input may have no edge and is then null.
 - With JSpecify, a file that may be left out is a `byte @Nullable []`.
 - A task that runs once per item, and a task in a group, has one input and one result.
 
@@ -219,7 +239,7 @@ p.task(Payments.class, "report", TaskNode.options()
         .input("file", parts.output("archive")), parts.output("orders"), parts.output("refunds"));
 ```
 
-An output of rows goes into any node that reads rows. One value and a file go into the `@Input` of a task that takes them, and the server refuses them in a sink or a transform when the pipeline is saved. An input takes one node, and `union` makes one of several. The builder refuses a name the task does not have, and a task with no node for an input that is not `@Nullable`.
+An output of rows goes into any node that reads rows. One value and files go into the `@Input` of a task that takes them, and the server refuses them in a sink or a transform when the pipeline is saved. An input takes one node, and `union` makes one of several. The builder refuses a name the task does not have, and a task with no node for an input that is not `@Nullable`.
 
 The builder takes the pipeline's schedule, overlap, SLA, dependencies, webhook and hooks, and the options of a node set its node key, retries, retry delay, timeout and pool, where the node takes them. Times are `java.time` values, written in the units the server reads: seconds for a timeout, milliseconds for a retry delay.
 
@@ -379,7 +399,7 @@ p.migrate("Follow customers", Migrate.options()
 
 `cursorColumn` reads the rows at or past the largest value the last run saw in that column, so the copy must be an upsert, and it does not see a row deleted at the source. `cdc` does: it copies a PostgreSQL table once and then follows its change log, and it takes the table and its key columns. `deletePolicy` keeps a row that left the source and marks it in `__brokoli_deleted_at`. `driftPolicy` says what happens to a column the source gained, for a copy with `createTable(true)`, and `routeRejects(true)` writes the rows the target refuses to a table of their own and goes on. A cursor column cannot go with a `cdc` or a delete policy, and a partition with none of the three. All of these need core v0.29.0: an older server ignores them and copies everything.
 
-After a change of the source, the query, the cursor column or the target, a server v0.40.1 or newer copies everything once more. An older one goes on from where it was, so the earlier rows of the new source are never copied and the run still succeeds. A `driftPolicy` in a `cdc` needs that version too: on an older server a new column makes every later run fail.
+After a change of the source, the query, the cursor column or the target, a server v0.40.1 or newer copies everything once more, if the node has run on such a server before the change. Otherwise the run goes on from where the server was, so the earlier rows of the new source are never copied and the run still succeeds. After an upgrade, run the pipeline once before you change such a node. A `driftPolicy` in a `cdc` needs that version too: on an older server a new column makes every later run fail.
 
 When several rows of an upsert have the same key columns, the server writes the last one. `dedupPolicy(DedupPolicy.FIRST)` on a `sinkDb` or `migrate` writes the first, and `DedupPolicy.FAIL` fails the run before anything is written. SQLite only knows `LATEST`, so another policy for an upsert into the URI of a SQLite database is refused while the pipeline is built. It needs core v0.34.2: an older server ignores it for most databases.
 

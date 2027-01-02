@@ -146,12 +146,14 @@ final class TaskClassWriter {
             return VALUES + ".input(kwargs, " + reader(input.type(), false) + ")";
         }
         String method = switch (input.kind()) {
-            case ROWS -> input.nullable() ? "optionalRowsInput" : "rowsInput";
+            case ROWS, FILES -> input.nullable() ? "optionalRowsInput" : "rowsInput";
             case VALUE -> "valueInput";
             case FILE -> "fileInput";
         };
-        return VALUES + "." + method + "(kwargs, " + literal(input.name()) + ", "
-                + reader(input.type(), input.nullable() && !rows) + ")";
+        String reader = input.kind() == Kind.FILES
+                ? VALUES + "::readFiles"
+                : reader(input.type(), input.nullable() && !rows);
+        return VALUES + "." + method + "(kwargs, " + literal(input.name()) + ", " + reader + ")";
     }
 
     private String outputsWriter(TypeMirror type, List<Port> outputs) {
@@ -225,7 +227,11 @@ final class TaskClassWriter {
     }
 
     private String writer(Port output) {
-        return output.kind() == Kind.FILE ? VALUES + "::plain" : writer(output.type());
+        return switch (output.kind()) {
+            case FILE -> VALUES + "::plain";
+            case FILES -> VALUES + "::writeFiles";
+            case ROWS, VALUE -> writer(output.type());
+        };
     }
 
     private String writer(TypeMirror type) {
