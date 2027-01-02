@@ -37,6 +37,9 @@ class PortRulesTest {
             {"value":{"kind":"scalar","type":{"kind":"int64"}}}""";
     private static final String FILE = """
             {"value":{"kind":"artifact"}}""";
+    private static final String FILES = """
+            {"value":{"kind":"collection","items":{"kind":"artifact"},"ordered":false,\
+            "item_key":{"kind":"string"}}}""";
     private static final String TEXT = """
             {"value":{"kind":"scalar","type":{"kind":"string"}}}""";
     private static final String RESULT = "\"result\":" + ROWS;
@@ -54,6 +57,11 @@ class PortRulesTest {
             task("total", "Total", INPUT, "\"result\":" + COUNT, "null"),
             task("label", "Label", INPUT, "\"result\":" + TEXT, "null"),
             task("where", "Where", "\"input\":" + FILE, RESULT, "null"),
+            task("pages", "Pages", INPUT, "\"result\":" + FILES.replace("\"artifact\"",
+                    "\"artifact\",\"media_types\":[\"text/csv\"]"), "null"),
+            task("receipts", "Parts", INPUT, "\"receipts\":" + FILES + ",\"count\":" + COUNT, "null"),
+            task("album", "Album", "\"input\":" + FILES, RESULT, "null"),
+            task("inspect", "Check", "\"receipts\":" + FILES + ",\"count\":" + COUNT, RESULT, "null"),
             task("divide", "Split", INPUT, RESULT + ",\"refunds\":" + ROWS + ",\"count\":" + COUNT, "null"),
             task("check", "Check", "\"input\":" + COUNT, RESULT, "null"),
             task("compare", "Compare", INPUT + ",\"previous\":" + ROWS, RESULT, "null"),
@@ -128,6 +136,17 @@ class PortRulesTest {
         results.task(PortRulesTest.class, "label", read);
 
         assertSameAsPython(results, REFERENCE.resolve("local/expected"), "task_results");
+    }
+
+    @Test
+    void connectsSeveralFilesAsThePythonSdkDoes() throws IOException {
+        Pipeline files = Pipeline.builder("Task files").pipelineId("task-files").project(project(folder)).build();
+        DatasetRef read = files.sourceFile("Payments", SourceFile.options().path("/data/payments.csv"));
+        files.task(PortRulesTest.class, "album", files.task(PortRulesTest.class, "pages", read));
+        NodeRef parts = files.task(PortRulesTest.class, "receipts", read);
+        files.task(PortRulesTest.class, "inspect", parts.output("receipts"), parts.output("count"));
+
+        assertSameAsPython(files, REFERENCE.resolve("local/expected"), "task_files");
     }
 
     @Test

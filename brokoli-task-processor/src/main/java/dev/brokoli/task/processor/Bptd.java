@@ -13,6 +13,9 @@ final class Bptd {
     static final String DATASET = "dataset";
     static final String SCALAR = "scalar";
     static final String ARTIFACT = "artifact";
+    static final String COLLECTION = "collection";
+    static final String ORDERED = "ordered";
+    static final String ITEM_KEY = "item_key";
     static final String MEDIA_TYPES = "media_types";
     static final String CARDINALITY = "cardinality";
     static final String OPTIONAL = "optional";

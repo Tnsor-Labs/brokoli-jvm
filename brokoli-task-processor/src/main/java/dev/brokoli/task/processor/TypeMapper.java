@@ -195,6 +195,22 @@ final class TypeMapper {
 
     private Map<String, Object> describeMap(DeclaredType type, String context, Element at,
             Set<String> enclosingRecords) {
+        TypeMirror value = valueOfMap(type, context, at);
+        Map<String, Object> map = kind(Bptd.MAP);
+        map.put(Bptd.KEYS, Bptd.STRING);
+        map.put(Bptd.VALUES, map(value, isNullable(value), context + "{}", at, enclosingRecords));
+        return map;
+    }
+
+    static void requireFiles(TypeMirror map, String context, Element at) {
+        TypeMirror file = valueOfMap((DeclaredType) map, context, at);
+        if (isNullable(file) || file instanceof ArrayType content && isNullable(content.getComponentType())) {
+            throw new InvalidTaskException(context + " is a Map with @Nullable files; a file that is not there has no"
+                    + " entry in the Map, so remove the annotation", at);
+        }
+    }
+
+    private static TypeMirror valueOfMap(DeclaredType type, String context, Element at) {
         TypeMirror key = onlyTypeArgument(type, 0, 2, context, at);
         TypeMirror value = onlyTypeArgument(type, 1, 2, context, at);
         if (key.getKind() != TypeKind.DECLARED || !qualifiedName((DeclaredType) key).equals(STRING)) {
@@ -205,10 +221,7 @@ final class TypeMapper {
             throw new InvalidTaskException(context + " is a Map with @Nullable String keys; a Brokoli map's keys"
                     + " are never null, so remove the annotation from the key", at);
         }
-        Map<String, Object> map = kind(Bptd.MAP);
-        map.put(Bptd.KEYS, Bptd.STRING);
-        map.put(Bptd.VALUES, map(value, isNullable(value), context + "{}", at, enclosingRecords));
-        return map;
+        return value;
     }
 
     private static Map<String, Object> describeEnum(TypeElement element, String context, Element at) {
@@ -231,8 +244,8 @@ final class TypeMapper {
     private Map<String, Object> describeRecord(TypeElement record, String context, Element at,
             Set<String> enclosingRecords) {
         if (record.getQualifiedName().contentEquals(ARTIFACT)) {
-            throw new InvalidTaskException(context + " is an Artifact, which only an @Input parameter can be; return"
-                    + " the content of a file as a byte[]", at);
+            throw new InvalidTaskException(context + " is an Artifact, which only an @Input can be, alone or in a"
+                    + " Map<String, Artifact>; return the content of a file as a byte[]", at);
         }
         requireConcreteRecord(record, context, at);
         String recordName = record.getQualifiedName().toString();

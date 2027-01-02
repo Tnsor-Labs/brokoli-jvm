@@ -164,7 +164,7 @@ Considered and not chosen:
 
 **`@Nullable byte[]`** was read as not nullable when the annotation is one of the type, such as JSpecify's, because Java then puts it on the `byte`. For an output that hides that the file may be left out, so it is now refused wherever a `byte[]` can be, with an error that says to write `byte @Nullable []`. Error Prone's `NullablePrimitiveArray` reports the same.
 
-The media type of a file, a file as the only result and a `Map` of files are left for #118. The first two are in the next update.
+The media type of a file, a file as the only result and a `Map` of files are left for #118. They are in the next two updates.
 
 ## Update (2027-01-01): a file or one value as the only result
 
@@ -175,10 +175,26 @@ A `@Task` method may return a `byte[]` or one value, and not only rows or a reco
 - **A text that is not a media type** of RFC 6838, with or without parameters, is a compile error. Core does not check it. It compares a text with a space at either end with one without, and the run fails.
 - **`@MediaType` where there is no file** is a compile error: on rows, on a value, on a method that returns a record of outputs, and on a component of a row.
 - **`@Nullable`** is refused on a file or a value that is the only result, because core needs a value there. An output that may be left out is a component of a record.
-- **`Map<String, byte[]>`** is refused, as a result and as an output. It will be a collection of files. Core runs one whose items have a media type since v0.40.1. Before, it failed in every run, because the harness got the media type of the collection and not of its items. Only a task whose input is declared as a collection can read one. It is the second part of #118.
+- **`Map<String, byte[]>`** is refused, as a result and as an output. The next update makes it several files.
 
 Considered and not chosen:
 
 - **`@Produces`,** the name in Jakarta REST. It would be a second annotation with that name on the classpath of many projects, and core and `Artifact` say media type. The Mule SDK for Java has `@MediaType` for the same.
 - **`@Task(mediaType = ...)`.** A component of a record would still need an annotation of its own.
 - **Taking the media type from the content.** Core does not guess it either.
+
+## Update (2027-01-02): several files
+
+A `Map<String, byte[]>`, as the result or as a component of the record of outputs, is several files, each with its name (#118). Until now it was refused. The port is a `collection` whose items are an `artifact`, with a `string` as the key. Neither SDK writes one from the types of a function, but the Python SDK takes it in an interface written by hand, and a test compares four interfaces with the local case `task_files`.
+
+- **`@MediaType`** goes for each file, and is written in the items. Core runs it since v0.40.1.
+- **`ordered` is `false`,** because a `Map` promises no order. Core does not read it yet. The files still arrive in the order in which the task gave them.
+- **The input is `Map<String, Artifact>`.** `Map<String, byte[]>` there is refused, as a `byte[]` is, because core says where a file is and does not give its content.
+- **A file that is null is refused,** in the types when they have a `@Nullable`, and otherwise in the run. Core would take it as a value that is null, and the next task would get a row that is no file.
+- **Two files with the same name fail the run** of the task that reads them. A task that returns files and runs once per item gives the next task the files of all items, and core allows a name once per item. The `Map` would keep one of them without an error.
+- **An input of one value or one file fails the run when it gets several,** for the same reason. Since #201 it took the first and left the others out without an error. Core refuses rows there when the pipeline is saved, so only a node that runs once per item, a task or a `source_api`, gives several. Both SDKs take the first.
+
+Considered and not chosen:
+
+- **The item in the name of the file,** such as `0/invoice`, when the task before runs once per item. The name would not be the one the task gave, and would change when the map is added or removed.
+- **A `List<byte[]>`.** Core needs a key for each file, and a place in a list is not one: it changes when a file before it is left out.

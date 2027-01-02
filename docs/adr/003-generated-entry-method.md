@@ -132,4 +132,10 @@ The entry method reads and returns named ports (#201):
 
 A refused value names its port, as in `input returned[3].amount` or `output score`. The entry method of a task with one input and one result is written as before.
 
-A file or one value as the only result (#118) is returned as the same output of a record is: the `byte[]` itself, or the value in the form of the table above. A refused value is named `result`. This closes the deferred artifact and scalar outputs; a collection is still open.
+A file or one value as the only result (#118) is returned as the same output of a record is: the `byte[]` itself, or the value in the form of the table above. A refused value is named `result`. This closes the deferred artifact and scalar outputs.
+
+## Update (2027-01-02)
+
+Several files (#118) are returned as the `Map` of the `byte[]` themselves, after a check that none is null. They arrive as one row for each file, a file's row with its name in `item_key`, and are read into a `Map` in the order of the rows. No rows are an empty `Map`. This closes the last deferred output.
+
+More than one row for an input of one value or one file is refused, and so are two files with the same name: `input is 3 values, expected one value: a node that runs once per item gives one for each item`. Before, the entry method read the first row and ignored the others.

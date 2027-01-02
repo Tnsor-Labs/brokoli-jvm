@@ -50,6 +50,7 @@ public final class TaskValues {
     private static final String MEDIA_TYPE = "media_type";
     private static final String SIZE_BYTES = "size_bytes";
     private static final String CHECKSUM = "checksum";
+    private static final String ITEM_KEY = "item_key";
 
     private static final String MISSING = "missing";
     private static final String NULL = "null";
@@ -77,6 +78,9 @@ public final class TaskValues {
     private static final String LIST = "a list";
     private static final String ROW = "a row object";
     private static final String A_FILE = "a file";
+    private static final String FILE_CONTENT = "the content of a file";
+    private static final String A_NAME_FOR_EACH_FILE = "a name of its own for each file";
+    private static final String ONE_FOR_EACH_ITEM = ": a node that runs once per item gives one for each item";
 
     private static final Pattern CANONICAL_INT64 = Pattern.compile("0|-?[1-9][0-9]*");
     private static final Pattern CANONICAL_DECIMAL = Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?");
@@ -142,7 +146,7 @@ public final class TaskValues {
     }
 
     /**
-     * Reads an input that is one value, which the harness passes as the first column of a row.
+     * Reads an input that is one value, which the harness passes as the first column of the only row.
      * Without a row, the reader gets null.
      *
      * @param kwargs the map the harness passes to the entry method
@@ -150,17 +154,19 @@ public final class TaskValues {
      * @param reader reads the value
      * @param <T> the input's type
      * @return the value
-     * @throws TaskValueException if the value does not have the form the reader needs
+     * @throws TaskValueException if there are several rows, or the value does not have the form the
+     *         reader needs
      */
     public static <T> T valueInput(Map<String, Object> kwargs, String port, ValueReader<T> reader) {
         return readInput(port, kwargs.get(port), rows -> {
-            Object row = firstRow(rows);
+            Object row = onlyRow(rows, " values", "one value");
             return reader.read(row == null ? null : first(readRecord(row).values()));
         });
     }
 
     /**
-     * Reads an input that is a file, which the harness passes as a row that says where the file is.
+     * Reads an input that is a file, which the harness passes as the only row, which says where the
+     * file is.
      * Without a row, the reader gets null.
      *
      * @param kwargs the map the harness passes to the entry method
@@ -168,10 +174,11 @@ public final class TaskValues {
      * @param reader reads the row
      * @param <T> the input's type
      * @return the file
-     * @throws TaskValueException if the row does not have the form the reader needs
+     * @throws TaskValueException if there are several rows, or the row does not have the form the
+     *         reader needs
      */
     public static <T> T fileInput(Map<String, Object> kwargs, String port, ValueReader<T> reader) {
-        return readInput(port, kwargs.get(port), rows -> reader.read(firstRow(rows)));
+        return readInput(port, kwargs.get(port), rows -> reader.read(onlyRow(rows, " files", "one file")));
     }
 
     private static <T> T readInput(String port, Object value, ValueReader<T> reader) {
@@ -182,14 +189,17 @@ public final class TaskValues {
         }
     }
 
-    private static Object firstRow(Object value) {
+    private static Object onlyRow(Object value, String several, String one) {
         if (value == null) {
             return null;
         }
-        if (value instanceof List<?> rows) {
-            return first(rows);
+        if (!(value instanceof List<?> rows)) {
+            throw refused(value, LIST);
         }
-        throw refused(value, LIST);
+        if (rows.size() > 1) {
+            throw new TaskValueException("", one + ONE_FOR_EACH_ITEM, rows.size() + several);
+        }
+        return first(rows);
     }
 
     private static Object first(Collection<?> values) {
@@ -210,6 +220,35 @@ public final class TaskValues {
         Map<?, ?> row = readRecord(value);
         return new Artifact(field(row, URI, TaskValues::readString), field(row, MEDIA_TYPE, TaskValues::readString),
                 field(row, SIZE_BYTES, TaskValues::readLong), field(row, CHECKSUM, TaskValues::readString));
+    }
+
+    /**
+     * Reads where several files are, from a row for each with its name.
+     *
+     * @param value the decoded rows
+     * @return an unmodifiable map of the files by name, in the order of the rows
+     * @throws TaskValueException if the value is not a list of rows with a name and the columns of a
+     *         file, or two files have the same name
+     */
+    public static Map<String, Artifact> readFiles(Object value) {
+        if (!(value instanceof List<?> rows)) {
+            throw refused(value, LIST);
+        }
+        Map<String, Artifact> files = new LinkedHashMap<>();
+        int index = 0;
+        for (Object row : rows) {
+            try {
+                String name = field(readRecord(row), ITEM_KEY, TaskValues::readString);
+                if (files.putIfAbsent(name, readArtifact(row)) != null) {
+                    throw new TaskValueException("", A_NAME_FOR_EACH_FILE,
+                            "a second file with the name \"" + name + "\"");
+                }
+            } catch (TaskValueException refused) {
+                throw refused.under("[" + index + "]");
+            }
+            index++;
+        }
+        return Collections.unmodifiableMap(files);
     }
 
     /**
@@ -742,6 +781,22 @@ public final class TaskValues {
             }
         }
         return written;
+    }
+
+    /**
+     * Writes the content of several files by name, as it is.
+     *
+     * @param files the files, which may be null
+     * @return the files in the same order, or null
+     * @throws TaskValueException if the content of a file is null
+     */
+    public static Map<String, Object> writeFiles(Map<String, byte[]> files) {
+        return writeMap(files, content -> {
+            if (content == null) {
+                throw refused(null, FILE_CONTENT);
+            }
+            return content;
+        });
     }
 
     /**

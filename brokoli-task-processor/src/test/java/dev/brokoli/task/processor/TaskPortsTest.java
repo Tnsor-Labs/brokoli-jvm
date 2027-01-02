@@ -35,6 +35,7 @@ class TaskPortsTest {
             Path.of(System.getProperty("brokoli.python-reference", "../python-reference"));
     private static final Path TASK_PORTS = REFERENCE.resolve("expected/task_ports.ir.json");
     private static final Path TASK_RESULTS = REFERENCE.resolve("local/expected/task_results.ir.json");
+    private static final Path TASK_FILES = REFERENCE.resolve("local/expected/task_files.ir.json");
 
     private static final String SPLIT = """
             public record Order(long id, @Nullable Double amount) {
@@ -65,6 +66,35 @@ class TaskPortsTest {
 
     private static final String FILE = """
             [{"uri": "blob://f", "media_type": "text/csv", "size_bytes": 3, "checksum": "sha256:0"}]""";
+
+    private static final String ALBUM = """
+            public record Parts(@Nullable Map<String, byte[]> pages, long count) {
+            }
+
+            @Task
+            public static Map<String, byte[]> pages(Rows input) {
+                Map<String, byte[]> pages = new java.util.LinkedHashMap<>();
+                input.forEach(row -> pages.put(row.getString("name"),
+                        row.isNull("text") ? null : row.getString("text").getBytes()));
+                return pages;
+            }
+
+            @Task
+            public static Parts parts(Rows input) {
+                return new Parts(input.isEmpty() ? null : pages(input), input.size());
+            }
+
+            @Task
+            public static Rows album(@Input Map<String, Artifact> pages) {
+                return Rows.copyOf(pages.entrySet().stream().map(page -> Row.of(Map.of("name", page.getKey(),
+                        "type", page.getValue().mediaType(), "uri", page.getValue().uri()))).toList());
+            }
+
+            @Task
+            public static String maybe(Rows rows, @Input @Nullable Map<String, Artifact> pages) {
+                return String.valueOf(pages);
+            }
+            """;
 
     @TempDir
     Path output;
@@ -323,7 +353,7 @@ class TaskPortsTest {
 
         assertThat(compilation.errors()).hasSize(9);
         assertThat(compilation.errors().get(0)).isEqualTo("@Task method Tasks.first input must be Rows or a List of a"
-                + " record, or have @Input if it is one value or an Artifact, found long");
+                + " record, or have @Input if it is one value, an Artifact or a Map<String, Artifact>, found long");
         assertThat(compilation.errors().get(1)).isEqualTo("@Task method Tasks.bytes input file is a byte[]; a file"
                 + " from another node is an Artifact, which says where it is");
         assertThat(compilation.errors().get(2)).isEqualTo("@Task method Tasks.unmarkedRows parameter more is a"
@@ -338,7 +368,7 @@ class TaskPortsTest {
                 + " java.time.LocalTime, which has no Brokoli type");
         assertThat(compilation.errors().get(7)).contains("has a name that is not a Brokoli identifier");
         assertThat(compilation.errors().get(8)).isEqualTo("@Task method Tasks.listed input is an Artifact, which only"
-                + " an @Input parameter can be; return the content of a file as a byte[]");
+                + " an @Input can be, alone or in a Map<String, Artifact>; return the content of a file as a byte[]");
         assertThat(compilation.errorLines().get(1)).contains("@Input byte[] file");
         assertThat(Files.exists(compilation.taskFilePath(TASKS))).isFalse();
     }
@@ -426,7 +456,8 @@ class TaskPortsTest {
         assertThat(compilation.errors().get(3)).startsWith("@Task method Tasks.hidden result is fixtures.Tasks.Hidden,"
                 + " which the generated task class in package fixtures cannot reach");
         assertThat(compilation.errors().get(4)).isEqualTo("@Task method Tasks.where output file is an Artifact, which"
-                + " only an @Input parameter can be; return the content of a file as a byte[]");
+                + " only an @Input can be, alone or in a Map<String, Artifact>; return the content of a file as a"
+                + " byte[]");
         assertThat(compilation.errors().get(5)).startsWith("@Task method Tasks.times output at is a"
                 + " java.time.LocalTime, which has no Brokoli type");
         assertThat(compilation.errors().get(6)).isEqualTo("@Task method Tasks.nullable has a @Nullable result; return"
@@ -681,16 +712,16 @@ class TaskPortsTest {
                         + " type and a subtype, such as \"application/pdf\"",
                 "@Task method Tasks.any result has @MediaType(\"text/*\"), which is not a media type; write a type and"
                         + " a subtype, such as \"application/pdf\"",
-                "@Task method Tasks.rows result has @MediaType, but it is a dev.brokoli.task.Rows; only a byte[],"
-                        + " which is a file, has a media type",
-                "@Task method Tasks.text result has @MediaType, but it is a java.lang.String; only a byte[], which is"
-                        + " a file, has a media type",
+                "@Task method Tasks.rows result has @MediaType, but it is a dev.brokoli.task.Rows; only a file, which"
+                        + " is a byte[], and a Map of files have a media type",
+                "@Task method Tasks.text result has @MediaType, but it is a java.lang.String; only a file, which is a"
+                        + " byte[], and a Map of files have a media type",
                 "@Task method Tasks.method has @MediaType, but it returns a record; put it on the byte[] component"
                         + " that is the file",
                 "@Task method Tasks.component output archive has @MediaType(\"csv\"), which is not a media type; write"
                         + " a type and a subtype, such as \"application/pdf\"",
-                "@Task method Tasks.value output count has @MediaType, but it is a long; only a byte[], which is a"
-                        + " file, has a media type",
+                "@Task method Tasks.value output count has @MediaType, but it is a long; only a file, which is a"
+                        + " byte[], and a Map of files have a media type",
                 "@Task method Tasks.column result.picture has @MediaType, which is only for a file that a task"
                         + " returns; here the component is a part of a row or of a value");
         assertThat(compilation.errorLines().get(6)).isEqualTo(
@@ -701,7 +732,7 @@ class TaskPortsTest {
     void refusesAResultThatCannotBeOne() {
         Compilation compilation = compileTasks(output, """
                 public record Files(
-                        Map<String, byte[]> pages) {
+                        Map<String, byte @Nullable []> pages) {
                 }
 
                 @Task
@@ -725,7 +756,7 @@ class TaskPortsTest {
                 }
 
                 @Task
-                public static Map<String, byte[]> pages(Rows input) {
+                public static @Nullable Map<String, byte[]> pages(Rows input) {
                     return null;
                 }
 
@@ -748,14 +779,226 @@ class TaskPortsTest {
         assertThat(compilation.errors().get(2)).isEqualTo("@Task method Tasks.nullableByte result has @Nullable on the"
                 + " byte of a byte[], which cannot be null; write byte @Nullable [] to make the array nullable");
         assertThat(compilation.errors().get(3)).isEqualTo("@Task method Tasks.artifact result is an Artifact, which"
-                + " only an @Input parameter can be; return the content of a file as a byte[]");
-        assertThat(compilation.errors().get(4)).isEqualTo("@Task method Tasks.pages result is a Map of byte[]; return"
-                + " one file as a byte[], or a record with a byte[] component for each file");
-        assertThat(compilation.errors().get(5)).isEqualTo("@Task method Tasks.files output pages is a Map of byte[];"
-                + " return one file as a byte[], or a record with a byte[] component for each file");
+                + " only an @Input can be, alone or in a Map<String, Artifact>; return the content of a file as a"
+                + " byte[]");
+        assertThat(compilation.errors().get(4)).isEqualTo("@Task method Tasks.pages has a @Nullable result; return"
+                + " an empty Map instead of null");
+        assertThat(compilation.errors().get(5)).isEqualTo("@Task method Tasks.files output pages is a Map with"
+                + " @Nullable files; a file that is not there has no entry in the Map, so remove the annotation");
         assertThat(compilation.errors().get(6)).startsWith("@Task method Tasks.listed result[] is a"
                 + " dev.brokoli.task.Row, which has no Brokoli type; use ")
                 .endsWith("; for rows, return Rows or a List of a record");
+    }
+
+    @Test
+    void aMapOfFilesIsDeclaredAsTheCollectionThePythonSdkWrites() {
+        Compilation compilation = compileTasks(output, """
+                public record Parts(Map<String, byte[]> receipts, long count) {
+                }
+
+                public record Typed(@MediaType("image/png") Map<String, byte[]> logos,
+                        @Nullable Map<String, byte[]> drafts) {
+                }
+
+                @Task
+                @MediaType("text/csv")
+                public static Map<String, byte[]> pages(Rows input) {
+                    return Map.of();
+                }
+
+                @Task
+                public static Parts parts(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static Typed typed(Rows input) {
+                    return null;
+                }
+
+                @Task
+                public static Rows album(@Input Map<String, Artifact> pages) {
+                    return Rows.empty();
+                }
+
+                @Task
+                public static Rows check(@Input Map<String, Artifact> receipts, @Input long count) {
+                    return Rows.empty();
+                }
+
+                @Task
+                public static Rows maybe(Rows rows, @Input @Nullable Map<String, Artifact> pages) {
+                    return rows;
+                }
+                """);
+
+        assertThat(compilation.errors()).isEmpty();
+        for (String method : List.of("pages", "parts", "album", "check")) {
+            assertThat(nodeInterface(compilation, method)).as(method)
+                    .isEqualTo(pythonInterface(TASK_FILES, method + "_1"));
+        }
+        assertThat(nodeInterface(compilation, "typed").at("/outputs/logos/value/items"))
+                .isEqualTo(json("{\"kind\": \"artifact\", \"media_types\": [\"image/png\"]}"));
+        assertThat(nodeInterface(compilation, "typed").at("/outputs/drafts/cardinality").asString())
+                .isEqualTo("optional");
+        assertThat(nodeInterface(compilation, "maybe").at("/inputs/pages/cardinality").asString())
+                .isEqualTo("optional");
+    }
+
+    @Test
+    void aTaskReturnsFilesByNameAndReadsThemByNameInTheirOrder() {
+        Compilation compilation = compileTasks(output, ALBUM);
+
+        Map<?, ?> pages = (Map<?, ?>) call(compilation, "pages", """
+                {"input": [{"name": "b", "text": "2"}, {"name": "a", "text": "11"}]}""");
+        Map<?, ?> parts = (Map<?, ?>) call(compilation, "parts", """
+                {"input": [{"name": "b", "text": "2"}]}""");
+
+        assertThat(List.copyOf(pages.keySet())).isEqualTo(List.of("b", "a"));
+        assertThat(pages.get("a")).isEqualTo(new byte[] {'1', '1'});
+        assertThat(((Map<?, ?>) parts.get("pages")).get("b")).isEqualTo(new byte[] {'2'});
+        assertThat(((Map<?, ?>) call(compilation, "parts", "{}")).containsKey("pages")).isFalse();
+        assertThat(json(call(compilation, "album", """
+                {"input": [
+                {"item_key": "b", "uri": "blob://2", "media_type": "text/csv", "size_bytes": 1, "checksum": "x"},
+                {"item_key": "a", "uri": "blob://1", "media_type": "text/csv", "size_bytes": 2, "checksum": "y"}]}""")))
+                .isEqualTo(json("""
+                [{"name": "b", "type": "text/csv", "uri": "blob://2"},
+                {"name": "a", "type": "text/csv", "uri": "blob://1"}]"""));
+    }
+
+    @Test
+    void noFilesAreAnEmptyMapAndAnInputWithNoEdgeIsNull() {
+        Compilation compilation = compileTasks(output, ALBUM);
+
+        assertThat(call(compilation, "pages", "{}")).isEqualTo(Map.of());
+        assertThat(call(compilation, "album", "{}")).isEqualTo(List.of());
+        assertThat(call(compilation, "album", "{\"input\": []}")).isEqualTo(List.of());
+        assertThat(call(compilation, "maybe", "{\"pages\": []}")).isEqualTo("{}");
+        assertThat(call(compilation, "maybe", "{}")).isEqualTo("null");
+    }
+
+    @Test
+    void refusesAFileWithNoContentAndTwoFilesWithTheSameName() {
+        Compilation compilation = compileTasks(output, ALBUM);
+        String file = """
+                {"item_key": "one", "uri": "blob://1", "media_type": "text/csv", "size_bytes": 1, "checksum": "x"}""";
+
+        assertThatThrownBy(() -> call(compilation, "pages", """
+                {"input": [{"name": "a", "text": null}]}"""))
+                .isInstanceOf(TaskValueException.class)
+                .hasMessage("result[\"a\"] is null, expected the content of a file");
+        assertThatThrownBy(() -> call(compilation, "album", "{\"input\": [" + file + ", " + file + "]}"))
+                .hasMessage("input[1] is a second file with the name \"one\", expected a name of its own for each"
+                        + " file");
+        assertThatThrownBy(() -> call(compilation, "maybe", "{\"pages\": [" + file + ", {\"uri\": \"blob://2\"}]}"))
+                .hasMessage("input pages[1].item_key is missing, expected a value");
+        assertThatThrownBy(() -> call(compilation, "album", "{\"input\": {}}"))
+                .hasMessage("input is of type LinkedHashMap, expected a list");
+    }
+
+    @Test
+    void refusesSeveralRowsForOneValueAndForOneFile() {
+        Compilation compilation = compileTasks(output, """
+                @Task
+                public static long count(@Input long count) {
+                    return count;
+                }
+
+                @Task
+                public static Rows report(Rows rows, @Input @Nullable Artifact file) {
+                    return rows;
+                }
+                """);
+        String file = FILE.substring(1, FILE.length() - 1);
+
+        assertThat(call(compilation, "count", "{\"input\": [{\"result\": 1}]}")).isEqualTo(1L);
+        assertThatThrownBy(() -> call(compilation, "count", "{\"input\": [{\"result\": 1}, {\"result\": 2}]}"))
+                .hasMessage("input is 2 values, expected one value: a node that runs once per item gives"
+                        + " one for each item");
+        assertThatThrownBy(() -> call(compilation, "report", "{\"file\": [" + file + ", " + file + ", " + file + "]}"))
+                .hasMessage("input file is 3 files, expected one file: a node that runs once per item"
+                        + " gives one for each item");
+    }
+
+    @Test
+    void refusesAMapOfFilesThatCannotBeOneOnItsParameterOrMethod() {
+        Compilation compilation = compileTasks(output, """
+                @Task
+                public static Rows content(Rows rows, @Input Map<String, byte[]> files) {
+                    return rows;
+                }
+
+                @Task
+                public static Rows unmarked(Rows rows, Map<String, Artifact> files) {
+                    return rows;
+                }
+
+                @Task
+                public static Rows first(Map<String, Artifact> files) {
+                    return Rows.empty();
+                }
+
+                @Task
+                public static Rows only(@Input @Nullable Map<String, Artifact> files) {
+                    return Rows.empty();
+                }
+
+                @Task
+                public static Rows maybeFiles(@Input Map<String, @Nullable Artifact> files) {
+                    return Rows.empty();
+                }
+
+                @Task
+                public static Rows numbered(@Input Map<Long, Artifact> files) {
+                    return Rows.empty();
+                }
+
+                @Task
+                public static Map<Long, byte[]> keyed(Rows rows) {
+                    return null;
+                }
+
+                @Task
+                public static Map<String, @Nullable byte[]> maybeContent(Rows rows) {
+                    return null;
+                }
+
+                @Task
+                public static Map<String, Artifact> artifacts(Rows rows) {
+                    return null;
+                }
+
+                @Task
+                @MediaType("csv")
+                public static Map<String, byte[]> typed(Rows rows) {
+                    return null;
+                }
+                """);
+
+        assertThat(compilation.errors()).hasSize(10);
+        assertThat(compilation.errors().get(0)).isEqualTo("@Task method Tasks.content input files is a Map of byte[];"
+                + " files from another node are a Map<String, Artifact>, which says where each one is");
+        assertThat(compilation.errors().get(1)).startsWith("@Task method Tasks.unmarked parameter files is a ")
+                .endsWith(", which comes from another node; mark it @Input");
+        assertThat(compilation.errors().get(2)).contains("or have @Input if it is one value, an Artifact or a"
+                + " Map<String, Artifact>, found java.util.Map<");
+        assertThat(compilation.errors().get(3)).isEqualTo("@Task method Tasks.only has a @Nullable input Map of files,"
+                + " which is never null: with no files the task gets an empty Map");
+        assertThat(compilation.errors().get(4)).isEqualTo("@Task method Tasks.maybeFiles input is a Map with @Nullable"
+                + " files; a file that is not there has no entry in the Map, so remove the annotation");
+        assertThat(compilation.errors().get(5)).isEqualTo("@Task method Tasks.numbered input is a Map with"
+                + " java.lang.Long keys; a Brokoli map has String keys");
+        assertThat(compilation.errors().get(6)).isEqualTo("@Task method Tasks.keyed result is a Map with"
+                + " java.lang.Long keys; a Brokoli map has String keys");
+        assertThat(compilation.errors().get(7)).isEqualTo("@Task method Tasks.maybeContent result is a Map with"
+                + " @Nullable files; a file that is not there has no entry in the Map, so remove the annotation");
+        assertThat(compilation.errors().get(8)).isEqualTo("@Task method Tasks.artifacts result{} is an Artifact, which"
+                + " only an @Input can be, alone or in a Map<String, Artifact>; return the content of a file as a"
+                + " byte[]");
+        assertThat(compilation.errors().get(9)).startsWith("@Task method Tasks.typed result has @MediaType(\"csv\"),"
+                + " which is not a media type");
+        assertThat(compilation.errorLines().get(0)).contains("@Input Map<String, byte[]> files");
     }
 
     @Test

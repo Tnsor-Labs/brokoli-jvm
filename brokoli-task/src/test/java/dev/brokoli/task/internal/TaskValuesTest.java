@@ -1,5 +1,6 @@
 package dev.brokoli.task.internal;
 
+import dev.brokoli.task.Artifact;
 import dev.brokoli.task.Row;
 import dev.brokoli.task.Rows;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TaskValuesTest {
 
     private enum Tier { gold, silver }
+
+    @Test
+    void readsTheFilesOfAnInputIntoAMapThatCannotBeChanged() {
+        Map<String, Artifact> files = TaskValues.readFiles(List.of(Map.of("item_key", "one", "uri", "blob://1",
+                "media_type", "text/csv", "size_bytes", 2L, "checksum", "x")));
+
+        assertThat(files).isEqualTo(Map.of("one", new Artifact("blob://1", "text/csv", 2, "x")));
+        assertThatThrownBy(files::clear).isInstanceOf(UnsupportedOperationException.class);
+    }
 
     @Test
     void readsEachScalarInTheFormCoreSends() {

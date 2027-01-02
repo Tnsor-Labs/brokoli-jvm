@@ -182,6 +182,28 @@ def resultsRun = runToSuccess(results, [:])
 assert rowsOf(resultsRun, receipt) == [[type: 'application/pdf', size: 3, total: 14.75]]
 assert rowsOf(resultsRun, totals)*.result.sort() == [-3.25, 7.5, 10.5]
 
+def several = pipelineNamed('JVM SDK several files')
+def paid = several.sourceFile('Read payments', SourceFile.options().path(payments.absolutePath).format('json'))
+def csv = [[name: 'order-1', type: 'text/csv', size: 6], [name: 'order-2', type: 'text/csv', size: 7],
+        [name: 'order-3', type: 'text/csv', size: 5]]
+def sizes = several.task(orderTasks, 'sizes', several.task(orderTasks, 'files', paid))
+def sizesPerItem = several.task(orderTasks, 'sizes',
+        several.task(orderTasks, 'files', TaskNode.options().map(NodeMap.over(paid))))
+def receipts = several.task(orderTasks, 'receipts', paid)
+def counts = several.task(orderTasks, 'counts', receipts.output('paid'), receipts.output('refunded'))
+assert several.validate() == []
+def severalRun = runToSuccess(several, [:])
+assert rowsOf(severalRun, sizes) == csv
+assert rowsOf(severalRun, sizesPerItem) == csv
+assert rowsOf(severalRun, counts) == [[paid: 3, type: 'text/plain', refunded: 0]]
+
+def tooMany = pipelineNamed('JVM SDK a file for each item')
+def each = tooMany.sourceFile('Read payments', SourceFile.options().path(payments.absolutePath).format('json'))
+tooMany.task(orderTasks, 'stored', tooMany.task(orderTasks, 'invoice', TaskNode.options().map(NodeMap.over(each))))
+def tooManyRun = runToEnd(tooMany, [:])
+assert tooManyRun.status == 'failed'
+assert tooManyRun.error.contains('input is 3 files, expected one file: a node that runs once per item')
+
 def durations = pipelineNamed('JVM SDK durations')
 def delays = durations.sourceFile('Read payments', SourceFile.options().path(payments.absolutePath).format('json'))
         .then(durations.task(orderTasks, 'delays'))

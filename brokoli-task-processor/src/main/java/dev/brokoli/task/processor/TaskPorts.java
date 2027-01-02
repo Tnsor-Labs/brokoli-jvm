@@ -15,10 +15,11 @@ import javax.lang.model.type.TypeMirror;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 record TaskPorts(List<Port> inputs, Optional<TypeElement> outputRecord) {
 
-    enum Kind { ROWS, VALUE, FILE }
+    enum Kind { ROWS, VALUE, FILE, FILES }
 
     record Port(String name, TypeMirror type, Kind kind, boolean nullable, Element element) {
 
@@ -81,8 +82,16 @@ record TaskPorts(List<Port> inputs, Optional<TypeElement> outputRecord) {
     }
 
     static boolean isMapOfBytes(TypeMirror type) {
+        return isMapOf(type, TaskPorts::isBytes);
+    }
+
+    static boolean isMapOfArtifacts(TypeMirror type) {
+        return isMapOf(type, TaskPorts::isArtifact);
+    }
+
+    private static boolean isMapOf(TypeMirror type, Predicate<TypeMirror> value) {
         return TypeMapper.isDeclared(type, TypeMapper.MAP)
-                && ((DeclaredType) type).getTypeArguments().stream().skip(1).anyMatch(TaskPorts::isBytes);
+                && ((DeclaredType) type).getTypeArguments().stream().skip(1).anyMatch(value);
     }
 
     private static Kind inputKind(VariableElement parameter) {
@@ -90,12 +99,18 @@ record TaskPorts(List<Port> inputs, Optional<TypeElement> outputRecord) {
         if (!isMarked(parameter) || isRows(type)) {
             return Kind.ROWS;
         }
+        if (isMapOfArtifacts(type)) {
+            return Kind.FILES;
+        }
         return isArtifact(type) ? Kind.FILE : Kind.VALUE;
     }
 
     private static Kind outputKind(TypeMirror type) {
         if (isRows(type)) {
             return Kind.ROWS;
+        }
+        if (isMapOfBytes(type)) {
+            return Kind.FILES;
         }
         return isBytes(type) ? Kind.FILE : Kind.VALUE;
     }
